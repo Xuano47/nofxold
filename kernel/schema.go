@@ -493,53 +493,30 @@ func GetSchemaPrompt(lang Language) string {
 	return getSchemaPromptEN()
 }
 
-// getSchemaPromptZH 生成中文Prompt
+// getSchemaPromptZH 生成中文Prompt（精简高效约定）
 func getSchemaPromptZH() string {
-	prompt := "# 📖 数据字典与交易规则\n\n"
-	prompt += "## 📊 字段含义说明\n\n"
-
-	// 账户指标
-	prompt += "### 账户指标\n"
-	prompt += renderFieldCategory("AccountMetrics", formatFieldDefZH)
-
-	// 交易指标
-	prompt += "\n### 交易指标\n"
-	prompt += renderFieldCategory("TradeMetrics", formatFieldDefZH)
-
-	// 持仓指标
-	prompt += "\n### 持仓指标\n"
-	prompt += renderFieldCategory("PositionMetrics", formatFieldDefZH)
-
-	// 市场数据
-	prompt += "\n### 市场数据\n"
-	prompt += renderFieldCategory("MarketData", formatFieldDefZH)
-
+	prompt := "# 📖 数据字段约定\n\n"
+	prompt += "- **订单流 (Order Flow)**: 主动买卖净成交额 (Taker Delta = 主动买 - 主动卖, USDT)；趋势数组顺序为 [最旧 → 最新]\n"
+	prompt += "- **持仓量 (OI)**: 币本位合约张数/代币数量（非 USDT 价值）\n"
+	prompt += "- **资金费率 (Funding)**: 每 8 小时结算一次；pct 为该费率在其自身历史中的百分位分位（0~100%）\n"
+	prompt += "- **价格区间与分位 (Range)**: 统计周期内K线高低极值 [Low ~ High]；Position in Range 为现价在区间内的百分比位置 (0%=最低点, 100%=最高点)\n"
+	prompt += "- **峰值盈亏与回撤 (Peak PnL / Drawdown)**: 该持仓历史达到的最高浮盈%及当前从峰值的回落幅度，用于动态止盈参考\n"
+	prompt += "*(常规交易所字段如总权益 Equity、可用余额 Balance、杠杆 Leverage、占用保证金 Margin、强平价 Liq Price 等均遵循标准口径)*\n"
 	return prompt
 }
 
-// getSchemaPromptEN 生成英文Prompt
+// getSchemaPromptEN 生成英文Prompt（精简高效约定）
 func getSchemaPromptEN() string {
-	prompt := "# 📖 Data Dictionary & Trading Rules\n\n"
-	prompt += "## 📊 Field Definitions\n\n"
-
-	// Account Metrics
-	prompt += "### Account Metrics\n"
-	prompt += renderFieldCategory("AccountMetrics", formatFieldDefEN)
-
-	// Trade Metrics
-	prompt += "\n### Trade Metrics\n"
-	prompt += renderFieldCategory("TradeMetrics", formatFieldDefEN)
-
-	// Position Metrics
-	prompt += "\n### Position Metrics\n"
-	prompt += renderFieldCategory("PositionMetrics", formatFieldDefEN)
-
-	// Market Data
-	prompt += "\n### Market Data\n"
-	prompt += renderFieldCategory("MarketData", formatFieldDefEN)
-
+	prompt := "# 📖 Key Data Conventions\n\n"
+	prompt += "- **Order Flow**: Net taker volume (taker buy - taker sell in USDT). Trend array is ordered [oldest → latest]\n"
+	prompt += "- **Open Interest (OI)**: Base asset coin quantity/contracts (NOT USDT value)\n"
+	prompt += "- **Funding Rate**: Settles every 8h; pct is the historical percentile rank (0~100%)\n"
+	prompt += "- **Price Range & Position (Range)**: High/low extremes [Low ~ High] over lookback bars; Position in Range is current price percentage within range (0%=Low, 100%=High)\n"
+	prompt += "- **Peak PnL & Drawdown**: Historical max unrealized PnL% of active position, and pullback from peak for trailing stop reference\n"
+	prompt += "*(Standard exchange fields such as Equity, Balance, Leverage, Margin, and Liquidation Price follow standard specifications)*\n"
 	return prompt
 }
+
 
 // formatFieldDefZH 格式化中文字段定义
 func formatFieldDefZH(key string, field BilingualFieldDef) string {
