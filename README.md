@@ -199,6 +199,22 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
 - **极致降本提速**：单币单周期 Token 消耗缩减 **~75%**（从 ~1,200 Token 骤降至 ~300 Token），AI 推理响应从 20 秒缩短至 3~5 秒，数字幻觉大幅降低，决策逻辑高度聚焦。
 - **平滑非破坏性**：策略工作台提供 `[ 完整 K 线 ]` 与 `[ 精简 K 线 (5根) · 推荐 ]` 胶囊按钮，老策略默认 100% 保持原有完整逻辑，零风险即时切换。
 
+#### 16. 提示词数据字段约定极简重构（Key Data Conventions / 剔除冗余交易指标）
+
+此前系统在 System Prompt 最前面注入了包含 4 大类、21 个字段的完整数据字典，夹带大量加减乘除小学算式与通用常识，单次轮询消耗 600~800 Tokens 且稀释模型对风控硬规则的注意力。系统进行了高信噪比的提示词重构：
+
+- **彻底砍掉冗余「交易指标（TradeMetrics）」**：剔除了实盘数据中根本不存在的 `Exit`（出场价）、`Profit`（已实现盈亏公式）和 `PnL%`（已平仓收益率），以及 `Entry`、`HoldDuration` 等通识/风控重复定义，消除死字段干扰。
+- **提炼 5 条核心「数据字段约定」**：仅保留必须明确口径的系统专有业务定义：
+  - `订单流 (Order Flow)`：Taker Delta 主动买卖净额（USDT），严格锁定趋势数组 `[最旧 → 最新]`；
+  - `持仓量 (OI)`：币本位合约张数/代币数量（非 USDT 价值）；
+  - `资金费率 (Funding)`：8h 结算与 `pct` 历史百分位分位（0~100%）；
+  - `价格区间与分位 (Range)`：`[Low ~ High]` 及 `Position in Range` 客观百分位位置；
+  - `峰值盈亏与回撤 (Peak PnL / Drawdown)`：用于动态移动止盈；
+  - 声明交易所通用字段（Equity、Balance、Leverage、Margin、Liq Price）遵循币安标准口径。
+- **100% 完整保留交易输出规范**：XML 标签（`<reasoning>` / `<decision>`）、JSON 决策格式规范、动作语义与字段要求完全独立且完好无损。
+- **Token 缩减 80%**：字典部分从 ~650 Tokens 骤降至 ~120 Tokens，提示词信噪比大幅提升，推理开销更低、决策更敏锐。
+
+
 ### 数据与配置层
 
 | 能力 | 说明 |
@@ -263,14 +279,14 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
 | 代码配置 / 常量 | `RiskControl.MaxMarginUsage = 0.9`；`autopilotMinHoldDuration = 15min`（`trader/auto_trader_throttle.go`） |
 | 提示词文本 | `Max Total Margin Usage: ≤90% of equity`（`kernel/engine.go` 动态渲染）；节流那几行（硬编码文字） |
 | UI 文案 | 「最大保证金使用率（**代码强制**）」（`web/src/components/strategy/RiskControlEditor.tsx`） |
-| 数据字典 | `kernel/schema.go` 的 `DataDictionary`（字段含义与公式，随提示词一起发给 AI） |
+| 数据字段约定 | `kernel/schema.go` 的 `GetSchemaPrompt`（核心字段约定，随提示词发给 AI） |
 
 **改这些地方时逐项对照检查**：
 
 - 改**风控配置字段**（`store/strategy.go` 的 `RiskControlConfig`）→ 提示词是否按新字段渲染（`kernel/engine.go` 的 `BuildSystemPrompt`）；UI 文案是否仍准确，尤其「（代码强制）」四个字必须名副其实
 - 改**节流 / 开仓保护的常量**（`trader/auto_trader_throttle.go`、`trader/auto_trader.go`）→ 提示词里那几行硬编码文字（`Min Hold Before Close` / `Re-entry Cooldown`）要同步，并在常量处保留交叉引用注释
-- 改**指标计算口径**（`market/data.go`）→ `DataDictionary` 里的公式描述要同步
-- 改**数据字段语义** → 同时更新 `DataDictionary`，否则 AI 会按错的含义理解数据
+- 改**指标计算口径**（`market/data.go`）→ `GetSchemaPrompt` 里的约定描述要同步
+- 改**数据字段语义** → 同时更新 `GetSchemaPrompt`，否则 AI 会按错的含义理解数据
 
 ---
 
