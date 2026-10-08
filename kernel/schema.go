@@ -204,8 +204,8 @@ var DataDictionary = map[string]map[string]BilingualFieldDef{
 			NameZH: "持仓量",
 			NameEN: "Open Interest",
 			Unit:   "base asset",
-			DescZH: "当前未平仓合约数量（币本位，非 USDT 价值）",
-			DescEN: "Current open contracts in base asset (not USDT value)",
+			DescZH: "当前未平仓代币数量（标的币枚数，非 USDT 名义价值）",
+			DescEN: "Current open interest in base asset coin quantity (not USDT notional value)",
 		},
 		"OIChange": {
 			NameZH: "持仓量变化",
@@ -497,7 +497,7 @@ func GetSchemaPrompt(lang Language) string {
 func getSchemaPromptZH() string {
 	prompt := "# 📖 数据字段约定\n\n"
 	prompt += "- **订单流 (Order Flow)**: 主动买卖净成交额 (Taker Delta = 主动买 - 主动卖, USDT)；趋势数组顺序为 [最旧 → 最新]\n"
-	prompt += "- **持仓量 (OI)**: 币本位合约张数/代币数量（非 USDT 价值）\n"
+	prompt += "- **持仓量 (OI)**: 标的代币数量（单位为代币枚数，如 57万即 57万枚 BNB，非 USDT 名义价值）\n"
 	prompt += "- **资金费率 (Funding)**: 每 8 小时结算一次；pct 为该费率在其自身历史中的百分位分位（0~100%）\n"
 	prompt += "- **价格区间与分位 (Range)**: 统计周期内K线高低极值 [Low ~ High]；Position in Range 为现价在区间内的百分比位置 (0%=最低点, 100%=最高点)\n"
 	prompt += "- **峰值盈亏与回撤 (Peak PnL / Drawdown)**: 该持仓历史达到的最高浮盈%及当前从峰值的回落幅度，用于动态止盈参考\n"
@@ -509,7 +509,7 @@ func getSchemaPromptZH() string {
 func getSchemaPromptEN() string {
 	prompt := "# 📖 Key Data Conventions\n\n"
 	prompt += "- **Order Flow**: Net taker volume (taker buy - taker sell in USDT). Trend array is ordered [oldest → latest]\n"
-	prompt += "- **Open Interest (OI)**: Base asset coin quantity/contracts (NOT USDT value)\n"
+	prompt += "- **Open Interest (OI)**: Base asset coin quantity (e.g. number of coins, NOT USDT notional value)\n"
 	prompt += "- **Funding Rate**: Settles every 8h; pct is the historical percentile rank (0~100%)\n"
 	prompt += "- **Price Range & Position (Range)**: High/low extremes [Low ~ High] over lookback bars; Position in Range is current price percentage within range (0%=Low, 100%=High)\n"
 	prompt += "- **Peak PnL & Drawdown**: Historical max unrealized PnL% of active position, and pullback from peak for trailing stop reference\n"
