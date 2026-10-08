@@ -57,6 +57,13 @@ export function IndicatorEditor({
       rawKlines: { zh: 'OHLCV 原始 K 线', en: 'Raw OHLCV K-lines' },
       rawKlinesDesc: { zh: '必须 - 开高低收量原始数据，AI 核心分析依据', en: 'Required - Open/High/Low/Close/Volume data for AI' },
       required: { zh: '必须', en: 'Required' },
+      fullKlines: { zh: '完整 K 线', en: 'Full K-lines' },
+      compactKlines: { zh: '精简 K 线 (5根)', en: 'Compact (5 bars)' },
+      recommended: { zh: '推荐', en: 'Rec' },
+      compactTip: {
+        zh: '💡 精简模式：每个周期仅保留最近 5 根 K 线与指标关键值（EMA 均线在两模式下均保持 8 个点位），并提炼价格区间 [Low ~ High] 与当前 Position 分位，节省 ~70% Token。建议精简模式下选择 50 根 K 线。',
+        en: '💡 Compact Mode: Keeps last 5 bars & key indicators (EMA keeps 8 points in both modes), extracting [Low ~ High] range & Position % to save ~70% tokens. Recommended K-line count: 50.',
+      },
 
       // Indicators
       ema: { zh: 'EMA 均线', en: 'EMA' },
@@ -169,29 +176,78 @@ export function IndicatorEditor({
         </div>
 
         <div className="p-3 space-y-4">
-          {/* Raw Klines - Required, Always On */}
-          <div className="flex items-center justify-between p-3 rounded-lg bg-blue-50/70 border border-blue-200">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-blue-100">
-                <TrendingUp className="w-4 h-4 text-blue-600" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-semibold text-slate-900">{t('rawKlines')}</span>
-                  <span className="px-1.5 py-0.5 rounded text-[10px] font-medium flex items-center gap-1 bg-blue-100 text-blue-700">
-                    <Lock className="w-2.5 h-2.5" />
-                    {t('required')}
-                  </span>
+          {/* Raw Klines - Required, Always On, with Full vs Compact Option */}
+          <div className="p-3 rounded-lg bg-blue-50/70 border border-blue-200 space-y-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-blue-100 flex-shrink-0">
+                  <TrendingUp className="w-4 h-4 text-blue-600" />
                 </div>
-                <p className="text-xs mt-0.5 text-slate-500">{t('rawKlinesDesc')}</p>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-semibold text-slate-900">{t('rawKlines')}</span>
+                    <span className="px-1.5 py-0.5 rounded text-[10px] font-medium flex items-center gap-1 bg-blue-100 text-blue-700">
+                      <Lock className="w-2.5 h-2.5" />
+                      {t('required')}
+                    </span>
+                  </div>
+                  <p className="text-xs mt-0.5 text-slate-500">{t('rawKlinesDesc')}</p>
+                </div>
+              </div>
+
+              {/* Mode switch: Full vs Compact */}
+              <div className="flex items-center bg-white border border-blue-200 rounded-lg p-0.5 text-xs font-medium shadow-sm flex-shrink-0 self-start sm:self-auto">
+                <button
+                  type="button"
+                  onClick={() =>
+                    !disabled &&
+                    onChange({
+                      ...config,
+                      klines: { ...config.klines, compact_mode: false },
+                    })
+                  }
+                  disabled={disabled}
+                  className={`px-2.5 py-1 rounded-md transition-colors ${
+                    !config.klines.compact_mode
+                      ? 'bg-blue-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {t('fullKlines')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    !disabled &&
+                    onChange({
+                      ...config,
+                      klines: { ...config.klines, compact_mode: true },
+                    })
+                  }
+                  disabled={disabled}
+                  className={`px-2.5 py-1 rounded-md transition-colors flex items-center gap-1 ${
+                    config.klines.compact_mode
+                      ? 'bg-blue-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <span>{t('compactKlines')}</span>
+                  <span
+                    className={`text-[10px] px-1 py-0.5 rounded font-normal ${
+                      config.klines.compact_mode ? 'bg-blue-500/50 text-white' : 'bg-blue-100 text-blue-700'
+                    }`}
+                  >
+                    {t('recommended')}
+                  </span>
+                </button>
               </div>
             </div>
-            <input
-              type="checkbox"
-              checked={true}
-              disabled={true}
-              className="w-5 h-5 rounded accent-blue-600 cursor-not-allowed"
-            />
+
+            {config.klines.compact_mode && (
+              <p className="text-[11px] text-blue-700 bg-blue-100/60 p-2 rounded-md leading-relaxed border border-blue-200/60">
+                {t('compactTip')}
+              </p>
+            )}
           </div>
 
           {/* Timeframe Selection */}

@@ -228,6 +228,13 @@ var DataDictionary = map[string]map[string]BilingualFieldDef{
 			DescZH: "主动买卖净差 (Bar Delta = 主动买 - 主动卖)；1h ratio为净差占总成交额比例；15m trend为近3根15m演变 (从旧到新)",
 			DescEN: "Net taker volume (Bar Delta = taker buy - taker sell in USDT); 1h ratio is net delta / quote volume; 15m trend is last 3 bars (oldest → latest)",
 		},
+		"Range": {
+			NameZH: "价格区间与分位",
+			NameEN: "Price Range & Position",
+			Unit:   "USDT / %",
+			DescZH: "所选周期历史K线的高低极值 [Low ~ High]；Position in Range 为现价在区间内的百分比位置 (0%=最低点, 100%=最高点)",
+			DescEN: "Price range [Low ~ High] over lookback bars; Position in Range is current price percentage within range (0%=Low, 100%=High)",
+		},
 	},
 }
 
@@ -239,7 +246,7 @@ var dataDictionaryOrder = map[string][]string{
 	"AccountMetrics":  {"Equity", "Balance", "PnL", "Margin"},
 	"TradeMetrics":    {"Entry", "Exit", "Profit", "PnL%", "HoldDuration"},
 	"PositionMetrics": {"UnrealizedPnL%", "PeakPnL%", "Drawdown", "Leverage", "Margin", "LiqPrice"},
-	"MarketData":      {"Volume", "OI", "OIChange", "Funding", "OrderFlow"},
+	"MarketData":      {"Volume", "OI", "OIChange", "Funding", "OrderFlow", "Range"},
 }
 
 // renderFieldCategory renders one dictionary category in the fixed order above.

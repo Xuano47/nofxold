@@ -392,6 +392,8 @@ export interface KlineConfig {
   enable_multi_timeframe: boolean;
   // 新增：支持选择多个时间周期
   selected_timeframes?: string[];
+  // 精简 K 线模式（仅保留最后 5 根 + 提取区间极值与当前分位，大幅缩减 Token）
+  compact_mode?: boolean;
 }
 
 export interface ExternalDataSource {

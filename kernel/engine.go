@@ -927,7 +927,11 @@ func (e *StrategyEngine) formatMarketData(data *market.Data) string {
 				}
 			}
 			if tfData, ok := data.TimeframeData[tf]; ok {
-				sb.WriteString(fmt.Sprintf("=== %s Timeframe (oldest → latest, last row = current) ===\n\n", strings.ToUpper(tf)))
+				title := fmt.Sprintf("=== %s Timeframe (oldest → latest, last row = current) ===\n\n", strings.ToUpper(tf))
+				if indicators.Klines.CompactMode {
+					title = fmt.Sprintf("=== %s Timeframe (Compact Mode: last 5 bars) ===\n\n", strings.ToUpper(tf))
+				}
+				sb.WriteString(title)
 				e.formatTimeframeSeriesData(&sb, tfData, indicators)
 			}
 		}
@@ -999,6 +1003,133 @@ func (e *StrategyEngine) formatMarketData(data *market.Data) string {
 }
 
 func (e *StrategyEngine) formatTimeframeSeriesData(sb *strings.Builder, data *market.TimeframeSeriesData, indicators store.IndicatorConfig) {
+	if indicators.Klines.CompactMode {
+		e.formatCompactTimeframeSeriesData(sb, data, indicators)
+		return
+	}
+	e.formatFullTimeframeSeriesData(sb, data, indicators)
+}
+
+func (e *StrategyEngine) formatCompactTimeframeSeriesData(sb *strings.Builder, data *market.TimeframeSeriesData, indicators store.IndicatorConfig) {
+	if len(data.Klines) == 0 {
+		if len(data.MidPrices) > 0 {
+			sb.WriteString(fmt.Sprintf("Mid prices: %s\n\n", formatFloatSlice(data.MidPrices)))
+		}
+		return
+	}
+
+	lastBar := data.Klines[len(data.Klines)-1]
+	priceDec := market.PriceDecimals(lastBar.Close)
+	volDec := market.VolumeDecimals(lastBar.Volume)
+
+	// 1. Calculate Range (High / Low across lookback bars) and Position in Range percentage
+	high := data.Klines[0].High
+	low := data.Klines[0].Low
+	for _, k := range data.Klines {
+		if k.High > high {
+			high = k.High
+		}
+		if k.Low < low {
+			low = k.Low
+		}
+	}
+
+	var posPct float64
+	if high > low {
+		posPct = (lastBar.Close - low) / (high - low) * 100.0
+		if posPct < 0 {
+			posPct = 0
+		} else if posPct > 100 {
+			posPct = 100
+		}
+	}
+
+	sb.WriteString(fmt.Sprintf("Range (%d bars): [%s ~ %s] | Position in Range: %.1f%%\n",
+		len(data.Klines),
+		market.FormatCompact(low, priceDec),
+		market.FormatCompact(high, priceDec),
+		posPct,
+	))
+
+	// 2. Volatility & Bands (ATR & BOLL current values)
+	if indicators.EnableATR && data.ATR14 > 0 {
+		sb.WriteString(fmt.Sprintf("ATR14: %s", market.FormatCompact(data.ATR14, market.PriceDecimals(data.ATR14))))
+		if indicators.EnableBOLL && len(data.BOLLUpper) > 0 {
+			lastIdx := len(data.BOLLUpper) - 1
+			sb.WriteString(fmt.Sprintf(" | BOLL (current): Upper %s, Middle %s, Lower %s",
+				market.FormatCompact(data.BOLLUpper[lastIdx], priceDec),
+				market.FormatCompact(data.BOLLMiddle[lastIdx], priceDec),
+				market.FormatCompact(data.BOLLLower[lastIdx], priceDec),
+			))
+		}
+		sb.WriteString("\n")
+	} else if indicators.EnableBOLL && len(data.BOLLUpper) > 0 {
+		lastIdx := len(data.BOLLUpper) - 1
+		sb.WriteString(fmt.Sprintf("BOLL (current): Upper %s, Middle %s, Lower %s\n",
+			market.FormatCompact(data.BOLLUpper[lastIdx], priceDec),
+			market.FormatCompact(data.BOLLMiddle[lastIdx], priceDec),
+			market.FormatCompact(data.BOLLLower[lastIdx], priceDec),
+		))
+	}
+
+	// 3. Micro Candlesticks: last 5 bars
+	bars := data.Klines
+	const compactBarCount = 5
+	if len(bars) > compactBarCount {
+		bars = bars[len(bars)-compactBarCount:]
+	}
+
+	sb.WriteString("\nTime,O,H,L,C,V\n")
+	for _, k := range bars {
+		t := time.Unix(k.Time/1000, 0).UTC()
+		sb.WriteString(fmt.Sprintf("%s,%s,%s,%s,%s,%s\n",
+			t.Format("01-02 15:04"),
+			market.FormatCompact(k.Open, priceDec),
+			market.FormatCompact(k.High, priceDec),
+			market.FormatCompact(k.Low, priceDec),
+			market.FormatCompact(k.Close, priceDec),
+			market.FormatCompact(k.Volume, volDec),
+		))
+	}
+	sb.WriteString("\n")
+
+	// 4. Moving Averages: EMA stays at 8 points
+	if indicators.EnableEMA {
+		sb.WriteString(formatTailEMA("EMA20", data.EMA20Values, emaTailPoints))
+		sb.WriteString(formatTailEMA("EMA50", data.EMA50Values, emaTailPoints))
+	}
+
+	// 5. Momentum: MACD & RSI (tail 5 points in compact mode)
+	const compactIndicatorTail = 5
+	if indicators.EnableMACD && len(data.MACDValues) > 0 {
+		vals := data.MACDValues
+		if len(vals) > compactIndicatorTail {
+			vals = vals[len(vals)-compactIndicatorTail:]
+		}
+		sb.WriteString(fmt.Sprintf("MACD (last %d): %s\n", len(vals), formatFloatSlice(vals)))
+	}
+
+	if indicators.EnableRSI {
+		if len(data.RSI7Values) > 0 {
+			vals := data.RSI7Values
+			if len(vals) > compactIndicatorTail {
+				vals = vals[len(vals)-compactIndicatorTail:]
+			}
+			sb.WriteString(fmt.Sprintf("RSI7 (last %d): %s\n", len(vals), formatFloatSlice(vals)))
+		}
+		if len(data.RSI14Values) > 0 {
+			vals := data.RSI14Values
+			if len(vals) > compactIndicatorTail {
+				vals = vals[len(vals)-compactIndicatorTail:]
+			}
+			sb.WriteString(fmt.Sprintf("RSI14 (last %d): %s\n", len(vals), formatFloatSlice(vals)))
+		}
+	}
+
+	sb.WriteString("\n")
+}
+
+func (e *StrategyEngine) formatFullTimeframeSeriesData(sb *strings.Builder, data *market.TimeframeSeriesData, indicators store.IndicatorConfig) {
 	if len(data.Klines) > 0 {
 		// 每个块统一取一次小数位：保证 OHLC 列精度一致，且低价币（SHIB/PEPE）不会被四舍五入成 0。
 		lastBar := data.Klines[len(data.Klines)-1]

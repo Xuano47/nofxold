@@ -253,6 +253,8 @@ type KlineConfig struct {
 	EnableMultiTimeframe bool `json:"enable_multi_timeframe"`
 	// selected timeframe list (new: supports multi-timeframe selection)
 	SelectedTimeframes []string `json:"selected_timeframes,omitempty"`
+	// whether to enable compact K-line mode (last 5 bars + range summary + tail indicators)
+	CompactMode bool `json:"compact_mode,omitempty"`
 }
 
 // ExternalDataSource external data source configuration
