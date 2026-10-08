@@ -58,11 +58,10 @@ export function IndicatorEditor({
       rawKlinesDesc: { zh: '必须 - 开高低收量原始数据，AI 核心分析依据', en: 'Required - Open/High/Low/Close/Volume data for AI' },
       required: { zh: '必须', en: 'Required' },
       fullKlines: { zh: '完整 K 线', en: 'Full K-lines' },
-      compactKlines: { zh: '精简 K 线 (5根)', en: 'Compact (5 bars)' },
-      recommended: { zh: '推荐', en: 'Rec' },
+      compactKlines: { zh: '精简 K 线', en: 'Compact K-lines' },
       compactTip: {
-        zh: '💡 精简模式：每个周期仅保留最近 5 根 K 线与指标关键值（EMA 均线在两模式下均保持 8 个点位），并提炼价格区间 [Low ~ High] 与当前 Position 分位，节省 ~70% Token。建议精简模式下选择 50 根 K 线。',
-        en: '💡 Compact Mode: Keeps last 5 bars & key indicators (EMA keeps 8 points in both modes), extracting [Low ~ High] range & Position % to save ~70% tokens. Recommended K-line count: 50.',
+        zh: '💡 精简模式：每个周期仅保留最近 5 根详细 K 线与指标关键值（EMA 均线在两模式下均保持 8 个点位），并提炼价格区间 [Low ~ High] 与当前 Position 分位（以选择的 K 线根数为准）。',
+        en: '💡 Compact Mode: Keeps last 5 detailed bars & key indicators (EMA keeps 8 points in both modes), extracting [Low ~ High] range & Position % (based on selected K-line count).',
       },
 
       // Indicators
@@ -225,20 +224,13 @@ export function IndicatorEditor({
                     })
                   }
                   disabled={disabled}
-                  className={`px-2.5 py-1 rounded-md transition-colors flex items-center gap-1 ${
+                  className={`px-2.5 py-1 rounded-md transition-colors ${
                     config.klines.compact_mode
                       ? 'bg-blue-600 text-white shadow-sm'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  <span>{t('compactKlines')}</span>
-                  <span
-                    className={`text-[10px] px-1 py-0.5 rounded font-normal ${
-                      config.klines.compact_mode ? 'bg-blue-500/50 text-white' : 'bg-blue-100 text-blue-700'
-                    }`}
-                  >
-                    {t('recommended')}
-                  </span>
+                  {t('compactKlines')}
                 </button>
               </div>
             </div>
