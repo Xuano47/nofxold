@@ -105,9 +105,9 @@ function StatCard({
 
 // Symbol Stats Row
 function SymbolStatsRow({ stat }: { stat: SymbolStats }) {
-  const totalPnl = stat.total_pnl || 0
+  const netPnl = stat.net_pnl !== undefined ? stat.net_pnl : (stat.total_pnl || 0) - (stat.total_fee || 0)
   const winRate = stat.win_rate || 0
-  const pnlColor = totalPnl >= 0 ? '#16A34A' : '#DC2626'
+  const pnlColor = netPnl >= 0 ? '#16A34A' : '#DC2626'
   const winRateColor =
     winRate >= 60 ? '#16A34A' : winRate >= 40 ? '#2563EB' : '#DC2626'
 
@@ -135,11 +135,11 @@ function SymbolStatsRow({ stat }: { stat: SymbolStats }) {
         </div>
         <div className="text-right min-w-[80px]">
           <div className="text-xs" style={{ color: '#64748B' }}>
-            P&L
+            Net P&L
           </div>
           <div className="font-mono font-semibold" style={{ color: pnlColor }}>
-            {totalPnl >= 0 ? '+' : ''}
-            {formatNumber(totalPnl)}
+            {netPnl >= 0 ? '+' : ''}
+            {formatNumber(netPnl)}
           </div>
         </div>
       </div>
@@ -151,11 +151,11 @@ function SymbolStatsRow({ stat }: { stat: SymbolStats }) {
 function DirectionStatsCard({ stat, language }: { stat: DirectionStats; language: Language }) {
   const isLong = (stat.side || '').toLowerCase() === 'long'
   const iconColor = isLong ? '#16A34A' : '#DC2626'
-  const totalPnl = stat.total_pnl || 0
+  const netPnl = stat.net_pnl !== undefined ? stat.net_pnl : (stat.total_pnl || 0) - (stat.total_fee || 0)
   const winRate = stat.win_rate || 0
   const tradeCount = stat.trade_count || 0
   const avgPnl = stat.avg_pnl || 0
-  const pnlColor = totalPnl >= 0 ? '#16A34A' : '#DC2626'
+  const pnlColor = netPnl >= 0 ? '#16A34A' : '#DC2626'
 
   return (
     <div
@@ -202,11 +202,11 @@ function DirectionStatsCard({ stat, language }: { stat: DirectionStats; language
         </div>
         <div>
           <div className="text-xs mb-1 font-medium" style={{ color: '#64748B' }}>
-            {t('positionHistory.totalPnL', language)}
+            {t('positionHistory.netPnL', language)}
           </div>
           <div className="font-mono font-semibold" style={{ color: pnlColor }}>
-            {totalPnl >= 0 ? '+' : ''}
-            {formatNumber(totalPnl)}
+            {netPnl >= 0 ? '+' : ''}
+            {formatNumber(netPnl)}
           </div>
         </div>
         <div>
@@ -224,13 +224,15 @@ function DirectionStatsCard({ stat, language }: { stat: DirectionStats; language
 }
 
 // Position Row Component
-function PositionRow({ position }: { position: HistoricalPosition }) {
+function PositionRow({ position, language }: { position: HistoricalPosition; language: Language }) {
   const side = position.side || ''
   const isLong = side.toUpperCase() === 'LONG'
   const realizedPnl = position.realized_pnl || 0
-  const isProfitable = realizedPnl >= 0
+  const fee = position.fee || 0
+  const netPnl = realizedPnl - fee
+  const isNetProfitable = netPnl >= 0
   const sideColor = isLong ? '#16A34A' : '#DC2626'
-  const pnlColor = isProfitable ? '#16A34A' : '#DC2626'
+  const netPnlColor = isNetProfitable ? '#16A34A' : '#DC2626'
 
   // Calculate holding time
   const entryTime = position.entry_time ? new Date(position.entry_time).getTime() : 0
@@ -296,15 +298,15 @@ function PositionRow({ position }: { position: HistoricalPosition }) {
         {formatNumber(entryPrice * displayQty)}
       </td>
 
-      {/* P&L */}
+      {/* Net P&L */}
       <td className="py-3 px-4 text-right">
-        <div className="font-mono font-semibold" style={{ color: pnlColor }}>
-          {isProfitable ? '+' : ''}
-          {formatNumber(realizedPnl)}
+        <div className="font-mono font-semibold" style={{ color: netPnlColor }}>
+          {isNetProfitable ? '+' : ''}
+          {formatNumber(netPnl)}
         </div>
-        <div className="text-xs" style={{ color: pnlColor }}>
+        <div className="text-xs" style={{ color: '#64748B' }}>
           {pnlPct >= 0 ? '+' : ''}
-          {pnlPct.toFixed(2)}%
+          {pnlPct.toFixed(2)}% ({t('positionHistory.gross', language)} {realizedPnl >= 0 ? '+' : ''}{formatNumber(realizedPnl)})
         </div>
       </td>
 
@@ -398,9 +400,12 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
           comparison =
             new Date(a.exit_time || 0).getTime() - new Date(b.exit_time || 0).getTime()
           break
-        case 'pnl':
-          comparison = (a.realized_pnl || 0) - (b.realized_pnl || 0)
+        case 'pnl': {
+          const aNet = (a.realized_pnl || 0) - (a.fee || 0)
+          const bNet = (b.realized_pnl || 0) - (b.fee || 0)
+          comparison = aNet - bNet
           break
+        }
         case 'pnl_pct': {
           const aPrice = a.entry_price || 1
           const bPrice = b.entry_price || 1
@@ -528,14 +533,22 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
                   ? '#2563EB'
                   : '#DC2626'
             }
+            subtitle={t('positionHistory.winRateDesc', language)}
             metricKey="win_rate"
             language={language}
           />
           <StatCard
-            title={t('positionHistory.totalPnL', language)}
-            value={((stats.total_pnl || 0) >= 0 ? '+' : '') + formatNumber(stats.total_pnl || 0)}
-            color={(stats.total_pnl || 0) >= 0 ? '#16A34A' : '#DC2626'}
-            subtitle={`${t('positionHistory.fee', language)}: -${formatNumber(stats.total_fee || 0)}`}
+            title={t('positionHistory.netPnL', language)}
+            value={
+              ((stats.net_pnl !== undefined ? stats.net_pnl : (stats.total_pnl || 0) - (stats.total_fee || 0)) >= 0 ? '+' : '') +
+              formatNumber(stats.net_pnl !== undefined ? stats.net_pnl : (stats.total_pnl || 0) - (stats.total_fee || 0))
+            }
+            color={
+              (stats.net_pnl !== undefined ? stats.net_pnl : (stats.total_pnl || 0) - (stats.total_fee || 0)) >= 0
+                ? '#16A34A'
+                : '#DC2626'
+            }
+            subtitle={`${t('positionHistory.gross', language)}: ${((stats.total_pnl || 0) >= 0 ? '+' : '')}${formatNumber(stats.total_pnl || 0)} | ${t('positionHistory.fee', language)}: -${formatNumber(stats.total_fee || 0)}`}
             metricKey="total_return"
             language={language}
           />
@@ -591,10 +604,10 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
             language={language}
           />
           <StatCard
-            title={t('positionHistory.netPnL', language)}
-            value={((stats.total_pnl || 0) - (stats.total_fee || 0) >= 0 ? '+' : '') + formatNumber((stats.total_pnl || 0) - (stats.total_fee || 0))}
-            color={(stats.total_pnl || 0) - (stats.total_fee || 0) >= 0 ? '#16A34A' : '#DC2626'}
-            subtitle={t('positionHistory.netPnLDesc', language)}
+            title={t('positionHistory.grossPnL', language)}
+            value={((stats.total_pnl || 0) >= 0 ? '+' : '') + formatNumber(stats.total_pnl || 0)}
+            color={(stats.total_pnl || 0) >= 0 ? '#16A34A' : '#DC2626'}
+            subtitle={`${t('positionHistory.fee', language)}: -${formatNumber(stats.total_fee || 0)}`}
             language={language}
           />
         </div>
@@ -756,7 +769,7 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
                   className="py-3 px-4 text-right text-xs font-semibold uppercase tracking-wider"
                   style={{ color: '#64748B' }}
                 >
-                  {t('positionHistory.pnl', language)}
+                  {t('positionHistory.netPnL', language)}
                 </th>
                 <th
                   className="py-3 px-4 text-right text-xs font-semibold uppercase tracking-wider"
@@ -780,7 +793,7 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
             </thead>
             <tbody>
               {filteredPositions.map((position) => (
-                <PositionRow key={position.id} position={position} />
+                <PositionRow key={position.id} position={position} language={language} />
               ))}
             </tbody>
           </table>
@@ -797,23 +810,32 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
               {t('positionHistory.showingPositions', language, { count: totalFilteredCount, total: positions.length })}
             </span>
             {totalFilteredCount > 0 && (
-              <span>
-                {t('positionHistory.totalPnL', language)}:{' '}
-                <span
-                  className="font-mono font-semibold"
-                  style={{
-                    color:
-                      filteredAndSortedPositions.reduce((sum, p) => sum + (p.realized_pnl || 0), 0) >= 0
-                        ? '#16A34A'
-                        : '#DC2626',
-                  }}
-                >
-                  {filteredAndSortedPositions.reduce((sum, p) => sum + (p.realized_pnl || 0), 0) >= 0
-                    ? '+'
-                    : ''}
-                  {formatNumber(
-                    filteredAndSortedPositions.reduce((sum, p) => sum + (p.realized_pnl || 0), 0)
-                  )}
+              <span className="flex items-center gap-2">
+                <span>
+                  {t('positionHistory.netPnL', language)}:{' '}
+                  <span
+                    className="font-mono font-semibold"
+                    style={{
+                      color:
+                        filteredAndSortedPositions.reduce((sum, p) => sum + ((p.realized_pnl || 0) - (p.fee || 0)), 0) >= 0
+                          ? '#16A34A'
+                          : '#DC2626',
+                    }}
+                  >
+                    {filteredAndSortedPositions.reduce((sum, p) => sum + ((p.realized_pnl || 0) - (p.fee || 0)), 0) >= 0
+                      ? '+'
+                      : ''}
+                    {formatNumber(
+                      filteredAndSortedPositions.reduce((sum, p) => sum + ((p.realized_pnl || 0) - (p.fee || 0)), 0)
+                    )}
+                  </span>
+                </span>
+                <span className="text-xs" style={{ color: '#64748B' }}>
+                  ({t('positionHistory.gross', language)}:{' '}
+                  {filteredAndSortedPositions.reduce((sum, p) => sum + (p.realized_pnl || 0), 0) >= 0 ? '+' : ''}
+                  {formatNumber(filteredAndSortedPositions.reduce((sum, p) => sum + (p.realized_pnl || 0), 0))} |{' '}
+                  {t('positionHistory.fee', language)}:{' '}
+                  -{formatNumber(filteredAndSortedPositions.reduce((sum, p) => sum + (p.fee || 0), 0))})
                 </span>
               </span>
             )}

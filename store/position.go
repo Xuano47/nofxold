@@ -70,6 +70,7 @@ type TraderStats struct {
 	SharpeRatio    float64 `json:"sharpe_ratio"`
 	TotalPnL       float64 `json:"total_pnl"`
 	TotalFee       float64 `json:"total_fee"`
+	NetPnL         float64 `json:"net_pnl"`
 	AvgWin         float64 `json:"avg_win"`
 	AvgLoss        float64 `json:"avg_loss"`
 	MaxDrawdownPct float64 `json:"max_drawdown_pct"`
@@ -415,7 +416,7 @@ func (s *PositionStore) GetPositionStats(traderID string) (map[string]interface{
 	var r result
 
 	err := s.db.Model(&TraderPosition{}).
-		Select("COUNT(*) as total, SUM(CASE WHEN realized_pnl > 0 THEN 1 ELSE 0 END) as wins, COALESCE(SUM(realized_pnl), 0) as total_pnl, COALESCE(SUM(fee), 0) as total_fee").
+		Select("COUNT(*) as total, SUM(CASE WHEN (realized_pnl - fee) > 0 THEN 1 ELSE 0 END) as wins, COALESCE(SUM(realized_pnl), 0) as total_pnl, COALESCE(SUM(fee), 0) as total_fee").
 		Where("trader_id = ? AND status = ?", traderID, "CLOSED").
 		Scan(&r).Error
 	if err != nil {
@@ -426,6 +427,7 @@ func (s *PositionStore) GetPositionStats(traderID string) (map[string]interface{
 	stats["win_trades"] = r.Wins
 	stats["total_pnl"] = r.TotalPnL
 	stats["total_fee"] = r.TotalFee
+	stats["net_pnl"] = r.TotalPnL - r.TotalFee
 	if r.Total > 0 {
 		stats["win_rate"] = float64(r.Wins) / float64(r.Total) * 100
 	} else {
@@ -474,46 +476,50 @@ func (s *PositionStore) GetFullStats(traderID string) (*TraderStats, error) {
 		return nil, fmt.Errorf("failed to query position statistics: %w", err)
 	}
 
-	var pnls []float64
-	var totalWin, totalLoss float64
+	var netPnls []float64
+	var totalNetWin, totalNetLoss float64
 
 	for _, pos := range positions {
 		stats.TotalTrades++
 		stats.TotalPnL += pos.RealizedPnL
 		stats.TotalFee += pos.Fee
-		pnls = append(pnls, pos.RealizedPnL)
 
-		if pos.RealizedPnL > 0 {
+		netPnL := pos.RealizedPnL - pos.Fee
+		netPnls = append(netPnls, netPnL)
+
+		if netPnL > 0 {
 			stats.WinTrades++
-			totalWin += pos.RealizedPnL
-		} else if pos.RealizedPnL < 0 {
+			totalNetWin += netPnL
+		} else if netPnL < 0 {
 			stats.LossTrades++
-			totalLoss += -pos.RealizedPnL
+			totalNetLoss += -netPnL
 		}
 	}
+
+	stats.NetPnL = stats.TotalPnL - stats.TotalFee
 
 	if stats.TotalTrades > 0 {
 		stats.WinRate = float64(stats.WinTrades) / float64(stats.TotalTrades) * 100
 	}
-	if totalLoss > 0 {
-		stats.ProfitFactor = totalWin / totalLoss
+	if totalNetLoss > 0 {
+		stats.ProfitFactor = totalNetWin / totalNetLoss
 	}
 	if stats.WinTrades > 0 {
-		stats.AvgWin = totalWin / float64(stats.WinTrades)
+		stats.AvgWin = totalNetWin / float64(stats.WinTrades)
 	}
 	if stats.LossTrades > 0 {
-		stats.AvgLoss = totalLoss / float64(stats.LossTrades)
+		stats.AvgLoss = totalNetLoss / float64(stats.LossTrades)
 	}
-	if len(pnls) > 1 {
-		stats.SharpeRatio = calculateSharpeRatioFromPnls(pnls)
+	if len(netPnls) > 1 {
+		stats.SharpeRatio = calculateSharpeRatioFromPnls(netPnls)
 	}
-	if len(pnls) > 0 {
+	if len(netPnls) > 0 {
 		var initialBalance float64
 		var tr Trader
 		if err := s.db.Select("initial_balance").Where("id = ?", traderID).First(&tr).Error; err == nil && tr.InitialBalance > 0 {
 			initialBalance = tr.InitialBalance
 		}
-		stats.MaxDrawdownPct = calculateMaxDrawdownFromPnls(pnls, initialBalance)
+		stats.MaxDrawdownPct = calculateMaxDrawdownFromPnls(netPnls, initialBalance)
 	}
 
 	return stats, nil
@@ -667,6 +673,8 @@ type SymbolStats struct {
 	WinTrades   int     `json:"win_trades"`
 	WinRate     float64 `json:"win_rate"`
 	TotalPnL    float64 `json:"total_pnl"`
+	TotalFee    float64 `json:"total_fee"`
+	NetPnL      float64 `json:"net_pnl"`
 	AvgPnL      float64 `json:"avg_pnl"`
 	AvgHoldMins float64 `json:"avg_hold_mins"`
 }
@@ -691,7 +699,9 @@ func (s *PositionStore) GetSymbolStats(traderID string, limit int) ([]SymbolStat
 		s := symbolMap[pos.Symbol]
 		s.TotalTrades++
 		s.TotalPnL += pos.RealizedPnL
-		if pos.RealizedPnL > 0 {
+		s.TotalFee += pos.Fee
+		netPnL := pos.RealizedPnL - pos.Fee
+		if netPnL > 0 {
 			s.WinTrades++
 		}
 
@@ -703,9 +713,10 @@ func (s *PositionStore) GetSymbolStats(traderID string, limit int) ([]SymbolStat
 
 	var stats []SymbolStats
 	for symbol, s := range symbolMap {
+		s.NetPnL = s.TotalPnL - s.TotalFee
 		if s.TotalTrades > 0 {
 			s.WinRate = float64(s.WinTrades) / float64(s.TotalTrades) * 100
-			s.AvgPnL = s.TotalPnL / float64(s.TotalTrades)
+			s.AvgPnL = s.NetPnL / float64(s.TotalTrades)
 		}
 		if len(symbolHoldMins[symbol]) > 0 {
 			var totalMins float64
@@ -717,10 +728,10 @@ func (s *PositionStore) GetSymbolStats(traderID string, limit int) ([]SymbolStat
 		stats = append(stats, *s)
 	}
 
-	// Sort by TotalPnL descending and limit
+	// Sort by NetPnL descending and limit
 	for i := 0; i < len(stats)-1; i++ {
 		for j := i + 1; j < len(stats); j++ {
-			if stats[j].TotalPnL > stats[i].TotalPnL {
+			if stats[j].NetPnL > stats[i].NetPnL {
 				stats[i], stats[j] = stats[j], stats[i]
 			}
 		}
@@ -780,8 +791,9 @@ func (s *PositionStore) GetHoldingTimeStats(traderID string) ([]HoldingTimeStats
 
 		r := rangeStats[rangeKey]
 		r.count++
-		r.totalPnL += pos.RealizedPnL
-		if pos.RealizedPnL > 0 {
+		netPnL := pos.RealizedPnL - pos.Fee
+		r.totalPnL += netPnL
+		if netPnL > 0 {
 			r.wins++
 		}
 	}
@@ -808,6 +820,8 @@ type DirectionStats struct {
 	TradeCount int     `json:"trade_count"`
 	WinRate    float64 `json:"win_rate"`
 	TotalPnL   float64 `json:"total_pnl"`
+	TotalFee   float64 `json:"total_fee"`
+	NetPnL     float64 `json:"net_pnl"`
 	AvgPnL     float64 `json:"avg_pnl"`
 }
 
@@ -827,15 +841,18 @@ func (s *PositionStore) GetDirectionStats(traderID string) ([]DirectionStats, er
 		s := sideStats[pos.Side]
 		s.TradeCount++
 		s.TotalPnL += pos.RealizedPnL
-		if pos.RealizedPnL > 0 {
+		s.TotalFee += pos.Fee
+		netPnL := pos.RealizedPnL - pos.Fee
+		if netPnL > 0 {
 			s.WinRate++
 		}
 	}
 
 	var stats []DirectionStats
 	for _, s := range sideStats {
+		s.NetPnL = s.TotalPnL - s.TotalFee
 		if s.TradeCount > 0 {
-			s.AvgPnL = s.TotalPnL / float64(s.TradeCount)
+			s.AvgPnL = s.NetPnL / float64(s.TradeCount)
 			s.WinRate = s.WinRate / float64(s.TradeCount) * 100
 		}
 		stats = append(stats, *s)
@@ -880,20 +897,20 @@ func (s *PositionStore) GetHistorySummary(traderID string) (*HistorySummary, err
 	}
 	summary.TotalTrades = fullStats.TotalTrades
 	summary.WinRate = fullStats.WinRate
-	summary.TotalPnL = fullStats.TotalPnL
+	summary.TotalPnL = fullStats.NetPnL
 	if fullStats.TotalTrades > 0 {
-		summary.AvgTradeReturn = fullStats.TotalPnL / float64(fullStats.TotalTrades)
+		summary.AvgTradeReturn = fullStats.NetPnL / float64(fullStats.TotalTrades)
 	}
 
 	symbolStats, _ := s.GetSymbolStats(traderID, 20)
 	if len(symbolStats) > 0 {
 		for i := 0; i < len(symbolStats) && i < 3; i++ {
-			if symbolStats[i].TotalPnL > 0 {
+			if symbolStats[i].NetPnL > 0 {
 				summary.BestSymbols = append(summary.BestSymbols, symbolStats[i])
 			}
 		}
 		for i := len(symbolStats) - 1; i >= 0 && len(summary.WorstSymbols) < 3; i-- {
-			if symbolStats[i].TotalPnL < 0 {
+			if symbolStats[i].NetPnL < 0 {
 				summary.WorstSymbols = append(summary.WorstSymbols, symbolStats[i])
 			}
 		}
@@ -903,10 +920,10 @@ func (s *PositionStore) GetHistorySummary(traderID string) (*HistorySummary, err
 	for _, d := range dirStats {
 		if d.Side == "LONG" {
 			summary.LongWinRate = d.WinRate
-			summary.LongPnL = d.TotalPnL
+			summary.LongPnL = d.NetPnL
 		} else if d.Side == "SHORT" {
 			summary.ShortWinRate = d.WinRate
-			summary.ShortPnL = d.TotalPnL
+			summary.ShortPnL = d.NetPnL
 		}
 	}
 
@@ -937,8 +954,9 @@ func (s *PositionStore) GetHistorySummary(traderID string) (*HistorySummary, err
 	s.db.Where("trader_id = ? AND status = ?", traderID, "CLOSED").
 		Order("exit_time DESC").Limit(20).Find(&recent)
 	for _, pos := range recent {
-		summary.RecentPnL += pos.RealizedPnL
-		if pos.RealizedPnL > 0 {
+		netPnL := pos.RealizedPnL - pos.Fee
+		summary.RecentPnL += netPnL
+		if netPnL > 0 {
 			summary.RecentWinRate++
 		}
 	}
@@ -967,7 +985,7 @@ func (s *PositionStore) calculateStreaks(traderID string, summary *HistorySummar
 	isFirst := true
 
 	for _, pos := range positions {
-		isWin := pos.RealizedPnL > 0
+		isWin := (pos.RealizedPnL - pos.Fee) > 0
 
 		if isFirst {
 			if isWin {
