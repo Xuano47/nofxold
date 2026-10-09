@@ -10,6 +10,7 @@ import { t, type Language } from '../i18n/translations'
 import { LogOut, Loader2, Eye, EyeOff, Copy, Check } from 'lucide-react'
 import { DeepVoidBackground } from '../components/DeepVoidBackground'
 import { GridRiskPanel } from '../components/strategy/GridRiskPanel'
+import { getModelDetailDisplayName } from '../components/traders/utils'
 import type {
     SystemStatus,
     AccountInfo,
@@ -18,23 +19,10 @@ import type {
     Statistics,
     TraderInfo,
     Exchange,
+    AIModel,
 } from '../types'
 
 // --- Helper Functions ---
-
-// 获取友好的AI模型名称
-function getModelDisplayName(modelId: string): string {
-    switch (modelId.toLowerCase()) {
-        case 'deepseek':
-            return 'DeepSeek'
-        case 'qwen':
-            return 'Qwen'
-        case 'claude':
-            return 'Claude'
-        default:
-            return modelId.toUpperCase()
-    }
-}
 
 // Helper function to get exchange display name from exchange ID (UUID)
 function getExchangeDisplayNameFromList(
@@ -109,6 +97,7 @@ interface TraderDashboardPageProps {
     lastUpdate: string
     language: Language
     exchanges?: Exchange[]
+    models?: AIModel[]
 }
 
 export function TraderDashboardPage({
@@ -127,6 +116,7 @@ export function TraderDashboardPage({
     onTraderSelect,
     onNavigateToTraders,
     exchanges,
+    models,
 }: TraderDashboardPageProps) {
     const [closingPosition, setClosingPosition] = useState<string | null>(null)
     const [selectedChartSymbol, setSelectedChartSymbol] = useState<string | undefined>(undefined)
@@ -438,10 +428,11 @@ export function TraderDashboardPage({
                             <span className="opacity-70">AI Model:</span>
                             <span
                                 className="font-bold px-2 py-0.5 rounded text-xs tracking-wide bg-blue-50 text-blue-600 border border-blue-200"
+                                title={getModelDetailDisplayName(selectedTrader.ai_model, models)}
                             >
-                                {getModelDisplayName(
-                                    selectedTrader.ai_model.split('_').pop() ||
-                                    selectedTrader.ai_model
+                                {getModelDetailDisplayName(
+                                    selectedTrader.ai_model,
+                                    models
                                 )}
                             </span>
                         </span>

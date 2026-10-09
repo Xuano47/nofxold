@@ -32,26 +32,10 @@ import {
 } from 'lucide-react'
 import { confirmToast } from '../lib/notify'
 import { toast } from 'sonner'
-
-// 获取友好的AI模型名称
-function getModelDisplayName(modelId: string): string {
-  switch (modelId.toLowerCase()) {
-    case 'deepseek':
-      return 'DeepSeek'
-    case 'qwen':
-      return 'Qwen'
-    case 'claude':
-      return 'Claude'
-    default:
-      return modelId.toUpperCase()
-  }
-}
-
-// 提取下划线后面的名称部分
-function getShortName(fullName: string): string {
-  const parts = fullName.split('_')
-  return parts.length > 1 ? parts[parts.length - 1] : fullName
-}
+import {
+  getModelDetailDisplayName,
+  getShortName,
+} from './traders/utils'
 
 // AI Provider configuration - default models and API links
 const AI_PROVIDER_CONFIG: Record<string, {
@@ -1087,9 +1071,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                       <div
                         className="text-xs md:text-sm truncate font-mono text-slate-500"
                       >
-                        {getModelDisplayName(
-                          trader.ai_model.split('_').pop() || trader.ai_model
-                        )}{' '}
+                        {getModelDetailDisplayName(trader.ai_model, allModels)}{' '}
                         Model • {getExchangeDisplayName(trader.exchange_id, allExchanges)}
                       </div>
                     </div>

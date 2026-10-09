@@ -26,6 +26,7 @@ import type {
   Statistics,
   TraderInfo,
   Exchange,
+  AIModel,
 } from './types'
 
 type Page =
@@ -179,6 +180,16 @@ function App() {
   const { data: exchanges } = useSWR<Exchange[]>(
     user && token ? 'exchanges' : null,
     api.getExchangeConfigs,
+    {
+      refreshInterval: 60000, // 1分钟刷新一次
+      shouldRetryOnError: false,
+    }
+  )
+
+  // 获取models列表（用于显示AI模型名称）
+  const { data: models } = useSWR<AIModel[]>(
+    user && token ? 'models' : null,
+    api.getModelConfigs,
     {
       refreshInterval: 60000, // 1分钟刷新一次
       shouldRetryOnError: false,
@@ -397,6 +408,7 @@ function App() {
                   setCurrentPage('traders')
                 }}
                 exchanges={exchanges}
+                models={models}
               />
             )}
           </motion.div>
