@@ -1507,10 +1507,6 @@ function ModelConfigModal({
                       {language === 'zh' ? `模板: ${currentPreset.defaultName}` : `Template: ${currentPreset.defaultName}`}
                     </span>
                   </div>
-                  <div className="text-[11px] text-slate-500 font-mono mt-0.5">
-                    {language === 'zh' ? '默认官方模型: ' : 'Default Model: '}
-                    <span className="font-semibold text-slate-700">{currentPreset.defaultModel}</span>
-                  </div>
                 </div>
               </div>
             </div>
