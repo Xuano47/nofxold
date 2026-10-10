@@ -31,7 +31,8 @@ type AutoTraderConfig struct {
 	// Trader identification
 	ID      string // Trader unique identifier (for log directory, etc.)
 	Name    string // Trader display name
-	AIModel string // AI model: "qwen" or "deepseek"
+	AIModel    string // AI model: "qwen" or "deepseek"
+	AIProtocol string // Protocol: "openai" or "anthropic"
 
 	// PrimaryModelLabel is the display name of the selected model (the ai_models
 	// row name); empty falls back to the provider key. Recorded per decision so
@@ -185,6 +186,7 @@ type positionMemoryEntry struct {
 // AIClientSpec describes one AI endpoint: the primary model or the fallback.
 type AIClientSpec struct {
 	Provider  string // "deepseek", "qwen", "claude", "kimi", "gemini", "grok", "openai", "minimax", "custom"
+	Protocol  string // "openai" or "anthropic"
 	APIKey    string
 	APIURL    string
 	ModelName string
@@ -205,29 +207,35 @@ func buildAIClient(spec AIClientSpec, traderName string) (mcp.AIClient, error) {
 	one := mcp.WithMaxRetries(1)
 
 	var client mcp.AIClient
-	switch spec.Provider {
-	case "claude":
+	if spec.Protocol == "anthropic" || (spec.Protocol == "" && spec.Provider == "claude") {
 		client = mcp.NewClaudeClientWithOptions(one)
-	case "kimi":
-		client = mcp.NewKimiClientWithOptions(one)
-	case "gemini":
-		client = mcp.NewGeminiClientWithOptions(one)
-	case "grok":
-		client = mcp.NewGrokClientWithOptions(one)
-	case "openai":
-		client = mcp.NewOpenAIClientWithOptions(one)
-	case "minimax":
-		client = mcp.NewMiniMaxClientWithOptions(one)
-	case "qwen":
-		client = mcp.NewQwenClientWithOptions(one)
-	case "custom":
-		client = mcp.New()
-	default: // deepseek or empty
-		client = mcp.NewDeepSeekClientWithOptions(one)
+	} else {
+		switch spec.Provider {
+		case "claude", "openai":
+			client = mcp.NewOpenAIClientWithOptions(one)
+		case "kimi":
+			client = mcp.NewKimiClientWithOptions(one)
+		case "gemini":
+			client = mcp.NewGeminiClientWithOptions(one)
+		case "grok":
+			client = mcp.NewGrokClientWithOptions(one)
+		case "minimax":
+			client = mcp.NewMiniMaxClientWithOptions(one)
+		case "qwen":
+			client = mcp.NewQwenClientWithOptions(one)
+		case "custom":
+			client = mcp.New()
+		default: // deepseek or empty
+			client = mcp.NewDeepSeekClientWithOptions(one)
+		}
 	}
 
 	client.SetAPIKey(spec.APIKey, spec.APIURL, spec.ModelName)
-	logger.Infof("🤖 [%s] Using %s AI", traderName, aiProviderLabel(spec.Provider))
+	protoLabel := "OpenAI"
+	if spec.Protocol == "anthropic" || (spec.Protocol == "" && spec.Provider == "claude") {
+		protoLabel = "Anthropic"
+	}
+	logger.Infof("🤖 [%s] Using %s AI (Protocol: %s)", traderName, spec.Label, protoLabel)
 	return client, nil
 }
 
@@ -301,6 +309,7 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 	var buildErr error
 	mcpClient, buildErr = buildAIClient(AIClientSpec{
 		Provider:  aiModel,
+		Protocol:  config.AIProtocol,
 		APIKey:    primaryKey,
 		APIURL:    config.CustomAPIURL,
 		ModelName: config.CustomModelName,

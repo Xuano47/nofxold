@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 )
 
 const (
@@ -54,7 +55,13 @@ func (c *ClaudeClient) SetAPIKey(apiKey string, customURL string, customModel st
 		c.logger.Infof("🔧 [MCP] Claude API Key: %s...%s", apiKey[:4], apiKey[len(apiKey)-4:])
 	}
 	if customURL != "" {
-		c.BaseURL = customURL
+		if strings.HasSuffix(customURL, "#") {
+			c.BaseURL = strings.TrimSuffix(customURL, "#")
+			c.UseFullURL = true
+		} else {
+			c.BaseURL = customURL
+			c.UseFullURL = false
+		}
 		c.logger.Infof("🔧 [MCP] Claude using custom BaseURL: %s", customURL)
 	} else {
 		c.logger.Infof("🔧 [MCP] Claude using default BaseURL: %s", c.BaseURL)
@@ -75,14 +82,28 @@ func (c *ClaudeClient) setAuthHeader(reqHeaders http.Header) {
 
 // buildUrl Claude uses /messages endpoint
 func (c *ClaudeClient) buildUrl() string {
-	return fmt.Sprintf("%s/messages", c.BaseURL)
+	if c.UseFullURL {
+		return c.BaseURL
+	}
+	baseURL := strings.TrimRight(c.BaseURL, "/")
+	if strings.HasSuffix(baseURL, "/messages") {
+		return baseURL
+	}
+	if strings.HasSuffix(baseURL, "/v1") {
+		return fmt.Sprintf("%s/messages", baseURL)
+	}
+	return fmt.Sprintf("%s/v1/messages", baseURL)
 }
 
 // buildMCPRequestBody Claude has different request format
 func (c *ClaudeClient) buildMCPRequestBody(systemPrompt, userPrompt string) map[string]any {
+	maxTokens := c.MaxTokens
+	if maxTokens <= 0 {
+		maxTokens = 4096
+	}
 	requestBody := map[string]any{
 		"model":      c.Model,
-		"max_tokens": c.MaxTokens,
+		"max_tokens": maxTokens,
 		"system":     systemPrompt,
 		"messages": []map[string]string{
 			{"role": "user", "content": userPrompt},

@@ -5,6 +5,7 @@ import { t } from '../i18n/translations'
 import { toast } from 'sonner'
 import { Pencil, Plus, X as IconX, Sparkles, ExternalLink, UserPlus } from 'lucide-react'
 import { httpClient } from '../lib/httpClient'
+import { getModelDetailDisplayName } from './traders/utils'
 
 // 提取下划线后面的名称部分
 function getShortName(fullName: string): string {
@@ -267,7 +268,7 @@ export function TraderConfigModal({
                   >
                     {availableModels.map((model) => (
                       <option key={model.id} value={model.id}>
-                        {model.name || model.id}{model.customModelName ? ` (${model.customModelName})` : ''}
+                        {getModelDetailDisplayName(model.id, availableModels)}
                       </option>
                     ))}
                   </select>
@@ -288,7 +289,7 @@ export function TraderConfigModal({
                       .filter((model) => model.id !== formData.ai_model)
                       .map((model) => (
                         <option key={model.id} value={model.id}>
-                          {model.name || model.id}{model.customModelName ? ` (${model.customModelName})` : ''}
+                          {getModelDetailDisplayName(model.id, availableModels)}
                         </option>
                       ))}
                   </select>

@@ -402,6 +402,7 @@ type SafeModelConfig struct {
 	ID              string `json:"id"`
 	Name            string `json:"name"`
 	Provider        string `json:"provider"`
+	Protocol        string `json:"protocol"`
 	Enabled         bool   `json:"enabled"`
 	CustomAPIURL    string `json:"customApiUrl"`    // Custom API URL (usually not sensitive)
 	CustomModelName string `json:"customModelName"` // Custom model name (not sensitive)
@@ -435,6 +436,7 @@ type SafeExchangeConfig struct {
 type UpdateModelConfigRequest struct {
 	Models map[string]struct {
 		Name            string `json:"name"`
+		Protocol        string `json:"protocol"`
 		Enabled         bool   `json:"enabled"`
 		APIKey          string `json:"api_key"`
 		CustomAPIURL    string `json:"custom_api_url"`
@@ -1708,6 +1710,7 @@ func (s *Server) handleGetModelConfigs(c *gin.Context) {
 			ID:              model.ID,
 			Name:            model.Name,
 			Provider:        model.Provider,
+			Protocol:        model.Protocol,
 			Enabled:         model.Enabled,
 			CustomAPIURL:    model.CustomAPIURL,
 			CustomModelName: model.CustomModelName,
@@ -1795,7 +1798,7 @@ func (s *Server) handleUpdateModelConfigs(c *gin.Context) {
 			tradersToReload[t.ID] = true
 		}
 
-		err := s.store.AIModel().Update(userID, modelID, modelData.Name, modelData.Enabled, modelData.APIKey, modelData.CustomAPIURL, modelData.CustomModelName)
+		err := s.store.AIModel().Update(userID, modelID, modelData.Name, modelData.Protocol, modelData.Enabled, modelData.APIKey, modelData.CustomAPIURL, modelData.CustomModelName)
 		if err != nil {
 			SafeInternalError(c, fmt.Sprintf("Update model %s", modelID), err)
 			return

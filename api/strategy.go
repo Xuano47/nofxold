@@ -545,39 +545,40 @@ func (s *Server) runRealAITest(userID, modelID, systemPrompt, userPrompt string)
 
 	// Create AI client
 	var aiClient mcp.AIClient
-	provider := model.Provider
-
-	// Convert EncryptedString to string for API key
 	apiKey := string(model.APIKey)
-	switch provider {
-	case "qwen":
-		aiClient = mcp.NewQwenClient()
-		aiClient.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
-	case "deepseek":
-		aiClient = mcp.NewDeepSeekClient()
-		aiClient.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
-	case "claude":
+
+	if model.Protocol == "anthropic" || (model.Protocol == "" && model.Provider == "claude") {
 		aiClient = mcp.NewClaudeClient()
 		aiClient.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
-	case "kimi":
-		aiClient = mcp.NewKimiClient()
-		aiClient.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
-	case "gemini":
-		aiClient = mcp.NewGeminiClient()
-		aiClient.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
-	case "grok":
-		aiClient = mcp.NewGrokClient()
-		aiClient.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
-	case "openai":
-		aiClient = mcp.NewOpenAIClient()
-		aiClient.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
-	case "minimax":
-		aiClient = mcp.NewMiniMaxClient()
-		aiClient.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
-	default:
-		// Use generic client
-		aiClient = mcp.NewClient()
-		aiClient.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
+	} else {
+		provider := model.Provider
+		switch provider {
+		case "qwen":
+			aiClient = mcp.NewQwenClient()
+			aiClient.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
+		case "deepseek":
+			aiClient = mcp.NewDeepSeekClient()
+			aiClient.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
+		case "openai", "claude":
+			aiClient = mcp.NewOpenAIClient()
+			aiClient.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
+		case "kimi":
+			aiClient = mcp.NewKimiClient()
+			aiClient.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
+		case "gemini":
+			aiClient = mcp.NewGeminiClient()
+			aiClient.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
+		case "grok":
+			aiClient = mcp.NewGrokClient()
+			aiClient.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
+		case "minimax":
+			aiClient = mcp.NewMiniMaxClient()
+			aiClient.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
+		default:
+			// Use generic client
+			aiClient = mcp.NewClient()
+			aiClient.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
+		}
 	}
 
 	// Call AI API

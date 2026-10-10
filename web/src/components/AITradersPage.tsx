@@ -29,6 +29,7 @@ import {
   Copy,
   Check,
   Tag,
+  Network,
 } from 'lucide-react'
 import { confirmToast } from '../lib/notify'
 import { toast } from 'sonner'
@@ -551,6 +552,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
         apiKey: '',
         customApiUrl: '',
         customModelName: '',
+        protocol: 'openai' as const,
         enabled: false,
       }),
       buildRequest: (models) => ({
@@ -558,6 +560,8 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
           models.map((model) => [
             model.provider,
             {
+              name: model.name,
+              protocol: model.protocol || 'openai',
               enabled: model.enabled,
               api_key: model.apiKey || '',
               custom_api_url: model.customApiUrl || '',
@@ -583,6 +587,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
   const handleSaveModelConfig = async (
     modelId: string,
     displayName: string,
+    protocol: 'openai' | 'anthropic',
     apiKey: string,
     customApiUrl?: string,
     customModelName?: string
@@ -608,6 +613,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
               ? {
                 ...m,
                 name: displayName || m.name,
+                protocol: protocol || m.protocol || 'openai',
                 apiKey,
                 customApiUrl: customApiUrl || '',
                 customModelName: customModelName || '',
@@ -620,6 +626,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
         const newModel = {
           ...modelToUpdate,
           name: displayName || modelToUpdate.name,
+          protocol: protocol || 'openai',
           apiKey,
           customApiUrl: customApiUrl || '',
           customModelName: customModelName || '',
@@ -634,6 +641,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
             model.provider, // 使用 provider 而不是 id
             {
               name: model.name,
+              protocol: model.protocol || 'openai',
               enabled: model.enabled,
               api_key: model.apiKey || '',
               custom_api_url: model.customApiUrl || '',
@@ -1305,14 +1313,14 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
 
 // 8 Slots presets configuration
 const SLOTS_PRESETS = [
-  { provider: 'deepseek', defaultName: 'DeepSeek', defaultModel: 'deepseek-chat', apiUrl: 'https://platform.deepseek.com/api_keys' },
-  { provider: 'openai', defaultName: 'OpenAI', defaultModel: 'gpt-5.1', apiUrl: 'https://platform.openai.com/api-keys' },
-  { provider: 'qwen', defaultName: 'Qwen', defaultModel: 'qwen3-max', apiUrl: 'https://dashscope.console.aliyun.com/apiKey' },
-  { provider: 'claude', defaultName: 'Claude', defaultModel: 'claude-opus-4-6', apiUrl: 'https://console.anthropic.com/settings/keys' },
-  { provider: 'gemini', defaultName: 'Google Gemini', defaultModel: 'gemini-3-pro-preview', apiUrl: 'https://aistudio.google.com/app/apikey' },
-  { provider: 'grok', defaultName: 'Grok', defaultModel: 'grok-3-latest', apiUrl: 'https://console.x.ai' },
-  { provider: 'kimi', defaultName: 'Kimi', defaultModel: 'moonshot-v1-auto', apiUrl: 'https://platform.moonshot.ai/console/api-keys' },
-  { provider: 'minimax', defaultName: 'MiniMax', defaultModel: 'MiniMax-M2.5', apiUrl: 'https://platform.minimaxi.com/user-center/basic-information/interface-key' },
+  { provider: 'deepseek', defaultName: 'DeepSeek', defaultModel: 'deepseek-chat', defaultProtocol: 'openai' as const, apiUrl: 'https://platform.deepseek.com/api_keys' },
+  { provider: 'openai', defaultName: 'OpenAI', defaultModel: 'gpt-5.1', defaultProtocol: 'openai' as const, apiUrl: 'https://platform.openai.com/api-keys' },
+  { provider: 'qwen', defaultName: 'Qwen', defaultModel: 'qwen3-max', defaultProtocol: 'openai' as const, apiUrl: 'https://dashscope.console.aliyun.com/apiKey' },
+  { provider: 'claude', defaultName: 'Claude', defaultModel: 'claude-opus-4-6', defaultProtocol: 'anthropic' as const, apiUrl: 'https://console.anthropic.com/settings/keys' },
+  { provider: 'gemini', defaultName: 'Google Gemini', defaultModel: 'gemini-3-pro-preview', defaultProtocol: 'openai' as const, apiUrl: 'https://aistudio.google.com/app/apikey' },
+  { provider: 'grok', defaultName: 'Grok', defaultModel: 'grok-3-latest', defaultProtocol: 'openai' as const, apiUrl: 'https://console.x.ai' },
+  { provider: 'kimi', defaultName: 'Kimi', defaultModel: 'moonshot-v1-auto', defaultProtocol: 'openai' as const, apiUrl: 'https://platform.moonshot.ai/console/api-keys' },
+  { provider: 'minimax', defaultName: 'MiniMax', defaultModel: 'MiniMax-M2.5', defaultProtocol: 'openai' as const, apiUrl: 'https://platform.minimaxi.com/user-center/basic-information/interface-key' },
 ]
 
 // Model Configuration Modal Component
@@ -1330,6 +1338,7 @@ function ModelConfigModal({
   onSave: (
     modelId: string,
     displayName: string,
+    protocol: 'openai' | 'anthropic',
     apiKey: string,
     baseUrl?: string,
     modelName?: string
@@ -1350,6 +1359,7 @@ function ModelConfigModal({
 
   const [selectedSlotIndex, setSelectedSlotIndex] = useState(() => findSlotIndexForId(editingModelId))
   const [displayName, setDisplayName] = useState('')
+  const [protocol, setProtocol] = useState<'openai' | 'anthropic'>('openai')
   const [apiKey, setApiKey] = useState('')
   const [baseUrl, setBaseUrl] = useState('')
   const [modelName, setModelName] = useState('')
@@ -1365,11 +1375,13 @@ function ModelConfigModal({
   useEffect(() => {
     if (currentConfigured) {
       setDisplayName(currentConfigured.name || currentPreset.defaultName)
+      setProtocol(currentConfigured.protocol || currentPreset.defaultProtocol)
       setApiKey(currentConfigured.apiKey || '')
       setBaseUrl(currentConfigured.customApiUrl || '')
       setModelName(currentConfigured.customModelName || '')
     } else {
       setDisplayName('')
+      setProtocol(currentPreset.defaultProtocol)
       setApiKey('')
       setBaseUrl('')
       setModelName('')
@@ -1386,6 +1398,7 @@ function ModelConfigModal({
     onSave(
       saveId,
       displayName.trim() || currentPreset.defaultName,
+      protocol,
       apiKey.trim(),
       baseUrl.trim() || undefined,
       modelName.trim() || undefined
@@ -1503,11 +1516,54 @@ function ModelConfigModal({
                 <div>
                   <div className="text-sm font-bold text-slate-900 flex items-center gap-2">
                     <span>{language === 'zh' ? `插槽 ${selectedSlotIndex + 1}` : `Slot ${selectedSlotIndex + 1}`}</span>
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-normal">
-                      {language === 'zh' ? `模板: ${currentPreset.defaultName}` : `Template: ${currentPreset.defaultName}`}
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-normal">
+                      {protocol === 'anthropic' ? 'Anthropic 协议' : 'OpenAI 兼容'}
                     </span>
                   </div>
                 </div>
+              </div>
+            </div>
+
+            {/* Protocol Selector */}
+            <div className="space-y-1.5">
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                <Network className="w-3.5 h-3.5 text-blue-600" />
+                {language === 'zh' ? '通信协议格式' : 'API Protocol'}
+              </label>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setProtocol('openai')}
+                  className={`px-3 py-2.5 rounded-xl text-xs font-medium border flex items-center justify-center gap-2 transition-all ${
+                    protocol === 'openai'
+                      ? 'border-blue-600 bg-blue-50/80 text-blue-700 font-bold shadow-sm ring-1 ring-blue-600'
+                      : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                  }`}
+                >
+                  <span>OpenAI 兼容 (默认)</span>
+                  {protocol === 'openai' && <span className="text-blue-600 font-bold">✓</span>}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setProtocol('anthropic')}
+                  className={`px-3 py-2.5 rounded-xl text-xs font-medium border flex items-center justify-center gap-2 transition-all ${
+                    protocol === 'anthropic'
+                      ? 'border-blue-600 bg-blue-50/80 text-blue-700 font-bold shadow-sm ring-1 ring-blue-600'
+                      : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                  }`}
+                >
+                  <span>Anthropic (Claude 原生)</span>
+                  {protocol === 'anthropic' && <span className="text-blue-600 font-bold">✓</span>}
+                </button>
+              </div>
+              <div className="text-[11px] text-slate-500">
+                {language === 'zh'
+                  ? protocol === 'anthropic'
+                    ? '使用 Claude 原生 /messages 端点与 x-api-key 鉴权。支持 Anthropic 官方及各类 Claude 协议中转（如 Xiaomi MIMO token-plan /anthropic 等）。'
+                    : '使用标准 /chat/completions 端点与 Bearer 鉴权。适用于 OpenAI、DeepSeek、Qwen、MiniMax、OneAPI 及各大中转服务商。'
+                  : protocol === 'anthropic'
+                    ? 'Uses Claude native /messages endpoint with x-api-key. Compatible with Anthropic official & Xiaomi MIMO /anthropic.'
+                    : 'Uses standard /chat/completions endpoint. Compatible with OpenAI, DeepSeek, Qwen, OneAPI, etc.'}
               </div>
             </div>
 

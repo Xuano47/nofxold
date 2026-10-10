@@ -113,6 +113,7 @@ export interface AIModel {
   id: string
   name: string
   provider: string
+  protocol?: 'openai' | 'anthropic'
   enabled: boolean
   apiKey?: string
   customApiUrl?: string
@@ -186,6 +187,7 @@ export interface UpdateModelConfigRequest {
   models: {
     [key: string]: {
       name?: string
+      protocol?: 'openai' | 'anthropic'
       enabled: boolean
       api_key: string
       custom_api_url?: string

@@ -30,7 +30,7 @@ export function getModelDisplayName(modelId: string): string {
   return formatProviderName(raw)
 }
 
-// 获取完整的AI模型显示名称（结合配置中的真实自定义模型名）
+// 获取完整的AI模型显示名称（结合配置中的真实自定义模型名，彻底脱敏、不硬拼模板前缀）
 export function getModelDetailDisplayName(
   modelId: string | undefined,
   models?: AIModel[]
@@ -50,12 +50,19 @@ export function getModelDetailDisplayName(
     const providerName = formatProviderName(model.provider)
     if (model.customModelName && model.customModelName.trim() !== '') {
       const customName = model.customModelName.trim()
-      // 如果自定义名称中已经包含 provider（如 MiniMax-M3.1-Flash-Preview），直接显示自定义名称
-      if (customName.toLowerCase().includes(model.provider.toLowerCase())) {
-        return customName
+      // 如果用户有明确自定义别名（非默认provider或模板名），组合显示；否则纯净展示实际配置的模型名称
+      const isDefaultProviderName =
+        !model.name ||
+        model.name.trim() === '' ||
+        model.name.toLowerCase() === model.provider.toLowerCase() ||
+        model.name.toLowerCase() === `${model.provider.toLowerCase()} ai` ||
+        model.name.toLowerCase() === providerName.toLowerCase()
+
+      if (!isDefaultProviderName && model.name !== customName) {
+        return `${model.name} (${customName})`
       }
-      // 否则显示如 OpenAI (mimo-v2.6-flash)
-      return `${providerName} (${customName})`
+      // 彻底脱敏：直接返回真实模型名称（例如 mimo-v2.6-flash），不再硬拼 Qwen / DeepSeek 前缀
+      return customName
     }
     return model.name || providerName
   }
