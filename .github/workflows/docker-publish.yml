@@ -31,8 +31,9 @@ jobs:
 
       - name: 统一镜像名称为小写
         run: |
-          echo "IMAGE_BACKEND=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/nofx-backend" >> $GITHUB_ENV
-          echo "IMAGE_FRONTEND=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/nofx-frontend" >> $GITHUB_ENV
+          REPO_NAME="${GITHUB_REPOSITORY,,}"
+          echo "IMAGE_BACKEND=ghcr.io/${REPO_NAME}-backend" >> $GITHUB_ENV
+          echo "IMAGE_FRONTEND=ghcr.io/${REPO_NAME}-frontend" >> $GITHUB_ENV
 
       - name: 构建并推送后端镜像
         uses: docker/build-push-action@v5

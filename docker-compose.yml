@@ -1,7 +1,7 @@
 services:
   # Backend service (API and core logic)
   nofx:
-    image: ghcr.io/xuano47/nofx-backend:latest
+    image: ghcr.io/xuano47/bunny-trade-backend:latest
     build:
       context: .
       dockerfile: ./docker/Dockerfile.backend
@@ -29,7 +29,7 @@ services:
 
   # Frontend service (static serving and proxy)
   nofx-frontend:
-    image: ghcr.io/xuano47/nofx-frontend:latest
+    image: ghcr.io/xuano47/bunny-trade-frontend:latest
     build:
       context: .
       dockerfile: ./docker/Dockerfile.frontend

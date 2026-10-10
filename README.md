@@ -148,7 +148,7 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
 
 - **自动化云端打包**：推送到 `merged` 或 `main` 分支时，由 GitHub 免费高性能云端服务器自动触发 Docker Buildx 多阶段编译。
 - **构建层级缓存（GHA Cache）**：配置了云端构建缓存（`cache-from: type=gha`），自动缓存 TA-Lib C 底层依赖与前端依赖，后续更新通常仅需 1~2 分钟。
-- **发布至 GitHub 官方容器源（GHCR）**：编译完成的精简镜像自动推送到 `ghcr.io/<owner>/nofx-backend:latest` 和 `ghcr.io/<owner>/nofx-frontend:latest`。
+- **发布至 GitHub 官方容器源（GHCR）**：编译完成的精简镜像自动推送到 `ghcr.io/<owner>/bunny-trade-backend:latest` 和 `ghcr.io/<owner>/bunny-trade-frontend:latest`。
 - **生产环境零负载秒级拉取**：生产服务器彻底告别本地编译，只需 `docker compose pull && docker compose up -d` 即可在几秒钟内完成无感平滑升级与启动。
 
 #### 11. 订单流微观盘口分析（Order Flow / Bar Delta）
