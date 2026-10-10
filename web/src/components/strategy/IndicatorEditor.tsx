@@ -41,8 +41,13 @@ export function IndicatorEditor({
       marketDataDesc: { zh: 'AI 分析所需的核心价格数据', en: 'Core price data for AI analysis' },
       technicalIndicators: { zh: '技术指标', en: 'Technical Indicators' },
       technicalIndicatorsDesc: { zh: '可选的技术分析指标，AI 可自行计算', en: 'Optional indicators, AI can calculate them' },
-      marketSentiment: { zh: '市场情绪', en: 'Market Sentiment' },
-      marketSentimentDesc: { zh: '持仓量、资金费率等市场情绪数据', en: 'OI, funding rate and market sentiment data' },
+      marketSentiment: { zh: '市场情绪与大盘风向', en: 'Market Sentiment & Benchmark' },
+      marketSentimentDesc: { zh: 'BTC 大盘风向标、持仓量、资金费率等宏观与情绪数据', en: 'BTC benchmark, OI, funding rate and sentiment data' },
+      btcBenchmark: { zh: 'BTC 大盘风向标 (BTC Benchmark)', en: 'BTC Market Benchmark' },
+      btcBenchmarkDesc: {
+        zh: '在提示词头部注入 BTC 价格与趋势天气（~18 Tokens），助 AI 识别加密大盘系统性风险。交易股票代币/合成资产（如 NVDA）或纯独立币种时建议关闭。',
+        en: 'Injects BTC price & trend macro weather in prompt header (~18 tokens). Recommended to disable when trading stock tokens/synthetic assets (e.g. NVDA) or pure standalone price action.',
+      },
 
       // Timeframes
       timeframes: { zh: '时间周期', en: 'Timeframes' },
@@ -519,7 +524,7 @@ export function IndicatorEditor({
       </div>
 
       {/* ============================================ */}
-      {/* Section 3: Market Sentiment                 */}
+      {/* Section 3: Market Sentiment & Benchmark     */}
       {/* ============================================ */}
       <div className="rounded-xl overflow-hidden bg-white border border-[#E2E8F0] shadow-sm">
         <div className="px-4 py-2.5 flex items-center gap-2 bg-[#F8FAFC] border-b border-[#E2E8F0]">
@@ -528,7 +533,34 @@ export function IndicatorEditor({
           <span className="text-xs text-slate-500">- {t('marketSentimentDesc')}</span>
         </div>
 
-        <div className="p-3">
+        <div className="p-3 space-y-2">
+          {/* BTC Benchmark */}
+          <div
+            className="p-2.5 rounded-lg transition-all"
+            style={{
+              background: config.enable_btc_benchmark !== false ? '#F59E0B08' : '#FFFFFF',
+              border: `1px solid ${config.enable_btc_benchmark !== false ? '#F59E0B40' : '#E2E8F0'}`,
+            }}
+          >
+            <div className="flex items-center justify-between mb-1">
+              <div className="flex items-center gap-2">
+                <div className="w-2 h-2 rounded-full" style={{ background: '#F59E0B' }} />
+                <span className="text-xs font-semibold text-slate-800">{t('btcBenchmark')}</span>
+                <span className="text-[10px] px-1.5 py-0.5 rounded font-mono font-medium bg-amber-50 text-amber-700 border border-amber-200">
+                  BTC Benchmark
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                checked={config.enable_btc_benchmark !== false}
+                onChange={(e) => !disabled && onChange({ ...config, enable_btc_benchmark: e.target.checked })}
+                disabled={disabled}
+                className="w-4 h-4 rounded accent-blue-600 cursor-pointer"
+              />
+            </div>
+            <p className="text-[10px] text-slate-500">{t('btcBenchmarkDesc')}</p>
+          </div>
+
           <div className="grid grid-cols-2 gap-2">
             {[
               { key: 'enable_oi', label: 'oi', desc: 'oiDesc', color: '#059669' },

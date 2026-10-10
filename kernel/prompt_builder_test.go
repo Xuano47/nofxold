@@ -1,6 +1,8 @@
 package kernel
 
 import (
+	"nofx/market"
+	"nofx/store"
 	"strings"
 	"testing"
 	"time"
@@ -459,5 +461,76 @@ func createTestContext() *Context {
 			},
 		},
 		Timeframes: []string{"5M", "15M", "1H", "4H"},
+	}
+}
+
+func TestStrategyEngine_BTCBenchmarkToggle(t *testing.T) {
+	btcData := &market.Data{
+		Symbol:        "BTCUSDT",
+		CurrentPrice:  90000.0,
+		PriceChange1h: 0.5,
+		PriceChange4h: 1.2,
+		CurrentMACD:   100.5,
+		CurrentRSI7:   65.0,
+	}
+	solData := &market.Data{
+		Symbol:        "SOLUSDT",
+		CurrentPrice:  180.0,
+		PriceChange1h: 1.0,
+		PriceChange4h: 2.0,
+	}
+
+	ctx := &Context{
+		CurrentTime:    "2026-10-11 12:00:00",
+		CallCount:      1,
+		RuntimeMinutes: 10,
+		Account: AccountInfo{
+			TotalEquity:      1000,
+			AvailableBalance: 800,
+		},
+		CandidateCoins: []CandidateCoin{
+			{Symbol: "SOLUSDT", Sources: []string{"ai500"}},
+		},
+		MarketDataMap: map[string]*market.Data{
+			"BTCUSDT": btcData,
+			"SOLUSDT": solData,
+		},
+	}
+
+	// 1. Default (nil): benchmark enabled, candidate coins count decoupled
+	configDefault := store.GetDefaultStrategyConfig("en")
+	engineDefault := NewStrategyEngine(&configDefault)
+	promptDefault := engineDefault.BuildUserPrompt(ctx)
+
+	if !strings.Contains(promptDefault, "BTC: 90000.00") {
+		t.Errorf("Expected BTC benchmark in default prompt, got:\n%s", promptDefault)
+	}
+	if !strings.Contains(promptDefault, "## Candidate Coins (1 coins)") {
+		t.Errorf("Expected exactly 1 candidate coin (SOLUSDT), got:\n%s", promptDefault)
+	}
+
+	// 2. Explicitly disabled: EnableBTCBenchmark = false
+	bFalse := false
+	configDisabled := configDefault
+	configDisabled.Indicators.EnableBTCBenchmark = &bFalse
+	engineDisabled := NewStrategyEngine(&configDisabled)
+	promptDisabled := engineDisabled.BuildUserPrompt(ctx)
+
+	if strings.Contains(promptDisabled, "BTC: 90000.00") {
+		t.Errorf("Expected NO BTC benchmark when disabled, got:\n%s", promptDisabled)
+	}
+	if !strings.Contains(promptDisabled, "## Candidate Coins (1 coins)") {
+		t.Errorf("Expected exactly 1 candidate coin (SOLUSDT), got:\n%s", promptDisabled)
+	}
+
+	// 3. Explicitly enabled: EnableBTCBenchmark = true
+	bTrue := true
+	configEnabled := configDefault
+	configEnabled.Indicators.EnableBTCBenchmark = &bTrue
+	engineEnabled := NewStrategyEngine(&configEnabled)
+	promptEnabled := engineEnabled.BuildUserPrompt(ctx)
+
+	if !strings.Contains(promptEnabled, "BTC: 90000.00") {
+		t.Errorf("Expected BTC benchmark when enabled, got:\n%s", promptEnabled)
 	}
 }

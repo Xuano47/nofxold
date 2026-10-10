@@ -381,6 +381,7 @@ export interface IndicatorConfig {
   enable_order_flow?: boolean;
   enable_liq_map?: boolean;
   liq_map_api_key?: string;
+  enable_btc_benchmark?: boolean;
   ema_periods?: number[];
   rsi_periods?: number[];
   atr_periods?: number[];

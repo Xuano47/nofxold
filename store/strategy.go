@@ -228,6 +228,7 @@ type IndicatorConfig struct {
 	EnableOrderFlow   bool `json:"enable_order_flow"`   // order flow (bar delta)
 	EnableLiqMap      bool   `json:"enable_liq_map"`      // 24H liquidation map (ByKaranteli)
 	LiqMapAPIKey      string `json:"liq_map_api_key,omitempty"` // ByKaranteli API Key
+	EnableBTCBenchmark *bool  `json:"enable_btc_benchmark,omitempty"` // BTC market benchmark in prompt header (default true)
 	// EMA period configuration
 	EMAPeriods []int `json:"ema_periods,omitempty"` // default [20, 50]
 	// RSI period configuration
@@ -238,6 +239,14 @@ type IndicatorConfig struct {
 	BOLLPeriods []int `json:"boll_periods,omitempty"` // default [20] - can select multiple timeframes
 	// external data sources
 	ExternalDataSources []ExternalDataSource `json:"external_data_sources,omitempty"`
+}
+
+// IsBTCBenchmarkEnabled returns whether the BTC market benchmark is enabled (defaults to true)
+func (c *IndicatorConfig) IsBTCBenchmarkEnabled() bool {
+	if c.EnableBTCBenchmark == nil {
+		return true
+	}
+	return *c.EnableBTCBenchmark
 }
 
 // KlineConfig K-line configuration
@@ -400,6 +409,7 @@ func GetDefaultStrategyConfig(lang string) StrategyConfig {
 			EnableOrderFlow:   false,
 			EnableLiqMap:      false,
 			LiqMapAPIKey:      "",
+			EnableBTCBenchmark: func() *bool { b := true; return &b }(),
 			EMAPeriods:        []int{20, 50},
 			RSIPeriods:        []int{7, 14},
 			ATRPeriods:        []int{14},

@@ -389,6 +389,20 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 		ctx.MarketDataMap[coin.Symbol] = data
 	}
 
+	// 3. Fetch BTC benchmark data if enabled and not already fetched
+	if config.Indicators.IsBTCBenchmarkEnabled() {
+		_, hasBTCUSDT := ctx.MarketDataMap["BTCUSDT"]
+		_, hasBTC := ctx.MarketDataMap["BTC"]
+		if !hasBTCUSDT && !hasBTC {
+			btcData, err := market.GetWithTimeframeCounts("BTCUSDT", timeframes, primaryTimeframe, config.Indicators.Klines.CountsByTimeframe, klineCount)
+			if err != nil {
+				logger.Infof("⚠️  Failed to fetch BTC benchmark data: %v", err)
+			} else {
+				ctx.MarketDataMap["BTCUSDT"] = btcData
+			}
+		}
+	}
+
 	// Fetch liquidation map data if enabled
 	if config.Indicators.EnableLiqMap {
 		apiKey := config.Indicators.LiqMapAPIKey
@@ -735,15 +749,21 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 	sb.WriteString(fmt.Sprintf("Time: %s | Period: #%d | Runtime: %d minutes\n\n",
 		ctx.CurrentTime, ctx.CallCount, ctx.RuntimeMinutes))
 
-	// BTC market
-	if btcData, hasBTC := ctx.MarketDataMap["BTCUSDT"]; hasBTC {
-		// MACD/RSI here are computed from the primary timeframe (same source as
-		// the current_* indicators), so label them too — the 1h/4h changes are
-		// bar-count based and stay correct, but MACD/RSI change meaning silently.
-		btcTF := e.resolvePrimaryTimeframe()
-		sb.WriteString(fmt.Sprintf("BTC: %.2f (1h: %+.2f%%, 4h: %+.2f%%) | MACD (%s): %.4f | RSI (%s): %.2f\n\n",
-			btcData.CurrentPrice, btcData.PriceChange1h, btcData.PriceChange4h,
-			btcTF, btcData.CurrentMACD, btcTF, btcData.CurrentRSI7))
+	// BTC market benchmark (if enabled)
+	if e.config == nil || e.config.Indicators.IsBTCBenchmarkEnabled() {
+		btcData, hasBTC := ctx.MarketDataMap["BTCUSDT"]
+		if !hasBTC {
+			btcData, hasBTC = ctx.MarketDataMap["BTC"]
+		}
+		if hasBTC && btcData != nil {
+			// MACD/RSI here are computed from the primary timeframe (same source as
+			// the current_* indicators), so label them too — the 1h/4h changes are
+			// bar-count based and stay correct, but MACD/RSI change meaning silently.
+			btcTF := e.resolvePrimaryTimeframe()
+			sb.WriteString(fmt.Sprintf("BTC: %.2f (1h: %+.2f%%, 4h: %+.2f%%) | MACD (%s): %.4f | RSI (%s): %.2f\n\n",
+				btcData.CurrentPrice, btcData.PriceChange1h, btcData.PriceChange4h,
+				btcTF, btcData.CurrentMACD, btcTF, btcData.CurrentRSI7))
+		}
 	}
 
 	// Account information
@@ -774,7 +794,18 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 		positionSymbols[normalizedSymbol] = true
 	}
 
-	sb.WriteString(fmt.Sprintf("## Candidate Coins (%d coins)\n\n", len(ctx.MarketDataMap)))
+	candidateCount := 0
+	for _, coin := range ctx.CandidateCoins {
+		normalizedCoinSymbol := market.Normalize(coin.Symbol)
+		if positionSymbols[normalizedCoinSymbol] {
+			continue
+		}
+		if _, hasData := ctx.MarketDataMap[coin.Symbol]; hasData {
+			candidateCount++
+		}
+	}
+
+	sb.WriteString(fmt.Sprintf("## Candidate Coins (%d coins)\n\n", candidateCount))
 	displayedCount := 0
 	for _, coin := range ctx.CandidateCoins {
 		// Skip if this coin is already a position (data already shown in positions section)
