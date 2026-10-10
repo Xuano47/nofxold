@@ -230,6 +230,9 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
   - 策略工坊（Strategy Studio）技术指标面板提供独立开关 `[加入清算图 (24H Liquidation Map)]`；
   - 勾选后展开 API Key 输入框（支持明文/密文切换与配额提示），支持策略专属 Key 与系统环境变量（`BYKARANTELI_API_KEY`）双通道自动回退。
 
+> 💡 **详细说明**：关于 ByKaranteli 平台的完整功能全貌（逐笔强平流、现货 ETF 净申购、期权 Max Pain、官方 MCP Server 等）、免费 Key 申请与架构设计，请参阅专题文档：[BYKARANTELI.md](file:///opt/nofx/BYKARANTELI.md)。
+
+
 
 ### 数据与配置层
 
