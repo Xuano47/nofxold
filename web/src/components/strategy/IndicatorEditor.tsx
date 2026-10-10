@@ -61,9 +61,14 @@ export function IndicatorEditor({
       required: { zh: '必须', en: 'Required' },
       fullKlines: { zh: '完整 K 线', en: 'Full K-lines' },
       compactKlines: { zh: '精简 K 线', en: 'Compact K-lines' },
+      quantKlines: { zh: '量化 K 线', en: 'Quant K-lines' },
       compactTip: {
-        zh: '💡 精简模式：每个周期仅保留最近 5 根详细 K 线与指标关键值（EMA 均线在两模式下均保持 8 个点位），并提炼价格区间 [Low ~ High] 与当前 Position 分位（以选择的 K 线根数为准）。',
-        en: '💡 Compact Mode: Keeps last 5 detailed bars & key indicators (EMA keeps 8 points in both modes), extracting [Low ~ High] range & Position % (based on selected K-line count).',
+        zh: '💡 精简模式：每个周期仅保留最近 5 根详细 K 线表格与指标关键值（EMA 均线在各模式下均保持 8 个点位），并提炼价格区间 [Low ~ High] 与当前 Position 分位（以选择的 K 线根数为准）。',
+        en: '💡 Compact Mode: Keeps last 5 detailed bar table & key indicators (EMA keeps 8 points in all modes), extracting [Low ~ High] range & Position % (based on selected K-line count).',
+      },
+      quantTip: {
+        zh: '💡 量化模式：每个周期仅保留最近 3 根 K 线的客观微观特征（区间跨度、实体涨跌幅、上下影线比例、均量比），彻底消除大模型对原始数字表格的算术内耗与近因偏见；保留价格区间 [Low ~ High] 与当前 Position 分位；EMA 均线保持 8 个点位。',
+        en: '💡 Quant Mode: Keeps only recent 3 bars objective micro features (range span, body %, upper/lower wicks %, volume vs 20-bar avg), removing arithmetic burden & recency bias; retains [Low ~ High] range & Position %; EMA keeps 8 points.',
       },
 
       // Indicators
@@ -182,72 +187,100 @@ export function IndicatorEditor({
         </div>
 
         <div className="p-3 space-y-4">
-          {/* Raw Klines - Required, Always On, with Full vs Compact Option */}
-          <div className="p-3 rounded-lg bg-blue-50/70 border border-blue-200 space-y-2">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-blue-100 flex-shrink-0">
-                  <TrendingUp className="w-4 h-4 text-blue-600" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-slate-900">{t('rawKlines')}</span>
-                    <span className="px-1.5 py-0.5 rounded text-[10px] font-medium flex items-center gap-1 bg-blue-100 text-blue-700">
-                      <Lock className="w-2.5 h-2.5" />
-                      {t('required')}
-                    </span>
+          {/* Raw Klines - Required, Always On, with Full vs Compact vs Quant Option */}
+          {(() => {
+            const currentStyle = config.klines.kline_style || (config.klines.compact_mode ? 'compact' : 'full')
+            return (
+              <div className="p-3 rounded-lg bg-blue-50/70 border border-blue-200 space-y-2">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-blue-100 flex-shrink-0">
+                      <TrendingUp className="w-4 h-4 text-blue-600" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold text-slate-900">{t('rawKlines')}</span>
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-medium flex items-center gap-1 bg-blue-100 text-blue-700">
+                          <Lock className="w-2.5 h-2.5" />
+                          {t('required')}
+                        </span>
+                      </div>
+                      <p className="text-xs mt-0.5 text-slate-500">{t('rawKlinesDesc')}</p>
+                    </div>
                   </div>
-                  <p className="text-xs mt-0.5 text-slate-500">{t('rawKlinesDesc')}</p>
+
+                  {/* Mode switch: Full vs Compact vs Quant */}
+                  <div className="flex items-center bg-white border border-blue-200 rounded-lg p-0.5 text-xs font-medium shadow-sm flex-shrink-0 self-start sm:self-auto">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        !disabled &&
+                        onChange({
+                          ...config,
+                          klines: { ...config.klines, kline_style: 'full', compact_mode: false },
+                        })
+                      }
+                      disabled={disabled}
+                      className={`px-2.5 py-1 rounded-md transition-colors ${
+                        currentStyle === 'full'
+                          ? 'bg-blue-600 text-white shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {t('fullKlines')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        !disabled &&
+                        onChange({
+                          ...config,
+                          klines: { ...config.klines, kline_style: 'compact', compact_mode: true },
+                        })
+                      }
+                      disabled={disabled}
+                      className={`px-2.5 py-1 rounded-md transition-colors ${
+                        currentStyle === 'compact'
+                          ? 'bg-blue-600 text-white shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {t('compactKlines')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        !disabled &&
+                        onChange({
+                          ...config,
+                          klines: { ...config.klines, kline_style: 'quant', compact_mode: true },
+                        })
+                      }
+                      disabled={disabled}
+                      className={`px-2.5 py-1 rounded-md transition-colors ${
+                        currentStyle === 'quant'
+                          ? 'bg-blue-600 text-white shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {t('quantKlines')}
+                    </button>
+                  </div>
                 </div>
-              </div>
 
-              {/* Mode switch: Full vs Compact */}
-              <div className="flex items-center bg-white border border-blue-200 rounded-lg p-0.5 text-xs font-medium shadow-sm flex-shrink-0 self-start sm:self-auto">
-                <button
-                  type="button"
-                  onClick={() =>
-                    !disabled &&
-                    onChange({
-                      ...config,
-                      klines: { ...config.klines, compact_mode: false },
-                    })
-                  }
-                  disabled={disabled}
-                  className={`px-2.5 py-1 rounded-md transition-colors ${
-                    !config.klines.compact_mode
-                      ? 'bg-blue-600 text-white shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {t('fullKlines')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    !disabled &&
-                    onChange({
-                      ...config,
-                      klines: { ...config.klines, compact_mode: true },
-                    })
-                  }
-                  disabled={disabled}
-                  className={`px-2.5 py-1 rounded-md transition-colors ${
-                    config.klines.compact_mode
-                      ? 'bg-blue-600 text-white shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {t('compactKlines')}
-                </button>
+                {currentStyle === 'compact' && (
+                  <p className="text-[11px] text-blue-700 bg-blue-100/60 p-2 rounded-md leading-relaxed border border-blue-200/60">
+                    {t('compactTip')}
+                  </p>
+                )}
+                {currentStyle === 'quant' && (
+                  <p className="text-[11px] text-indigo-700 bg-indigo-100/70 p-2 rounded-md leading-relaxed border border-indigo-200/70">
+                    {t('quantTip')}
+                  </p>
+                )}
               </div>
-            </div>
-
-            {config.klines.compact_mode && (
-              <p className="text-[11px] text-blue-700 bg-blue-100/60 p-2 rounded-md leading-relaxed border border-blue-200/60">
-                {t('compactTip')}
-              </p>
-            )}
-          </div>
+            )
+          })()}
 
           {/* Timeframe Selection */}
           <div>

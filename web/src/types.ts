@@ -396,6 +396,8 @@ export interface KlineConfig {
   selected_timeframes?: string[];
   // 精简 K 线模式（仅保留最后 5 根 + 提取区间极值与当前分位，大幅缩减 Token）
   compact_mode?: boolean;
+  // K 线展示风格：'full' 完整 | 'compact' 精简(5根) | 'quant' 量化(3根微观特征)
+  kline_style?: 'full' | 'compact' | 'quant';
 }
 
 export interface ExternalDataSource {

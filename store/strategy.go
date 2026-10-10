@@ -257,7 +257,31 @@ type KlineConfig struct {
 	SelectedTimeframes []string `json:"selected_timeframes,omitempty"`
 	// whether to enable compact K-line mode (last 5 bars + range summary + tail indicators)
 	CompactMode bool `json:"compact_mode,omitempty"`
+	// K-line style: "full" | "compact" | "quant" (defaults to "compact" if CompactMode is true, else "full")
+	KlineStyle string `json:"kline_style,omitempty"`
 }
+
+// GetStyle returns the effective K-line style ("full", "compact", or "quant")
+func (k *KlineConfig) GetStyle() string {
+	if k.KlineStyle != "" {
+		return k.KlineStyle
+	}
+	if k.CompactMode {
+		return "compact"
+	}
+	return "full"
+}
+
+// IsQuantMode checks if Quant K-line mode (3-bar micro structure) is enabled
+func (k *KlineConfig) IsQuantMode() bool {
+	return k.GetStyle() == "quant"
+}
+
+// IsCompactMode checks if Compact K-line mode (5-bar table) is enabled
+func (k *KlineConfig) IsCompactMode() bool {
+	return k.GetStyle() == "compact"
+}
+
 
 // ExternalDataSource external data source configuration
 type ExternalDataSource struct {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"nofx/logger"
 	"nofx/market"
@@ -968,7 +969,9 @@ func (e *StrategyEngine) formatMarketData(data *market.Data) string {
 			}
 			if tfData, ok := data.TimeframeData[tf]; ok {
 				title := fmt.Sprintf("=== %s Timeframe (oldest → latest, last row = current) ===\n\n", strings.ToUpper(tf))
-				if indicators.Klines.CompactMode {
+				if indicators.Klines.IsQuantMode() {
+					title = fmt.Sprintf("=== %s Timeframe (Quant Mode: 3-bar micro structure) ===\n\n", strings.ToUpper(tf))
+				} else if indicators.Klines.IsCompactMode() {
 					title = fmt.Sprintf("=== %s Timeframe (Compact Mode: last 5 bars) ===\n\n", strings.ToUpper(tf))
 				}
 				sb.WriteString(title)
@@ -1043,7 +1046,11 @@ func (e *StrategyEngine) formatMarketData(data *market.Data) string {
 }
 
 func (e *StrategyEngine) formatTimeframeSeriesData(sb *strings.Builder, data *market.TimeframeSeriesData, indicators store.IndicatorConfig) {
-	if indicators.Klines.CompactMode {
+	if indicators.Klines.IsQuantMode() {
+		e.formatQuantTimeframeSeriesData(sb, data, indicators)
+		return
+	}
+	if indicators.Klines.IsCompactMode() {
 		e.formatCompactTimeframeSeriesData(sb, data, indicators)
 		return
 	}
@@ -1161,6 +1168,187 @@ func (e *StrategyEngine) formatCompactTimeframeSeriesData(sb *strings.Builder, d
 			vals := data.RSI14Values
 			if len(vals) > compactIndicatorTail {
 				vals = vals[len(vals)-compactIndicatorTail:]
+			}
+			sb.WriteString(fmt.Sprintf("RSI14 (last %d): %s\n", len(vals), formatFloatSlice(vals)))
+		}
+	}
+
+	sb.WriteString("\n")
+}
+
+func (e *StrategyEngine) formatQuantTimeframeSeriesData(sb *strings.Builder, data *market.TimeframeSeriesData, indicators store.IndicatorConfig) {
+	if len(data.Klines) == 0 {
+		if len(data.MidPrices) > 0 {
+			sb.WriteString(fmt.Sprintf("Mid prices: %s\n\n", formatFloatSlice(data.MidPrices)))
+		}
+		return
+	}
+
+	lastBar := data.Klines[len(data.Klines)-1]
+	priceDec := market.PriceDecimals(lastBar.Close)
+
+	// 1. Calculate Macro Range (High / Low across lookback bars) and Position in Range percentage
+	low := data.Klines[0].Low
+	high := data.Klines[0].High
+	for _, k := range data.Klines {
+		if k.Low < low {
+			low = k.Low
+		}
+		if k.High > high {
+			high = k.High
+		}
+	}
+
+	currentClose := lastBar.Close
+	posPct := 50.0
+	if high > low {
+		posPct = ((currentClose - low) / (high - low)) * 100.0
+		if posPct < 0 {
+			posPct = 0
+		} else if posPct > 100 {
+			posPct = 100
+		}
+	}
+
+	sb.WriteString(fmt.Sprintf("Range (%d bars): [%s ~ %s] | Position in Range: %.1f%%\n",
+		len(data.Klines),
+		market.FormatCompact(low, priceDec),
+		market.FormatCompact(high, priceDec),
+		posPct,
+	))
+
+	// 2. Volatility & Bands (ATR & BOLL current values)
+	if indicators.EnableATR && data.ATR14 > 0 {
+		sb.WriteString(fmt.Sprintf("ATR14: %s", market.FormatCompact(data.ATR14, market.PriceDecimals(data.ATR14))))
+		if indicators.EnableBOLL && len(data.BOLLUpper) > 0 {
+			lastIdx := len(data.BOLLUpper) - 1
+			sb.WriteString(fmt.Sprintf(" | BOLL (current): Upper %s, Middle %s, Lower %s",
+				market.FormatCompact(data.BOLLUpper[lastIdx], priceDec),
+				market.FormatCompact(data.BOLLMiddle[lastIdx], priceDec),
+				market.FormatCompact(data.BOLLLower[lastIdx], priceDec),
+			))
+		}
+		sb.WriteString("\n")
+	} else if indicators.EnableBOLL && len(data.BOLLUpper) > 0 {
+		lastIdx := len(data.BOLLUpper) - 1
+		sb.WriteString(fmt.Sprintf("BOLL (current): Upper %s, Middle %s, Lower %s\n",
+			market.FormatCompact(data.BOLLUpper[lastIdx], priceDec),
+			market.FormatCompact(data.BOLLMiddle[lastIdx], priceDec),
+			market.FormatCompact(data.BOLLLower[lastIdx], priceDec),
+		))
+	}
+
+	// 3. Micro Price Action: last 3 bars objective geometric features
+	bars := data.Klines
+	const quantBarCount = 3
+	if len(bars) > quantBarCount {
+		bars = bars[len(bars)-quantBarCount:]
+	}
+
+	// 3-bar High, Low, and span percentage
+	min3 := bars[0].Low
+	max3 := bars[0].High
+	for _, b := range bars {
+		if b.Low < min3 {
+			min3 = b.Low
+		}
+		if b.High > max3 {
+			max3 = b.High
+		}
+	}
+	spanPct := 0.0
+	if min3 > 0 {
+		spanPct = ((max3 - min3) / min3) * 100.0
+	}
+
+	// Volume vs 20-bar average (or available bars)
+	totalVol := 0.0
+	volWindow := len(data.Klines)
+	if volWindow > 20 {
+		volWindow = 20
+	}
+	for i := len(data.Klines) - volWindow; i < len(data.Klines); i++ {
+		totalVol += data.Klines[i].Volume
+	}
+	avgVol := totalVol / float64(volWindow)
+	volRatio := 1.0
+	latestVol := bars[len(bars)-1].Volume
+	if avgVol > 0 {
+		volRatio = latestVol / avgVol
+	}
+
+	sb.WriteString("\nMicro Price Action (last 3 bars):\n")
+	sb.WriteString(fmt.Sprintf("  - 3-bar Range: [%s ~ %s] (span: %.2f%%) | Volume: %.2fx %d-bar avg\n",
+		market.FormatCompact(min3, priceDec),
+		market.FormatCompact(max3, priceDec),
+		spanPct,
+		volRatio,
+		volWindow,
+	))
+
+	for i, b := range bars {
+		offset := len(bars) - 1 - i
+		label := fmt.Sprintf("bar[t-%d]", offset)
+		if offset == 0 {
+			label = "bar[t]  "
+		}
+
+		t := time.Unix(b.Time/1000, 0).UTC()
+		timeStr := t.Format("15:04")
+
+		bodyPct := 0.0
+		if b.Open > 0 {
+			bodyPct = ((b.Close - b.Open) / b.Open) * 100.0
+		}
+
+		bodyHigh := math.Max(b.Open, b.Close)
+		bodyLow := math.Min(b.Open, b.Close)
+		upperWickPct := 0.0
+		lowerWickPct := 0.0
+		if b.Open > 0 {
+			upperWickPct = ((b.High - bodyHigh) / b.Open) * 100.0
+			lowerWickPct = ((bodyLow - b.Low) / b.Open) * 100.0
+		}
+		if upperWickPct < 0 {
+			upperWickPct = 0
+		}
+		if lowerWickPct < 0 {
+			lowerWickPct = 0
+		}
+
+		sb.WriteString(fmt.Sprintf("  - %s (%s): %+0.2f%% | Upper Wick: %.2f%%, Lower Wick: %.2f%%\n",
+			label, timeStr, bodyPct, upperWickPct, lowerWickPct))
+	}
+	sb.WriteString("\n")
+
+	// 4. Moving Averages: EMA stays at 8 points
+	if indicators.EnableEMA {
+		sb.WriteString(formatTailEMA("EMA20", data.EMA20Values, emaTailPoints))
+		sb.WriteString(formatTailEMA("EMA50", data.EMA50Values, emaTailPoints))
+	}
+
+	// 5. Momentum: MACD & RSI (tail 5 points)
+	const quantIndicatorTail = 5
+	if indicators.EnableMACD && len(data.MACDValues) > 0 {
+		vals := data.MACDValues
+		if len(vals) > quantIndicatorTail {
+			vals = vals[len(vals)-quantIndicatorTail:]
+		}
+		sb.WriteString(fmt.Sprintf("MACD (last %d): %s\n", len(vals), formatFloatSlice(vals)))
+	}
+
+	if indicators.EnableRSI {
+		if len(data.RSI7Values) > 0 {
+			vals := data.RSI7Values
+			if len(vals) > quantIndicatorTail {
+				vals = vals[len(vals)-quantIndicatorTail:]
+			}
+			sb.WriteString(fmt.Sprintf("RSI7 (last %d): %s\n", len(vals), formatFloatSlice(vals)))
+		}
+		if len(data.RSI14Values) > 0 {
+			vals := data.RSI14Values
+			if len(vals) > quantIndicatorTail {
+				vals = vals[len(vals)-quantIndicatorTail:]
 			}
 			sb.WriteString(fmt.Sprintf("RSI14 (last %d): %s\n", len(vals), formatFloatSlice(vals)))
 		}

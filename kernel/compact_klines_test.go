@@ -160,4 +160,58 @@ func TestCompactKlinesMode(t *testing.T) {
 			t.Errorf("Expected full MACD: [, got:\n%s", out)
 		}
 	})
+
+	t.Run("QuantMode_Enabled", func(t *testing.T) {
+		indicators := store.IndicatorConfig{
+			Klines: store.KlineConfig{
+				KlineStyle: "quant",
+			},
+			EnableEMA:  true,
+			EnableMACD: true,
+			EnableRSI:  true,
+			EnableATR:  true,
+			EnableBOLL: true,
+		}
+
+		var sb strings.Builder
+		engine.formatTimeframeSeriesData(&sb, tfData, indicators)
+		out := sb.String()
+
+		// 1. Should have Range & Position in Range
+		if !strings.Contains(out, "Range (10 bars): [90 ~ 200] | Position in Range: 90.9%") {
+			t.Errorf("Expected Range and Position in Range line, got:\n%s", out)
+		}
+
+		// 2. Should have ATR & BOLL (current)
+		if !strings.Contains(out, "ATR14: 15.5 | BOLL (current): Upper 219, Middle 159, Lower 99") {
+			t.Errorf("Expected compact ATR and BOLL line, got:\n%s", out)
+		}
+
+		// 3. Should NOT have any CSV table headers (Time,O,H,L,C,V)
+		if strings.Contains(out, "Time,O,H,L,C,V") {
+			t.Errorf("Quant mode should not contain CSV header, got:\n%s", out)
+		}
+
+		// 4. Should contain Micro Price Action (last 3 bars)
+		if !strings.Contains(out, "Micro Price Action (last 3 bars):") {
+			t.Errorf("Expected Micro Price Action section, got:\n%s", out)
+		}
+		if !strings.Contains(out, "3-bar Range:") {
+			t.Errorf("Expected 3-bar Range, got:\n%s", out)
+		}
+		if !strings.Contains(out, "bar[t]  ") {
+			t.Errorf("Expected bar[t], got:\n%s", out)
+		}
+
+		// 5. EMA should remain last 8
+		if !strings.Contains(out, "EMA20 (last 8):") {
+			t.Errorf("Expected EMA20 (last 8), got:\n%s", out)
+		}
+
+		// 6. MACD and RSI should be last 5
+		if !strings.Contains(out, "MACD (last 5):") {
+			t.Errorf("Expected MACD (last 5), got:\n%s", out)
+		}
+	})
 }
+
