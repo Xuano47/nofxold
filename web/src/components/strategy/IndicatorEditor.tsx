@@ -1,4 +1,5 @@
-import { Clock, Activity, TrendingUp, BarChart2, Info, Lock } from 'lucide-react'
+import { useState } from 'react'
+import { Clock, Activity, TrendingUp, BarChart2, Info, Lock, Eye, EyeOff } from 'lucide-react'
 import type { IndicatorConfig } from '../../types'
 
 interface IndicatorEditorProps {
@@ -32,6 +33,7 @@ export function IndicatorEditor({
   disabled,
   language,
 }: IndicatorEditorProps) {
+  const [showApiKey, setShowApiKey] = useState(false)
   const t = (key: string) => {
     const translations: Record<string, Record<string, string>> = {
       // Section titles
@@ -77,6 +79,11 @@ export function IndicatorEditor({
       bollDesc: { zh: '布林带指标（上中下轨）', en: 'Upper/Middle/Lower Bands' },
       orderFlow: { zh: '订单流 (Order Flow)', en: 'Order Flow' },
       orderFlowDesc: { zh: '1h/15m 主动买卖差 (Bar Delta)', en: '1h/15m taker buy/sell delta' },
+      liqMap: { zh: '加入清算图 (24H Liquidation Map)', en: '24H Liquidation Map' },
+      liqMapDesc: { zh: '接入 ByKaranteli 24H 清算热力分布与多空爆仓密集带，分析多空失衡与大额爆仓磁吸位', en: 'ByKaranteli 24H liquidation heatmap distribution, risk bias & magnet pools' },
+      liqMapApiKey: { zh: 'ByKaranteli API Key', en: 'ByKaranteli API Key' },
+      liqMapApiKeyTip: { zh: '（免费版每月提供 15,000 次请求）', en: '(Free tier: 15,000 req/mo)' },
+      liqMapApiKeyPlaceholder: { zh: '填入 API Key (如 bk_...)', en: 'Enter API Key (e.g. bk_...)' },
       volume: { zh: '成交量', en: 'Volume' },
       volumeDesc: { zh: '交易量分析', en: 'Trading volume analysis' },
       oi: { zh: '持仓量', en: 'Open Interest' },
@@ -419,6 +426,61 @@ export function IndicatorEditor({
                 )}
               </div>
             ))}
+          </div>
+
+          {/* Liquidation Map (ByKaranteli) */}
+          <div
+            className="mt-2.5 p-2.5 rounded-lg transition-all"
+            style={{
+              background: config.enable_liq_map ? '#8B5CF608' : '#FFFFFF',
+              border: `1px solid ${config.enable_liq_map ? '#8B5CF640' : '#E2E8F0'}`,
+            }}
+          >
+            <div className="flex items-center justify-between mb-1">
+              <div className="flex items-center gap-2">
+                <div className="w-2 h-2 rounded-full" style={{ background: '#8B5CF6' }} />
+                <span className="text-xs font-semibold text-slate-800">{t('liqMap')}</span>
+                <span className="text-[10px] px-1.5 py-0.5 rounded font-mono font-medium bg-purple-50 text-purple-700 border border-purple-200">
+                  ByKaranteli 24H
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                checked={config.enable_liq_map || false}
+                onChange={(e) => !disabled && onChange({ ...config, enable_liq_map: e.target.checked })}
+                disabled={disabled}
+                className="w-4 h-4 rounded accent-blue-600 cursor-pointer"
+              />
+            </div>
+            <p className="text-[10px] text-slate-500 mb-1.5">{t('liqMapDesc')}</p>
+            {config.enable_liq_map && (
+              <div className="mt-2 pt-2 border-t border-purple-100/70 flex flex-col gap-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-[10px] font-medium text-slate-700">
+                    {t('liqMapApiKey')}
+                    <span className="text-[10px] text-slate-400 font-normal ml-1.5">{t('liqMapApiKeyTip')}</span>
+                  </label>
+                </div>
+                <div className="relative flex items-center">
+                  <input
+                    type={showApiKey ? 'text' : 'password'}
+                    value={config.liq_map_api_key || ''}
+                    onChange={(e) => !disabled && onChange({ ...config, liq_map_api_key: e.target.value.trim() })}
+                    disabled={disabled}
+                    placeholder={t('liqMapApiKeyPlaceholder')}
+                    className="w-full pl-2.5 pr-8 py-1.5 rounded text-[11px] bg-white border border-[#E2E8F0] text-slate-900 focus:border-purple-500 focus:outline-none placeholder:text-slate-400 font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowApiKey(!showApiKey)}
+                    className="absolute right-2 text-slate-400 hover:text-slate-600 focus:outline-none"
+                    title={showApiKey ? 'Hide' : 'Show'}
+                  >
+                    {showApiKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>

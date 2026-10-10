@@ -10,6 +10,7 @@ import (
 	"nofx/mcp"
 	"nofx/security"
 	"nofx/store"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -387,6 +388,21 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 		ctx.MarketDataMap[coin.Symbol] = data
 	}
 
+	// Fetch liquidation map data if enabled
+	if config.Indicators.EnableLiqMap {
+		apiKey := config.Indicators.LiqMapAPIKey
+		if apiKey == "" {
+			apiKey = os.Getenv("BYKARANTELI_API_KEY")
+		}
+		if apiKey != "" {
+			for sym, data := range ctx.MarketDataMap {
+				data.LiquidationMap = market.GetLiquidationMap(sym, apiKey)
+			}
+		} else {
+			logger.Infof("⚠️  Liquidation Map is enabled but ByKaranteli API key is not configured")
+		}
+	}
+
 	logger.Infof("📊 Successfully fetched multi-timeframe market data for %d coins", len(ctx.MarketDataMap))
 	return nil
 }
@@ -700,6 +716,10 @@ func (e *StrategyEngine) writeAvailableIndicators(sb *strings.Builder) {
 	if indicators.EnableOrderFlow {
 		sb.WriteString("- Order Flow (Bar Delta taker buy/sell net volume in USDT)\n")
 	}
+
+	if indicators.EnableLiqMap {
+		sb.WriteString("- 24H Liquidation Map (Risk bias, nearest liquidation bands, largest liquidation pools)\n")
+	}
 }
 
 // ============================================================================
@@ -890,7 +910,7 @@ func (e *StrategyEngine) formatMarketData(data *market.Data) string {
 
 	sb.WriteString("\n\n")
 
-	if indicators.EnableOI || indicators.EnableFundingRate || indicators.EnableOrderFlow {
+	if indicators.EnableOI || indicators.EnableFundingRate || indicators.EnableOrderFlow || indicators.EnableLiqMap {
 		sb.WriteString(fmt.Sprintf("Additional data for %s:\n\n", data.Symbol))
 
 		if indicators.EnableOI {
@@ -908,6 +928,26 @@ func (e *StrategyEngine) formatMarketData(data *market.Data) string {
 		if indicators.EnableOrderFlow && data.OrderFlow != nil {
 			sb.WriteString(market.FormatOrderFlowPrompt(data.OrderFlow))
 			sb.WriteString("\n\n")
+		}
+
+		if indicators.EnableLiqMap {
+			liq := data.LiquidationMap
+			if liq == nil {
+				apiKey := indicators.LiqMapAPIKey
+				if apiKey == "" {
+					apiKey = os.Getenv("BYKARANTELI_API_KEY")
+				}
+				if apiKey != "" {
+					liq = market.GetLiquidationMap(data.Symbol, apiKey)
+					data.LiquidationMap = liq
+				}
+			}
+			if liq != nil {
+				if block := market.FormatLiquidationMapPrompt(liq); block != "" {
+					sb.WriteString(block)
+					sb.WriteString("\n\n")
+				}
+			}
 		}
 	}
 

@@ -226,6 +226,8 @@ type IndicatorConfig struct {
 	EnableOI          bool `json:"enable_oi"`           // open interest
 	EnableFundingRate bool `json:"enable_funding_rate"` // funding rate
 	EnableOrderFlow   bool `json:"enable_order_flow"`   // order flow (bar delta)
+	EnableLiqMap      bool   `json:"enable_liq_map"`      // 24H liquidation map (ByKaranteli)
+	LiqMapAPIKey      string `json:"liq_map_api_key,omitempty"` // ByKaranteli API Key
 	// EMA period configuration
 	EMAPeriods []int `json:"ema_periods,omitempty"` // default [20, 50]
 	// RSI period configuration
@@ -372,6 +374,8 @@ func GetDefaultStrategyConfig(lang string) StrategyConfig {
 			EnableOI:          true,
 			EnableFundingRate: true,
 			EnableOrderFlow:   false,
+			EnableLiqMap:      false,
+			LiqMapAPIKey:      "",
 			EMAPeriods:        []int{20, 50},
 			RSIPeriods:        []int{7, 14},
 			ATRPeriods:        []int{14},

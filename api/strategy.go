@@ -9,6 +9,7 @@ import (
 	"nofx/market"
 	"nofx/mcp"
 	"nofx/store"
+	"os"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -19,8 +20,9 @@ import (
 func validateStrategyConfig(config *store.StrategyConfig) []string {
 	var warnings []string
 
-	// External data-provider credentials were removed along with their UI
-	// section, so there is no API key left to validate here.
+	if config.Indicators.EnableLiqMap && config.Indicators.LiqMapAPIKey == "" && os.Getenv("BYKARANTELI_API_KEY") == "" {
+		warnings = append(warnings, "清算图已开启，但未配置 ByKaranteli API Key")
+	}
 
 	return warnings
 }

@@ -15,6 +15,7 @@ type Data struct {
 	FundingRate       float64 // current funding rate (fraction, e.g. 0.0001 = 0.01%)
 	Funding           *FundingStats
 	OrderFlow         *OrderFlowData // order flow statistics (taker buy/sell delta)
+	LiquidationMap    *LiquidationMapData // liquidation heatmap/distribution (ByKaranteli)
 	IntradaySeries    *IntradayData
 	LongerTermContext *LongerTermData
 	// Multi-timeframe data (new)
@@ -78,6 +79,24 @@ type OrderFlowData struct {
 	Latest1hDeltaRatio float64   `json:"latest_1h_delta_ratio"` // Net delta as % of 1h quote volume (e.g. +28.5)
 	Latest15mDeltaUSDT float64   `json:"latest_15m_delta_usdt"` // Net taker volume in latest 15m bar (USDT)
 	Trend15mDeltaUSDT  []float64 `json:"trend_15m_delta_usdt"`  // Net taker volume of last 3 15m bars [2 bars ago, 1 bar ago, latest] (oldest → latest)
+}
+
+// LiquidationMapData represents aggregated 24H liquidation heatmap intelligence from ByKaranteli
+type LiquidationMapData struct {
+	Symbol            string  `json:"symbol"`
+	BiasLabel         string  `json:"bias_label"`
+	LongTotalUSD      float64 `json:"long_total_usd"`
+	ShortTotalUSD     float64 `json:"short_total_usd"`
+	NearestAbovePrice float64 `json:"nearest_above_price"`
+	NearestAboveDist  float64 `json:"nearest_above_dist"`
+	NearestBelowPrice float64 `json:"nearest_below_price"`
+	NearestBelowDist  float64 `json:"nearest_below_dist"`
+	MaxShortPoolPrice float64 `json:"max_short_pool_price"`
+	MaxShortPoolDist  float64 `json:"max_short_pool_dist"`
+	MaxShortPoolUSD   float64 `json:"max_short_pool_usd"`
+	MaxLongPoolPrice  float64 `json:"max_long_pool_price"`
+	MaxLongPoolDist   float64 `json:"max_long_pool_dist"`
+	MaxLongPoolUSD    float64 `json:"max_long_pool_usd"`
 }
 
 // IntradayData intraday data (3-minute interval)

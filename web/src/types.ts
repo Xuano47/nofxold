@@ -377,6 +377,8 @@ export interface IndicatorConfig {
   enable_oi: boolean;
   enable_funding_rate: boolean;
   enable_order_flow?: boolean;
+  enable_liq_map?: boolean;
+  liq_map_api_key?: string;
   ema_periods?: number[];
   rsi_periods?: number[];
   atr_periods?: number[];
