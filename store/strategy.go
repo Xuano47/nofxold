@@ -546,7 +546,7 @@ func (s *StrategyStore) Delete(userID, id string) error {
 func (s *StrategyStore) List(userID string) ([]*Strategy, error) {
 	var strategies []*Strategy
 	err := s.db.Where("user_id = ? OR is_default = ?", userID, true).
-		Order("is_default DESC, created_at DESC").
+		Order("updated_at DESC, created_at DESC").
 		Find(&strategies).Error
 	if err != nil {
 		return nil, err
