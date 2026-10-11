@@ -426,12 +426,6 @@ export const api = {
     return result.data!
   },
 
-  async getActiveStrategy(): Promise<Strategy> {
-    const result = await httpClient.get<Strategy>(`${API_BASE}/strategies/active`)
-    if (!result.success) throw new Error('获取激活策略失败')
-    return result.data!
-  },
-
   async getDefaultStrategyConfig(): Promise<StrategyConfig> {
     const result = await httpClient.get<StrategyConfig>(`${API_BASE}/strategies/default-config`)
     if (!result.success) throw new Error('获取默认策略配置失败')
@@ -464,12 +458,6 @@ export const api = {
   async deleteStrategy(strategyId: string): Promise<void> {
     const result = await httpClient.delete(`${API_BASE}/strategies/${strategyId}`)
     if (!result.success) throw new Error('删除策略失败')
-  },
-
-  async activateStrategy(strategyId: string): Promise<Strategy> {
-    const result = await httpClient.post<Strategy>(`${API_BASE}/strategies/${strategyId}/activate`)
-    if (!result.success) throw new Error('激活策略失败')
-    return result.data!
   },
 
   async duplicateStrategy(strategyId: string): Promise<Strategy> {

@@ -5,7 +5,6 @@ import {
   Plus,
   Copy,
   Trash2,
-  Check,
   ChevronDown,
   ChevronRight,
   BarChart3,
@@ -129,12 +128,8 @@ export function StrategyStudioPage() {
       const data = await response.json()
       setStrategies(data.strategies || [])
 
-      // Select active or first strategy
-      const active = data.strategies?.find((s: Strategy) => s.is_active)
-      if (active) {
-        setSelectedStrategy(active)
-        setEditingConfig(active.config)
-      } else if (data.strategies?.length > 0) {
+      // Select first strategy
+      if (data.strategies?.length > 0) {
         setSelectedStrategy(data.strategies[0])
         setEditingConfig(data.strategies[0].config)
       }
@@ -221,7 +216,6 @@ export function StrategyStudioPage() {
           id: result.id,
           name: language === 'zh' ? '新策略' : 'New Strategy',
           description: '',
-          is_active: false,
           is_default: false,
           is_public: false,
           config_visible: true,
@@ -288,21 +282,6 @@ export function StrategyStudioPage() {
         }),
       })
       if (!response.ok) throw new Error('Failed to duplicate strategy')
-      await fetchStrategies()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error')
-    }
-  }
-
-  // Activate strategy
-  const handleActivateStrategy = async (id: string) => {
-    if (!token) return
-    try {
-      const response = await fetch(`${API_BASE}/api/strategies/${id}/activate`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      if (!response.ok) throw new Error('Failed to activate strategy')
       await fetchStrategies()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error')
@@ -521,8 +500,6 @@ export function StrategyStudioPage() {
       customPrompt: { zh: '附加提示', en: 'Extra Prompt' },
       save: { zh: '保存', en: 'Save' },
       saving: { zh: '保存中...', en: 'Saving...' },
-      activate: { zh: '激活', en: 'Activate' },
-      active: { zh: '激活中', en: 'Active' },
       default: { zh: '默认', en: 'Default' },
       promptPreview: { zh: 'Prompt 预览', en: 'Prompt Preview' },
       aiTestRun: { zh: 'AI 测试', en: 'AI Test' },
@@ -740,11 +717,6 @@ export function StrategyStudioPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-1 mt-1 flex-wrap">
-                    {strategy.is_active && (
-                      <span className="px-1.5 py-0.5 text-[10px] rounded bg-nofx-success/15 text-nofx-success">
-                        {t('active')}
-                      </span>
-                    )}
                     {strategy.is_default && (
                       <span className="px-1.5 py-0.5 text-[10px] rounded bg-nofx-gold/15 text-nofx-gold">
                         {t('default')}
@@ -796,15 +768,6 @@ export function StrategyStudioPage() {
                   )}
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
-                  {!selectedStrategy.is_active && (
-                    <button
-                      onClick={() => handleActivateStrategy(selectedStrategy.id)}
-                      className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs transition-colors bg-nofx-success/10 border border-nofx-success/30 text-nofx-success hover:bg-nofx-success/20"
-                    >
-                      <Check className="w-3 h-3" />
-                      {t('activate')}
-                    </button>
-                  )}
                   {!selectedStrategy.is_default && (
                     <button
                       onClick={handleSaveStrategy}

@@ -268,7 +268,6 @@ export interface Strategy {
   id: string;
   name: string;
   description: string;
-  is_active: boolean;
   is_default: boolean;
   is_public: boolean;           // 是否在策略市场公开
   config_visible: boolean;      // 配置参数是否公开可见

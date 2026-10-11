@@ -82,14 +82,9 @@ export function TraderConfigModal({
         if (result.success && result.data?.strategies) {
           const strategyList = result.data.strategies
           setStrategies(strategyList)
-          // 如果没有选择策略，默认选中激活的策略
-          if (!formData.strategy_id && !isEditMode) {
-            const activeStrategy = strategyList.find(s => s.is_active)
-            if (activeStrategy) {
-              setFormData(prev => ({ ...prev, strategy_id: activeStrategy.id }))
-            } else if (strategyList.length > 0) {
-              setFormData(prev => ({ ...prev, strategy_id: strategyList[0].id }))
-            }
+          // 如果没有选择策略，默认选中第一个策略
+          if (!formData.strategy_id && !isEditMode && strategyList.length > 0) {
+            setFormData(prev => ({ ...prev, strategy_id: strategyList[0].id }))
           }
         }
       } catch (error) {
@@ -364,7 +359,6 @@ export function TraderConfigModal({
                   {strategies.map((strategy) => (
                     <option key={strategy.id} value={strategy.id}>
                       {strategy.name}
-                      {strategy.is_active ? t('activeTag', language) : ''}
                       {strategy.is_default ? t('default', language) : ''}
                     </option>
                   ))}
@@ -383,11 +377,6 @@ export function TraderConfigModal({
                     <span className="text-blue-600 text-sm font-semibold">
                       {t('strategyDetails', language)}
                     </span>
-                    {selectedStrategy.is_active && (
-                      <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 text-xs rounded border border-emerald-200 font-medium">
-                        {t('activating', language)}
-                      </span>
-                    )}
                   </div>
                   <p className="text-sm text-slate-600 mb-2">
                     {selectedStrategy.description || (language === 'zh' ? '无描述' : 'No description')}
