@@ -184,6 +184,16 @@ func (at *AutoTrader) closeThrottleReason(decision kernel.Decision, ctx *kernel.
 	if at.usesVergexSignalPolicy() {
 		return ""
 	}
+
+	minHoldMins := 0
+	if at != nil && at.config.StrategyConfig != nil {
+		minHoldMins = at.config.StrategyConfig.RiskControl.GetEffectiveMinHoldMinutes()
+	}
+	if minHoldMins <= 0 {
+		return ""
+	}
+	minHoldDuration := time.Duration(minHoldMins) * time.Minute
+
 	symbol := normalizedDecisionSymbol(decision.Symbol)
 	side := closeActionSide(decision.Action)
 	if symbol == "" || side == "" {
@@ -210,7 +220,7 @@ func (at *AutoTrader) closeThrottleReason(decision kernel.Decision, ctx *kernel.
 		heldFor = 0
 	}
 	// Held long enough: the AI is free to close.
-	if heldFor >= autopilotMinHoldDuration {
+	if heldFor >= minHoldDuration {
 		return ""
 	}
 
@@ -219,14 +229,14 @@ func (at *AutoTrader) closeThrottleReason(decision kernel.Decision, ctx *kernel.
 		return ""
 	}
 
-	remaining := autopilotMinHoldDuration - heldFor
+	remaining := minHoldDuration - heldFor
 	return fmt.Sprintf(
 		"trade throttle: %s %s has only been held for %s with price PnL %.2f%%; min AI-managed hold is %s unless price loss <= %.1f%% or price profit >= %.1f%%; wait about %s",
 		symbol,
 		side,
 		roundDuration(heldFor),
 		pnlPct,
-		roundDuration(autopilotMinHoldDuration),
+		roundDuration(minHoldDuration),
 		earlyCloseStopLossBypassPct,
 		earlyCloseTakeProfitBypassPct,
 		roundDuration(remaining),

@@ -438,6 +438,10 @@ export interface RiskControlConfig {
   // Re-entry Cooldown (CODE ENFORCED)
   enable_reentry_cooldown?: boolean;
   reentry_cooldown_minutes?: number;
+
+  // Minimum Hold Duration (CODE ENFORCED)
+  enable_min_hold?: boolean;
+  min_hold_minutes?: number;
 }
 
 // Position History Types

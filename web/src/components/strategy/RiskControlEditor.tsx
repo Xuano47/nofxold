@@ -43,6 +43,11 @@ export function RiskControlEditor({
       enableCooldownDesc: { zh: '平仓后在冷静期内全向禁止重新开仓，防止假突破插针与左右挨耳光', en: 'Lock all re-entries on a closed symbol during cooldown to prevent whipsaws' },
       cooldownDuration: { zh: '冷静期时长', en: 'Cooldown Duration' },
       cooldownDurationDesc: { zh: '平仓后锁定新开仓的等待分钟数（默认 15 分钟）', en: 'Minutes to lock new entries after closing (default: 15 min)' },
+      minHoldDuration: { zh: '最低持仓锁定', en: 'Minimum Hold Duration' },
+      enableMinHold: { zh: '启用开仓最低持仓限制（代码强制）', en: 'Enable Minimum Hold Duration (CODE ENFORCED)' },
+      enableMinHoldDesc: { zh: '开仓后未达到设定时间禁止平仓，防止频繁开平磨损手续费（除非触发 -3% 止损或 +8% 止盈逃生线）', en: 'Prohibit closing before minimum hold time to prevent whipsaws (bypassed if price loss <= -3% or profit >= +8%)' },
+      minHoldTime: { zh: '最低持仓时长', en: 'Minimum Hold Time' },
+      minHoldTimeDesc: { zh: '开仓后强制锁定的持仓分钟数（默认 15 分钟）', en: 'Minutes position must be held before closing (default: 15 min)' },
     }
     return translations[key]?.[language] || key
   }
@@ -353,6 +358,59 @@ export function RiskControlEditor({
                   min={1}
                   max={120}
                   className="w-20 px-2.5 py-1.5 rounded-lg bg-white border border-[#E2E8F0] text-slate-900 focus:border-indigo-500 focus:outline-none text-sm text-center font-mono font-semibold"
+                />
+                <span className="text-xs text-slate-500 font-medium">min</span>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Minimum Hold Duration */}
+      <div>
+        <div className="flex items-center gap-2 mb-4">
+          <Clock className="w-5 h-5 text-amber-600" />
+          <h3 className="font-semibold text-slate-900">
+            {t('minHoldDuration')}
+          </h3>
+        </div>
+
+        <div className="p-4 rounded-xl bg-white border border-[#E2E8F0] shadow-sm">
+          <div className="flex items-center justify-between mb-1">
+            <div className="pr-4">
+              <label className="text-sm font-semibold text-slate-800">
+                {t('enableMinHold')}
+              </label>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {t('enableMinHoldDesc')}
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              checked={config.enable_min_hold ?? false}
+              onChange={(e) => updateField('enable_min_hold', e.target.checked)}
+              disabled={disabled}
+              className="w-4 h-4 rounded accent-amber-600 cursor-pointer flex-shrink-0"
+            />
+          </div>
+
+          {(config.enable_min_hold ?? false) && (
+            <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between">
+              <div className="pr-4">
+                <span className="text-xs font-semibold text-slate-700">{t('minHoldTime')}</span>
+                <p className="text-[11px] text-slate-400 mt-0.5">{t('minHoldTimeDesc')}</p>
+              </div>
+              <div className="flex items-center gap-1.5 flex-shrink-0">
+                <input
+                  type="number"
+                  value={config.min_hold_minutes ?? 15}
+                  onChange={(e) =>
+                    updateField('min_hold_minutes', Math.max(1, parseInt(e.target.value) || 15))
+                  }
+                  disabled={disabled}
+                  min={1}
+                  max={120}
+                  className="w-20 px-2.5 py-1.5 rounded-lg bg-white border border-[#E2E8F0] text-slate-900 focus:border-amber-500 focus:outline-none text-sm text-center font-mono font-semibold"
                 />
                 <span className="text-xs text-slate-500 font-medium">min</span>
               </div>

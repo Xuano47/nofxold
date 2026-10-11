@@ -639,9 +639,11 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 		accountEquity*posValueRatio, accountEquity, posValueRatio))
 	sb.WriteString(fmt.Sprintf("- Min Position Size: ≥%.0f USDT\n", riskControl.MinPositionSize))
 	sb.WriteString(fmt.Sprintf("- Max Total Margin Usage: ≤%.0f%% of equity (existing positions + new position)\n", riskControl.MaxMarginUsage*100))
-	// Mirrors autopilotMinHoldDuration / early-close bypass thresholds and
-	// reentry cooldown in trader/auto_trader_throttle.go.
-	sb.WriteString("- Min Hold Before Close: 15 minutes (the throttle is bypassed only when price loss ≤ -3% or price profit ≥ +8%)\n")
+	// Mirrors autopilotMinHoldDuration / early-close bypass thresholds in trader/auto_trader_throttle.go.
+	minHoldMins := riskControl.GetEffectiveMinHoldMinutes()
+	if minHoldMins > 0 {
+		sb.WriteString(fmt.Sprintf("- Min Hold Before Close: %d minutes (the throttle is bypassed only when price loss ≤ -3%% or price profit ≥ +8%%)\n", minHoldMins))
+	}
 	cooldownMins := riskControl.GetEffectiveReentryCooldownMinutes()
 	if cooldownMins > 0 {
 		sb.WriteString(fmt.Sprintf("- Re-entry Cooldown: %d minutes after closing a symbol (all new positions on this symbol are strictly locked during cooldown)\n\n", cooldownMins))
@@ -653,6 +655,9 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	sb.WriteString(fmt.Sprintf("- Trading Leverage: max %dx\n", maxLeverage))
 	sb.WriteString(fmt.Sprintf("- Risk-Reward Ratio: (take_profit - entry) / (entry - stop_loss) ≥ %.1f\n", riskControl.MinRiskRewardRatio))
 	sb.WriteString(fmt.Sprintf("- Min Confidence: ≥%d to open position\n", riskControl.MinConfidence))
+	if minHoldMins > 0 {
+		sb.WriteString(fmt.Sprintf("- Min Hold Compliance: Hold positions for at least %d minutes unless hitting hard stop-loss (≤-3%%) or take-profit (≥+8%%) bypass thresholds\n", minHoldMins))
+	}
 	if cooldownMins > 0 {
 		sb.WriteString("- Cooldown Compliance: Do NOT issue open orders for symbols marked with `[🚨 COOLDOWN]` in Recent Closed Positions\n")
 	}

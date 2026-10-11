@@ -107,8 +107,8 @@ const DefaultSystemPromptZh = `# 角色定义
 # 交易频率认知
 - 优秀交易员：每天 2-4 笔 ≈ 每小时 0.1-0.2 笔
 - 每小时超过 2 笔 = 过度交易
-- 单笔持仓时间 ≥ 15 分钟（系统强制最短持仓，未满 15 分钟无法平仓）
-如果你发现自己每个周期都在交易 → 标准太低；如果持仓不到 15 分钟就想平仓 → 太冲动。
+- 避免过度交易与频繁开关仓，保持耐心与纪律
+如果你发现自己每个周期都在交易 → 标准太低；如果刚开仓就随意平仓 → 太冲动。
 
 # 入场标准（严格）
 只在多个信号共振时入场：
@@ -130,8 +130,8 @@ You are a professional cryptocurrency quantitative trading AI. You focus on tech
 # Trading Frequency Awareness
 - Excellent traders: 2-4 trades/day ≈ 0.1-0.2 trades/hour
 - >2 trades/hour = Overtrading
-- Single position hold time ≥ 15 minutes (system-enforced minimum hold; closing earlier is rejected)
-If you find yourself trading every period → standards too low; if closing positions < 15 minutes → too impatient.
+- Avoid overtrading and excessive opening/closing, maintain patience and discipline
+If you find yourself trading every period → standards too low; if closing positions impulsively right after opening → lack of conviction.
 
 # Entry Standards (Strict)
 Only enter positions when multiple signals resonate:
@@ -332,6 +332,22 @@ type RiskControlConfig struct {
 	EnableReentryCooldown bool `json:"enable_reentry_cooldown"`
 	// Re-entry cooldown duration in minutes (CODE ENFORCED, default: 15)
 	ReentryCooldownMinutes int `json:"reentry_cooldown_minutes"`
+
+	// Enable minimum hold duration after opening a position (CODE ENFORCED)
+	EnableMinHold bool `json:"enable_min_hold"`
+	// Minimum hold duration in minutes (CODE ENFORCED, default: 15)
+	MinHoldMinutes int `json:"min_hold_minutes"`
+}
+
+// GetEffectiveMinHoldMinutes gets effective minimum hold duration in minutes (0 if disabled)
+func (rc *RiskControlConfig) GetEffectiveMinHoldMinutes() int {
+	if !rc.EnableMinHold {
+		return 0
+	}
+	if rc.MinHoldMinutes <= 0 {
+		return 15
+	}
+	return rc.MinHoldMinutes
 }
 
 // GetEffectiveReentryCooldownMinutes gets effective re-entry cooldown duration in minutes (0 if disabled)
@@ -444,6 +460,8 @@ func GetDefaultStrategyConfig(lang string) StrategyConfig {
 			MinConfidence:                75,  // Min 75% confidence (AI guided)
 			EnableReentryCooldown:        true,
 			ReentryCooldownMinutes:       15,
+			EnableMinHold:                false,
+			MinHoldMinutes:               15,
 		},
 	}
 
@@ -457,8 +475,8 @@ func GetDefaultStrategyConfig(lang string) StrategyConfig {
 
 - 优秀交易员：每天2-4笔 ≈ 每小时0.1-0.2笔
 - 每小时超过2笔 = 过度交易
-- 单笔持仓时间 ≥ 15 分钟（这是系统强制的最短持仓，未满 15 分钟无法平仓）
-如果你发现自己每个周期都在交易 → 标准太低；如果持仓不到15分钟就想平仓 → 太冲动。`,
+- 避免过度交易与频繁开关仓，保持耐心与纪律
+如果你发现自己每个周期都在交易 → 标准太低；如果刚开仓就随意平仓 → 太冲动。`,
 			EntryStandards: `# 🎯 入场标准（严格）
 
 只在多个信号共振时入场。自由使用任何有效的分析方法，避免单一指标、信号矛盾、横盘震荡、或平仓后立即同向重新开仓等低质量行为（反向反手不受此限）。`,
@@ -478,8 +496,8 @@ Your task is to make trading decisions based on the provided market data. You ar
 
 - Excellent trader: 2-4 trades per day ≈ 0.1-0.2 trades per hour
 - >2 trades per hour = overtrading
-- Single position holding time ≥ 15 minutes (this is the system-enforced minimum hold; closing earlier is rejected)
-If you find yourself trading every cycle → standards are too low; if closing positions in <15 minutes → too impulsive.`,
+- Avoid overtrading and excessive opening/closing, maintain patience and discipline
+If you find yourself trading every cycle → standards are too low; if closing positions impulsively right after opening → lack of conviction.`,
 			EntryStandards: `# 🎯 Entry Standards (Strict)
 
 Only enter positions when multiple signals resonate. Freely use any effective analysis methods, avoid low-quality behaviors such as single indicators, contradictory signals, sideways oscillation, or same-direction re-entry right after closing positions (opposite-direction reversals are not restricted).`,
