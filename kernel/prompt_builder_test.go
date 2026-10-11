@@ -610,3 +610,97 @@ func TestStrategyEngine_RecentClosedPositionsAndCooldown(t *testing.T) {
 		t.Errorf("Expected NO cooldown tag when cooldown is disabled, got:\n%s", promptDisabled)
 	}
 }
+
+func TestStrategyEngine_PromptLayout_Option1(t *testing.T) {
+	nowMs := time.Now().UTC().UnixMilli()
+
+	ctx := &Context{
+		CurrentTime: "2026-10-11 17:14:32 UTC",
+		Account: AccountInfo{
+			TotalEquity:      100.0,
+			AvailableBalance: 70.0,
+			PositionCount:    1,
+		},
+		Positions: []PositionInfo{
+			{
+				Symbol:           "UNIUSDT",
+				Side:             "long",
+				EntryPrice:       7.837,
+				MarkPrice:        7.848,
+				Quantity:         18,
+				UnrealizedPnL:    0.20,
+				UnrealizedPnLPct: 0.71,
+				Leverage:         5,
+				MarginUsed:       28,
+				Thesis:           "4h收复EMA20",
+				StatusNote:       "15m缩量整理",
+			},
+		},
+		RecentClosedPositions: []ClosedPositionInfo{
+			{
+				Symbol:     "DOGEUSDT",
+				Side:       "long",
+				EntryPrice: 0.0863,
+				ExitPrice:  0.0868,
+				PnL:        0.98,
+				PnLPct:     0.61,
+				ExitTimeMs: nowMs - 55*60*1000,
+			},
+		},
+		CandidateCoins: []CandidateCoin{
+			{
+				Symbol:  "STRKUSDT",
+				Sources: []string{"static"},
+			},
+		},
+		MarketDataMap: map[string]*market.Data{
+			"UNIUSDT": {
+				CurrentPrice: 7.848,
+			},
+			"STRKUSDT": {
+				CurrentPrice: 0.1213,
+			},
+		},
+	}
+
+	config := store.GetDefaultStrategyConfig("en")
+	engine := NewStrategyEngine(&config)
+	prompt := engine.BuildUserPrompt(ctx)
+
+	// 1. Verify all expected section headers are present
+	idxCurrent := strings.Index(prompt, "## Current Positions")
+	idxClosed := strings.Index(prompt, "## Recent Closed Positions (Last 1)")
+	idxActiveMarket := strings.Index(prompt, "## Active Positions Market Data")
+	idxCandidate := strings.Index(prompt, "## Candidate Coins (1 coins)")
+
+	if idxCurrent == -1 {
+		t.Fatalf("Missing '## Current Positions' in prompt:\n%s", prompt)
+	}
+	if idxClosed == -1 {
+		t.Fatalf("Missing '## Recent Closed Positions' in prompt:\n%s", prompt)
+	}
+	if idxActiveMarket == -1 {
+		t.Fatalf("Missing '## Active Positions Market Data' in prompt:\n%s", prompt)
+	}
+	if idxCandidate == -1 {
+		t.Fatalf("Missing '## Candidate Coins' in prompt:\n%s", prompt)
+	}
+
+	// 2. Strict layout order:
+	// Account/Current Positions -> Recent Closed Positions -> Active Positions Market Data -> Candidate Coins
+	if !(idxCurrent < idxClosed && idxClosed < idxActiveMarket && idxActiveMarket < idxCandidate) {
+		t.Fatalf("Invalid layout sequence: Current(%d) < Closed(%d) < ActiveMarket(%d) < Candidate(%d)",
+			idxCurrent, idxClosed, idxActiveMarket, idxCandidate)
+	}
+
+	// 3. Verify Active Market Data section contains the position header
+	if !strings.Contains(prompt, "### 1. UNIUSDT (LONG Position)") {
+		t.Errorf("Expected '### 1. UNIUSDT (LONG Position)', got:\n%s", prompt)
+	}
+
+	// 4. Verify candidate coins contains STRKUSDT
+	if !strings.Contains(prompt, "### 1. STRKUSDT (Manual selection)") {
+		t.Errorf("Expected '### 1. STRKUSDT (Manual selection)', got:\n%s", prompt)
+	}
+}
+

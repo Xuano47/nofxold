@@ -840,12 +840,13 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 		ctx.Account.PositionCount))
 
 
-	// Position information
+	// Position information (summary only)
 	if len(ctx.Positions) > 0 {
 		sb.WriteString("## Current Positions\n")
 		for i, pos := range ctx.Positions {
 			sb.WriteString(e.formatPositionInfo(i+1, pos, ctx))
 		}
+		sb.WriteString("\n")
 	} else {
 		sb.WriteString("Current Positions: None\n\n")
 	}
@@ -906,6 +907,30 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 			sb.WriteString("\n")
 		}
 		sb.WriteString("\n")
+	}
+
+	// Active positions market data
+	if len(ctx.Positions) > 0 {
+		hasActiveMarketData := false
+		for _, pos := range ctx.Positions {
+			if _, ok := ctx.MarketDataMap[pos.Symbol]; ok {
+				hasActiveMarketData = true
+				break
+			}
+		}
+
+		if hasActiveMarketData {
+			sb.WriteString("## Active Positions Market Data\n\n")
+			for i, pos := range ctx.Positions {
+				marketData, ok := ctx.MarketDataMap[pos.Symbol]
+				if !ok {
+					continue
+				}
+				sb.WriteString(fmt.Sprintf("### %d. %s (%s Position)\n\n", i+1, pos.Symbol, strings.ToUpper(pos.Side)))
+				sb.WriteString(e.formatMarketData(marketData))
+				sb.WriteString("\n")
+			}
+		}
 	}
 
 	// Candidate coins (exclude coins already in positions to avoid duplicate data)
@@ -998,11 +1023,6 @@ func (e *StrategyEngine) formatPositionInfo(index int, pos PositionInfo, ctx *Co
 		sb.WriteString(fmt.Sprintf("   ⏱ [Last cycle] %s\n", pos.StatusNote))
 	}
 	sb.WriteString("\n")
-
-	if marketData, ok := ctx.MarketDataMap[pos.Symbol]; ok {
-		sb.WriteString(e.formatMarketData(marketData))
-		sb.WriteString("\n")
-	}
 
 	return sb.String()
 }
