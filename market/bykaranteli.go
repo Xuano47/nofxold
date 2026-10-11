@@ -64,7 +64,8 @@ var (
 )
 
 const (
-	liqCacheTTL        = 10 * time.Minute
+	liqCacheTTL        = 20 * time.Minute // 20-minute cache TTL (saves 50% API calls)
+	liqStaleTTL        = 2 * time.Hour   // Fallback to stale data up to 2 hours on network error/timeout
 	liqNegativeTTL     = 10 * time.Minute
 	bykaranteliBaseURL = "https://bykaranteli.com/api/liqmap/public"
 )
@@ -85,7 +86,8 @@ func NormalizeLiqMapSymbol(symbol string) string {
 }
 
 // GetLiquidationMap fetches and extracts 24H liquidation map data for a symbol.
-// Results are cached in memory (TTL 10m) to stay well within API quotas.
+// Results are cached in memory (TTL 20m) to stay well within API quotas.
+// If API fails or times out, it gracefully falls back to stale cache data (up to 2h).
 func GetLiquidationMap(symbol string, apiKey string) *LiquidationMapData {
 	if apiKey == "" || symbol == "" {
 		return nil
@@ -97,6 +99,7 @@ func GetLiquidationMap(symbol string, apiKey string) *LiquidationMapData {
 	}
 
 	// 1. Check cache
+	var staleData *LiquidationMapData
 	liqCacheMutex.RLock()
 	entry, found := liqCache[normSymbol]
 	if found {
@@ -104,9 +107,15 @@ func GetLiquidationMap(symbol string, apiKey string) *LiquidationMapData {
 			liqCacheMutex.RUnlock()
 			return nil
 		}
-		if entry.data != nil && time.Since(entry.updatedAt) < liqCacheTTL {
-			liqCacheMutex.RUnlock()
-			return entry.data
+		if entry.data != nil {
+			if time.Since(entry.updatedAt) < liqCacheTTL {
+				liqCacheMutex.RUnlock()
+				return entry.data
+			}
+			// Keep stale candidate for fallback if within liqStaleTTL
+			if time.Since(entry.updatedAt) < liqStaleTTL {
+				staleData = entry.data
+			}
 		}
 	}
 	liqCacheMutex.RUnlock()
@@ -116,7 +125,7 @@ func GetLiquidationMap(symbol string, apiKey string) *LiquidationMapData {
 	req, err := http.NewRequest(http.MethodGet, apiURL, nil)
 	if err != nil {
 		logger.Infof("⚠️  [LiqMap] Failed to create request for %s: %v", normSymbol, err)
-		return nil
+		return staleData
 	}
 
 	req.Header.Set("Authorization", "Bearer "+apiKey)
@@ -124,15 +133,15 @@ func GetLiquidationMap(symbol string, apiKey string) *LiquidationMapData {
 
 	resp, err := liqHTTPClient.Do(req)
 	if err != nil {
-		logger.Infof("⚠️  [LiqMap] Request error for %s: %v", normSymbol, err)
-		return nil
+		logger.Infof("⚠️  [LiqMap] Request error for %s: %v (falling back to stale data: %v)", normSymbol, err, staleData != nil)
+		return staleData
 	}
 	defer resp.Body.Close()
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		logger.Infof("⚠️  [LiqMap] Read body error for %s: %v", normSymbol, err)
-		return nil
+		return staleData
 	}
 
 	if resp.StatusCode == http.StatusBadRequest {
@@ -148,19 +157,19 @@ func GetLiquidationMap(symbol string, apiKey string) *LiquidationMapData {
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		logger.Infof("⚠️  [LiqMap] API returned status %d for %s: %s", resp.StatusCode, normSymbol, string(body))
-		return nil
+		logger.Infof("⚠️  [LiqMap] API returned status %d for %s: %s (falling back to stale data: %v)", resp.StatusCode, normSymbol, string(body), staleData != nil)
+		return staleData
 	}
 
 	var raw bykaranteliResponse
 	if err := json.Unmarshal(body, &raw); err != nil {
 		logger.Infof("⚠️  [LiqMap] Failed to parse JSON for %s: %v", normSymbol, err)
-		return nil
+		return staleData
 	}
 
 	if !raw.OK {
 		logger.Infof("⚠️  [LiqMap] API response not ok for %s: %s", normSymbol, raw.Error)
-		return nil
+		return staleData
 	}
 
 	// 3. Extract core intelligence
@@ -234,8 +243,8 @@ func FormatLiquidationMapPrompt(liq *LiquidationMapData) string {
 
 	var sb strings.Builder
 	sb.WriteString("24H Liquidation Map (ByKaranteli):\n")
-	sb.WriteString(fmt.Sprintf("  - Risk Bias: %s | Total Volume: Long %s vs Short %s\n",
-		liq.BiasLabel, formatUSDCompact(liq.LongTotalUSD), formatUSDCompact(liq.ShortTotalUSD)))
+	sb.WriteString(fmt.Sprintf("  - Total Volume: Long %s vs Short %s\n",
+		formatUSDCompact(liq.LongTotalUSD), formatUSDCompact(liq.ShortTotalUSD)))
 
 	if liq.NearestAbovePrice > 0 || liq.NearestBelowPrice > 0 {
 		sb.WriteString(fmt.Sprintf("  - Nearest Liquidation Bands: Above %s (%+.2f%%), Below %s (%+.2f%%)\n",

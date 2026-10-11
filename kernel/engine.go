@@ -14,6 +14,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -403,16 +404,25 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 		}
 	}
 
-	// Fetch liquidation map data if enabled
+	// Fetch liquidation map data if enabled (concurrently with max 3 workers)
 	if config.Indicators.EnableLiqMap {
 		apiKey := config.Indicators.LiqMapAPIKey
 		if apiKey == "" {
 			apiKey = os.Getenv("BYKARANTELI_API_KEY")
 		}
 		if apiKey != "" {
+			var wg sync.WaitGroup
+			sem := make(chan struct{}, 3) // Concurrency limit: max 3 concurrent requests
 			for sym, data := range ctx.MarketDataMap {
-				data.LiquidationMap = market.GetLiquidationMap(sym, apiKey)
+				wg.Add(1)
+				go func(s string, d *market.Data) {
+					defer wg.Done()
+					sem <- struct{}{}
+					defer func() { <-sem }()
+					d.LiquidationMap = market.GetLiquidationMap(s, apiKey)
+				}(sym, data)
 			}
+			wg.Wait()
 		} else {
 			logger.Infof("⚠️  Liquidation Map is enabled but ByKaranteli API key is not configured")
 		}
