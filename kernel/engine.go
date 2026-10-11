@@ -598,41 +598,52 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	var sb strings.Builder
 	riskControl := e.config.RiskControl
 
+	sb.WriteString("<System_Context>\n\n")
+
 	// 0. Data Dictionary & Schema (ensure AI understands all fields)
 	lang := e.GetLanguage()
 	schemaPrompt := GetSchemaPrompt(lang)
+	sb.WriteString("<Key_Data_Conventions>\n")
 	sb.WriteString(schemaPrompt)
-	sb.WriteString("\n\n")
-	sb.WriteString("---\n\n")
+	sb.WriteString("\n</Key_Data_Conventions>\n\n")
 
 	// 1. Trading mode variant
-	switch strings.ToLower(strings.TrimSpace(variant)) {
-	case "aggressive":
-		sb.WriteString("## Mode: Aggressive\n- Prioritize capturing trend breakouts, can build positions in batches when confidence ≥ 70\n- Allow higher positions, but must strictly set stop-loss and explain risk-reward ratio\n\n")
-	case "conservative":
-		sb.WriteString("## Mode: Conservative\n- Only open positions when multiple signals resonate\n- Prioritize cash preservation, must pause for multiple periods after consecutive losses\n\n")
-	case "scalping":
-		sb.WriteString("## Mode: Scalping\n- Focus on short-term momentum, smaller profit targets but require quick action\n- If price doesn't move as expected within two bars, immediately reduce position or stop-loss\n\n")
+	variantStr := strings.ToLower(strings.TrimSpace(variant))
+	if variantStr != "" {
+		sb.WriteString(fmt.Sprintf("<Trading_Mode variant=\"%s\">\n", variantStr))
+		switch variantStr {
+		case "aggressive":
+			sb.WriteString("## Mode: Aggressive\n- Prioritize capturing trend breakouts, can build positions in batches when confidence ≥ 70\n- Allow higher positions, but must strictly set stop-loss and explain risk-reward ratio\n")
+		case "conservative":
+			sb.WriteString("## Mode: Conservative\n- Only open positions when multiple signals resonate\n- Prioritize cash preservation, must pause for multiple periods after consecutive losses\n")
+		case "scalping":
+			sb.WriteString("## Mode: Scalping\n- Focus on short-term momentum, smaller profit targets but require quick action\n- If price doesn't move as expected within two bars, immediately reduce position or stop-loss\n")
+		}
+		sb.WriteString("</Trading_Mode>\n\n")
 	}
 
 	// 2. Core User Strategy & System Prompt (unified)
 	userPrompt := e.config.GetEffectiveSystemPrompt()
 	if userPrompt != "" {
+		sb.WriteString("<User_Strategy>\n")
 		sb.WriteString(userPrompt)
-		sb.WriteString("\n\n")
+		sb.WriteString("\n</User_Strategy>\n\n")
 	}
 
 	// Available indicators info
+	sb.WriteString("<Available_Market_Indicators>\n")
 	sb.WriteString("## Available Market Indicators\n")
 	sb.WriteString("You have the following indicator data for candidate coins:\n")
 	e.writeAvailableIndicators(&sb)
-	sb.WriteString("\n")
+	sb.WriteString("</Available_Market_Indicators>\n\n")
 
 	// 3. Hard constraints (risk control)
 	posValueRatio := riskControl.GetMaxPositionValueRatio()
 	maxLeverage := riskControl.GetMaxLeverage()
 
+	sb.WriteString("<System_Risk_Constraints>\n")
 	sb.WriteString("# Hard Constraints (Risk Control)\n\n")
+	sb.WriteString("<Code_Enforced>\n")
 	sb.WriteString("## CODE ENFORCED (Backend validation, cannot be bypassed):\n")
 	sb.WriteString(fmt.Sprintf("- Max Positions: %d coins simultaneously\n", riskControl.MaxPositions))
 	sb.WriteString(fmt.Sprintf("- Position Value Limit: max %.0f USDT per coin (= equity %.0f × %.1f, a position-value multiple, NOT leverage)\n",
@@ -646,11 +657,13 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	}
 	cooldownMins := riskControl.GetEffectiveReentryCooldownMinutes()
 	if cooldownMins > 0 {
-		sb.WriteString(fmt.Sprintf("- Re-entry Cooldown: %d minutes after closing a symbol (all new positions on this symbol are strictly locked during cooldown)\n\n", cooldownMins))
+		sb.WriteString(fmt.Sprintf("- Re-entry Cooldown: %d minutes after closing a symbol (all new positions on this symbol are strictly locked during cooldown)\n", cooldownMins))
 	} else {
-		sb.WriteString("- Re-entry Cooldown: Disabled\n\n")
+		sb.WriteString("- Re-entry Cooldown: Disabled\n")
 	}
+	sb.WriteString("</Code_Enforced>\n\n")
 
+	sb.WriteString("<AI_Guided>\n")
 	sb.WriteString("## AI GUIDED (Recommended, you should follow):\n")
 	sb.WriteString(fmt.Sprintf("- Trading Leverage: max %dx\n", maxLeverage))
 	sb.WriteString(fmt.Sprintf("- Risk-Reward Ratio: (take_profit - entry) / (entry - stop_loss) ≥ %.1f\n", riskControl.MinRiskRewardRatio))
@@ -661,9 +674,11 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	if cooldownMins > 0 {
 		sb.WriteString("- Cooldown Compliance: Do NOT issue open orders for symbols marked with `[🚨 COOLDOWN]` in Recent Closed Positions\n")
 	}
-	sb.WriteString("- Trade Reflection: Review recent closed positions to evaluate market regime and avoid revenge trading on symbols that recently stopped out\n\n")
+	sb.WriteString("- Trade Reflection: Review recent closed positions to evaluate market regime and avoid revenge trading on symbols that recently stopped out\n")
+	sb.WriteString("</AI_Guided>\n\n")
 
 	// Position sizing guidance
+	sb.WriteString("<Position_Sizing_Guidance>\n")
 	sb.WriteString("## Position Sizing Guidance\n")
 	sb.WriteString("Calculate `position_size_usd` based on your confidence and the Position Value Limits above:\n")
 	sb.WriteString("- High confidence (≥85): use 80-100% of the max position value limit\n")
@@ -672,11 +687,15 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	}
 	sb.WriteString(fmt.Sprintf("- Example: With equity %.0f and position-value multiple %.1f, max is %.0f USDT\n",
 		accountEquity, posValueRatio, accountEquity*posValueRatio))
-	sb.WriteString("- **DO NOT** just use available_balance as position_size_usd. Use the Position Value Limits!\n\n")
+	sb.WriteString("- **DO NOT** just use available_balance as position_size_usd. Use the Position Value Limits!\n")
+	sb.WriteString("</Position_Sizing_Guidance>\n")
+	sb.WriteString("</System_Risk_Constraints>\n\n")
 
 	// 4. Output format (Strictly Follow)
+	sb.WriteString("<Output_Protocol>\n")
 	sb.WriteString("# Output Format (Strictly Follow)\n\n")
 	sb.WriteString("**Must use XML tags <reasoning> and <decision> to separate chain of thought and decision JSON, avoiding parsing errors**\n\n")
+	sb.WriteString("<Format_Requirements>\n")
 	sb.WriteString("## Format Requirements\n\n")
 	sb.WriteString("<reasoning>\n")
 	sb.WriteString("Your chain of thought analysis...\n")
@@ -695,7 +714,10 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	sb.WriteString("  {\"symbol\": \"SOLUSDT\", \"action\": \"hold\", \"status_note\": \"缩量回踩支撑位，走势健康，继续持有等待突破\"},\n")
 	sb.WriteString("  {\"symbol\": \"ZECUSDT\", \"action\": \"update_stop_loss\", \"stop_loss\": 1390, \"status_note\": \"已脱离成本区，上移止损锁住本金\"}\n")
 	sb.WriteString("]\n```\n")
-	sb.WriteString("</decision>\n\n")
+	sb.WriteString("</decision>\n")
+	sb.WriteString("</Format_Requirements>\n\n")
+
+	sb.WriteString("<Field_Descriptions>\n")
 	sb.WriteString("## Field Description\n\n")
 	sb.WriteString("- `action`: open_long | open_short | close_long | close_short | hold | wait | update_stop_loss\n")
 	sb.WriteString(fmt.Sprintf("- `confidence`: 0-100 (opening recommended ≥ %d)\n", riskControl.MinConfidence))
@@ -705,7 +727,11 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	sb.WriteString("- `update_stop_loss`: move the protective stop (and optionally `take_profit` in the same decision) of an existing held position — long stops may only move UP, short stops only DOWN; always use absolute prices, never percentages\n")
 	sb.WriteString("- `thesis` (required when opening): one sentence (≤35 chars) stating the specific entry driver — e.g. the pattern, level or catalyst you are trading. Do NOT repeat the stop-loss price here; that is already in `stop_loss`. Be concrete: avoid vague phrases like \"bullish sentiment\" or \"good setup\".\n")
 	sb.WriteString("- `status_note` (required on hold / update_stop_loss): one sentence (≤30 chars) — briefly describe current price action progress and why you made this choice.\n")
-	sb.WriteString("- **IMPORTANT**: All numeric values must be calculated numbers, NOT formulas/expressions (e.g., use `27.76` not `3000 * 0.01`)\n\n")
+	sb.WriteString("- **IMPORTANT**: All numeric values must be calculated numbers, NOT formulas/expressions (e.g., use `27.76` not `3000 * 0.01`)\n")
+	sb.WriteString("</Field_Descriptions>\n")
+	sb.WriteString("</Output_Protocol>\n\n")
+
+	sb.WriteString("</System_Context>\n")
 
 	return sb.String()
 }
