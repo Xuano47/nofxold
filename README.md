@@ -248,7 +248,7 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
 | 币种来源 | **仅自定义静态币种列表**（含排除列表）；老策略里的 AI500 / OI 排行 / 混合模式配置由后端自动回退到静态列表并记日志（`GetCandidateCoins`） |
 | BYOK | **通用 OpenAI 兼容协议接入**：提供 8 槽位平铺选择，支持自定义别名、BaseURL、Model Name 及 API Key，并附带主流厂商一键填充预设模板 |
 | 多交易所 | 币安、Bybit、OKX、Bitget、KuCoin、Gate、Hyperliquid、Aster、Lighter、Indodax —— **建议优先使用币安**，理由见下方说明 |
-| 自定义提示词 | **统一 Markdown 全文编辑器**（`SystemPromptEditor`），自由排版角色、入场、风控意图，支持一键重置默认模板与热重载 |
+| 自定义提示词 | **统一 Markdown 编辑器 + XML 作用域沙盒**：自由排版角色、入场、风控意图，支持纯 Markdown 或自定义 XML 标签；底层自动封装于 `<User_Strategy>` 沙盒内，与系统风控顶层严格隔离，支持热重载 |
 | 订单流分析 | **Order Flow / Bar Delta**：基于币安 K 线原生计算 1h delta/ratio、15m delta 与 15m 3-bar 演变趋势，支持指标面板开关 |
 | 清算图分析 | **24H Liquidation Map (ByKaranteli)**：全网多所聚合清算热力，输出风险倾向、Nearest 爆仓带与 Largest 磁吸池，内存缓存防刷，支持 UI 开关与 Key 配置 |
 | K 线展示模式 | **完整 / 精简 (5根) / 量化 (3根形态特征)**：非破坏性三段开关，量化模式提炼 3 根客观几何与影线特征，彻底杜绝大模型数字算术内耗与近因偏见 |
@@ -279,17 +279,19 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
   - **停止 ≠ 重建**：停止期间平仓，重新启动**同一交易员**会从水位线续传并补记；**删除重建**则水位线随 `trader_fills` 级联删除，该笔平仓永久无法追溯。
   > 代码里另有从交易所「已平仓 PnL 列表」补记的兜底路径（`CreateFromClosedPnL` / `SyncClosedPositions`），但**没有任何调用方**，形同死代码 —— 平仓记录一旦错过就补不回来。
 
-### 提示词分层机制
+### 提示词分层与 XML 作用域隔离机制（Prompt Sandboxing）
 
-系统提示词由两部分组成，**修改方式与生效方式完全不同**：
+系统提示词采用先进的 **XML 语义容器树（Prompt Sandboxing）** 架构进行分层隔离，修改方式与生效方式完全不同：
 
 | 层级 | 内容 | 修改方式 | 生效方式 |
 |---|---|---|---|
-| **自定义策略核心（可编辑）** | 角色定义、交易频率认知、入场标准、决策流程（统一 Markdown 全文） | Web UI 策略工作台或数据库 | 保存后热重载，下个交易周期生效 |
-| **系统底层保障（不可编辑）** | 数据字典规范（`kernel/schema.go`）、根据实时净值与策略风控动态生成的 Hard Constraints（最大持仓数、单币持仓上限金额、统一最大杠杆、平仓冷静期、最低持仓约束）、技术指标清单及 JSON 输出 Schema | 仅能改源码 | 需重新构建容器（`docker compose up -d --build`） |
+| **`<User_Strategy>`（可编辑沙盒）** | 角色定义、入场标准、博弈框架、决策流程（支持纯 Markdown、自定义 XML 或混排） | Web UI 策略工作台或数据库 | 保存后热重载，下个交易周期生效 |
+| **`<System_Risk_Constraints>` 等底层保障（不可编辑）** | 数据字典规范（`kernel/schema.go`）、根据实时净值与策略风控动态生成的 Hard Constraints（最大持仓数、单币持仓上限金额、统一最大杠杆、平仓冷静期、最低持仓约束）、技术指标清单及 JSON 输出 Schema | 仅能改源码 | 需重新构建容器（`docker compose up -d --build`） |
 
-**运作机制与历史兼容**：
+**运作机制与隔离优势**：
 
+- **XML 语义沙盒隔离（Prompt Sandboxing）**：系统在组装 System Prompt 时，将用户策略完整封装在独立的 `<User_Strategy>` 容器内。无论用户使用 Markdown 标题（`#`、`##`）、自定义 XML 标签（如 `<System_Persona>`、`<Decision_Pipeline>`）还是自由文本，均被严格限制在策略沙盒域内，彻底杜绝了传统自然语言提示词中“用户策略标题与系统风控标题混淆同级”的层级塌陷问题。
+- **顶层风控宪法级权威**：外层的 `<System_Risk_Constraints>`（含 `<Code_Enforced>` 与 `<AI_Guided>`）、`<Output_Protocol>` 高居独立的系统级节点，对模型形成不可动摇的最高优先级约束。
 - **统一 Markdown 编辑**：Web UI 现已全面升级为统一的 Markdown 全文编辑器（`SystemPromptEditor`），支持自定义标题与自由排版，右上角提供「重置默认」按钮可一键恢复官方最佳实践模板。
 - **平滑兼容旧策略**：若策略仍包含旧版 4 段式分段（`prompt_sections`）或个性化附加提示（`custom_prompt`），系统在加载时会自动拼接转换为完整 Markdown（`GetEffectiveSystemPrompt()`），修改保存后整体固化为单个 `system_prompt` 字段。
 - **数据库优先**：新建策略时系统将当时默认模板写入数据库，此后策略仅读数据库副本。若修改代码中的默认模版，仅对**今后新建**的策略生效；已有策略需在 Web UI 中点击「重置默认」或手动编辑保存。
