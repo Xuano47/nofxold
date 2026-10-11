@@ -327,6 +327,22 @@ type RiskControlConfig struct {
 	MinRiskRewardRatio float64 `json:"min_risk_reward_ratio"`
 	// Min AI confidence to open position (AI guided)
 	MinConfidence int `json:"min_confidence"`
+
+	// Enable re-entry cooldown after closing a position (CODE ENFORCED)
+	EnableReentryCooldown bool `json:"enable_reentry_cooldown"`
+	// Re-entry cooldown duration in minutes (CODE ENFORCED, default: 15)
+	ReentryCooldownMinutes int `json:"reentry_cooldown_minutes"`
+}
+
+// GetEffectiveReentryCooldownMinutes gets effective re-entry cooldown duration in minutes (0 if disabled)
+func (rc *RiskControlConfig) GetEffectiveReentryCooldownMinutes() int {
+	if !rc.EnableReentryCooldown {
+		return 0
+	}
+	if rc.ReentryCooldownMinutes <= 0 {
+		return 15
+	}
+	return rc.ReentryCooldownMinutes
 }
 
 // GetMaxLeverage gets effective max leverage with legacy fallback
@@ -426,6 +442,8 @@ func GetDefaultStrategyConfig(lang string) StrategyConfig {
 			MinPositionSize:              12,  // Min 12 USDT per position (CODE ENFORCED)
 			MinRiskRewardRatio:           3.0, // Min 3:1 profit/loss ratio (AI guided)
 			MinConfidence:                75,  // Min 75% confidence (AI guided)
+			EnableReentryCooldown:        true,
+			ReentryCooldownMinutes:       15,
 		},
 	}
 

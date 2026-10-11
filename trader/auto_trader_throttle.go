@@ -104,41 +104,74 @@ func (at *AutoTrader) tradeThrottleReason(decision kernel.Decision, ctx *kernel.
 	}
 }
 
+func (at *AutoTrader) reentryCooldownDuration() time.Duration {
+	if at == nil || at.config.StrategyConfig == nil {
+		return autopilotReentryCooldown
+	}
+	mins := at.config.StrategyConfig.RiskControl.GetEffectiveReentryCooldownMinutes()
+	if mins <= 0 {
+		return 0
+	}
+	return time.Duration(mins) * time.Minute
+}
+
+func (at *AutoTrader) findRecentClosedPosition(symbol string, since time.Time) *store.TraderPosition {
+	if at == nil || at.store == nil {
+		return nil
+	}
+	positions, err := at.store.Position().GetClosedPositions(at.id, 10)
+	if err != nil {
+		return nil
+	}
+	sinceMs := since.UTC().UnixMilli()
+	for _, pos := range positions {
+		if pos == nil || pos.ExitTime < sinceMs {
+			continue
+		}
+		if normalizedDecisionSymbol(pos.Symbol) == symbol {
+			return pos
+		}
+	}
+	return nil
+}
+
 func (at *AutoTrader) openThrottleReason(decision kernel.Decision, ctx *kernel.Context, closedThisCycle map[string]string) string {
 	symbol := normalizedDecisionSymbol(decision.Symbol)
 	if symbol == "" {
 		return ""
 	}
-	openSide := openActionSide(decision.Action)
 
-	// A close of this symbol already ran in this cycle, so the ctx snapshot is
-	// stale for it. Judge the intent from the close we just performed instead:
-	// closing the opposite side is a deliberate reversal, closing the same side
-	// is exactly the re-entry the cooldown exists to prevent.
-	if closedSide, closedNow := closedThisCycle[symbol]; closedNow {
-		if closedSide == openSide {
-			return fmt.Sprintf("trade throttle: %s was closed this cycle; wait %s before re-entry", symbol, roundDuration(autopilotReentryCooldown))
+	cooldownDuration := at.reentryCooldownDuration()
+
+	// If closed in this cycle, block all re-entries if cooldown is enabled
+	if cooldownDuration > 0 {
+		if _, closedNow := closedThisCycle[symbol]; closedNow {
+			return fmt.Sprintf("trade throttle: %s was closed this cycle; wait %s before re-entry (all directions locked)", symbol, kernel.FormatDurationHuman(cooldownDuration))
 		}
-		return ""
 	}
 
 	if pos := findAnyContextPosition(ctx, symbol); pos != nil {
 		return fmt.Sprintf("trade throttle: %s already has an open %s position; manage or close it before opening another side", symbol, pos.Side)
 	}
 
-	if !at.usesVergexSignalPolicy() {
-		if order := at.findRecentCloseOrder(symbol, time.Now().Add(-autopilotReentryCooldown)); order != nil {
-			// Only a same-direction re-entry is throttled. An opposite-direction
-			// open is a reversal the AI already committed to when it closed, and
-			// that close had to pass its own min-hold gate to happen at all.
-			if closeActionSide(order.OrderAction) == openSide {
-				age := time.Since(time.UnixMilli(order.CreatedAt))
-				remaining := autopilotReentryCooldown - age
-				if remaining < 0 {
-					remaining = 0
-				}
-				return fmt.Sprintf("trade throttle: %s was closed %s ago; wait %s before re-entry", symbol, roundDuration(age), roundDuration(remaining))
+	// If closed within cooldown window, block all re-entries (all directions locked)
+	if cooldownDuration > 0 && !at.usesVergexSignalPolicy() {
+		cutoff := time.Now().Add(-cooldownDuration)
+		if order := at.findRecentCloseOrder(symbol, cutoff); order != nil {
+			age := time.Since(time.UnixMilli(order.CreatedAt))
+			remaining := cooldownDuration - age
+			if remaining < 0 {
+				remaining = 0
 			}
+			return fmt.Sprintf("trade throttle: %s was closed %s ago; wait %s before re-entry (all directions locked)", symbol, kernel.FormatDurationHuman(age), kernel.FormatDurationHuman(remaining))
+		}
+		if pos := at.findRecentClosedPosition(symbol, cutoff); pos != nil {
+			age := time.Since(time.UnixMilli(pos.ExitTime))
+			remaining := cooldownDuration - age
+			if remaining < 0 {
+				remaining = 0
+			}
+			return fmt.Sprintf("trade throttle: %s was closed %s ago; wait %s before re-entry (all directions locked)", symbol, kernel.FormatDurationHuman(age), kernel.FormatDurationHuman(remaining))
 		}
 	}
 

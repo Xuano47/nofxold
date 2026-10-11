@@ -1219,6 +1219,38 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 	leverage := strategyConfig.RiskControl.GetMaxLeverage()
 	logger.Infof("📋 [%s] Strategy leverage config: %dx", at.name, leverage)
 
+	// Query recent closed positions (up to 5) for AI context reflection & cooldown
+	var recentClosed []kernel.ClosedPositionInfo
+	if at.store != nil {
+		closedPositions, err := at.store.Position().GetClosedPositions(at.id, 5)
+		if err == nil {
+			for _, cp := range closedPositions {
+				if cp == nil {
+					continue
+				}
+				pnlPct := 0.0
+				if cp.EntryPrice > 0 {
+					if strings.ToUpper(cp.Side) == "LONG" {
+						pnlPct = ((cp.ExitPrice - cp.EntryPrice) / cp.EntryPrice) * 100
+					} else {
+						pnlPct = ((cp.EntryPrice - cp.ExitPrice) / cp.EntryPrice) * 100
+					}
+				}
+				recentClosed = append(recentClosed, kernel.ClosedPositionInfo{
+					Symbol:      cp.Symbol,
+					Side:        cp.Side,
+					EntryPrice:  cp.EntryPrice,
+					ExitPrice:   cp.ExitPrice,
+					PnL:         cp.RealizedPnL,
+					PnLPct:      pnlPct,
+					Reason:      cp.CloseReason,
+					EntryTimeMs: cp.EntryTime,
+					ExitTimeMs:  cp.ExitTime,
+				})
+			}
+		}
+	}
+
 	// 6. Build context
 	ctx := &kernel.Context{
 		CurrentTime:     time.Now().UTC().Format("2006-01-02 15:04:05 UTC"),
@@ -1236,8 +1268,9 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 			MarginUsedPct:    marginUsedPct,
 			PositionCount:    len(positionInfos),
 		},
-		Positions:      positionInfos,
-		CandidateCoins: candidateCoins,
+		Positions:             positionInfos,
+		RecentClosedPositions: recentClosed,
+		CandidateCoins:        candidateCoins,
 	}
 
 	// 7. Log trading statistics (for system monitoring, not passed to AI prompt)

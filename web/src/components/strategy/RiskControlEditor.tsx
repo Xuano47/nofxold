@@ -1,4 +1,4 @@
-import { Shield, AlertTriangle } from 'lucide-react'
+import { Shield, AlertTriangle, Clock } from 'lucide-react'
 import type { RiskControlConfig } from '../../types'
 
 interface RiskControlEditorProps {
@@ -38,6 +38,11 @@ export function RiskControlEditor({
       minPositionSizeDesc: { zh: 'USDT 最小名义价值', en: 'Minimum notional value in USDT' },
       minConfidence: { zh: '最小信心度', en: 'Min Confidence' },
       minConfidenceDesc: { zh: 'AI 开仓信心度阈值', en: 'AI confidence threshold for entry' },
+      reentryCooldown: { zh: '平仓冷静期', en: 'Re-entry Cooldown' },
+      enableCooldown: { zh: '启用平仓冷静期（代码强制）', en: 'Enable Re-entry Cooldown (CODE ENFORCED)' },
+      enableCooldownDesc: { zh: '平仓后在冷静期内全向禁止重新开仓，防止假突破插针与左右挨耳光', en: 'Lock all re-entries on a closed symbol during cooldown to prevent whipsaws' },
+      cooldownDuration: { zh: '冷静期时长', en: 'Cooldown Duration' },
+      cooldownDurationDesc: { zh: '平仓后锁定新开仓的等待分钟数（默认 15 分钟）', en: 'Minutes to lock new entries after closing (default: 15 min)' },
     }
     return translations[key]?.[language] || key
   }
@@ -300,6 +305,59 @@ export function RiskControlEditor({
               </span>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Re-entry Cooldown */}
+      <div>
+        <div className="flex items-center gap-2 mb-4">
+          <Clock className="w-5 h-5 text-indigo-600" />
+          <h3 className="font-semibold text-slate-900">
+            {t('reentryCooldown')}
+          </h3>
+        </div>
+
+        <div className="p-4 rounded-xl bg-white border border-[#E2E8F0] shadow-sm">
+          <div className="flex items-center justify-between mb-1">
+            <div className="pr-4">
+              <label className="text-sm font-semibold text-slate-800">
+                {t('enableCooldown')}
+              </label>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {t('enableCooldownDesc')}
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              checked={config.enable_reentry_cooldown ?? true}
+              onChange={(e) => updateField('enable_reentry_cooldown', e.target.checked)}
+              disabled={disabled}
+              className="w-4 h-4 rounded accent-indigo-600 cursor-pointer flex-shrink-0"
+            />
+          </div>
+
+          {(config.enable_reentry_cooldown ?? true) && (
+            <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between">
+              <div className="pr-4">
+                <span className="text-xs font-semibold text-slate-700">{t('cooldownDuration')}</span>
+                <p className="text-[11px] text-slate-400 mt-0.5">{t('cooldownDurationDesc')}</p>
+              </div>
+              <div className="flex items-center gap-1.5 flex-shrink-0">
+                <input
+                  type="number"
+                  value={config.reentry_cooldown_minutes ?? 15}
+                  onChange={(e) =>
+                    updateField('reentry_cooldown_minutes', Math.max(1, parseInt(e.target.value) || 15))
+                  }
+                  disabled={disabled}
+                  min={1}
+                  max={120}
+                  className="w-20 px-2.5 py-1.5 rounded-lg bg-white border border-[#E2E8F0] text-slate-900 focus:border-indigo-500 focus:outline-none text-sm text-center font-mono font-semibold"
+                />
+                <span className="text-xs text-slate-500 font-medium">min</span>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

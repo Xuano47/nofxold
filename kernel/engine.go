@@ -113,23 +113,37 @@ type RecentOrder struct {
 	HoldDuration string  `json:"hold_duration"` // Hold duration, e.g. "2h30m"
 }
 
+// ClosedPositionInfo represents a recently closed position passed to AI for reflection and cooldown
+type ClosedPositionInfo struct {
+	Symbol      string  `json:"symbol"`
+	Side        string  `json:"side"` // "long" or "short"
+	EntryPrice  float64 `json:"entry_price"`
+	ExitPrice   float64 `json:"exit_price"`
+	PnL         float64 `json:"pnl"`
+	PnLPct      float64 `json:"pnl_pct"` // Price move percentage
+	Reason      string  `json:"reason"`
+	EntryTimeMs int64   `json:"entry_time_ms"`
+	ExitTimeMs  int64   `json:"exit_time_ms"`
+}
+
 // Context trading context (complete information passed to AI)
 type Context struct {
-	CurrentTime        string                             `json:"current_time"`
-	RuntimeMinutes     int                                `json:"runtime_minutes"`
-	CallCount          int                                `json:"call_count"`
-	Account            AccountInfo                        `json:"account"`
-	Positions          []PositionInfo                     `json:"positions"`
-	CandidateCoins     []CandidateCoin                    `json:"candidate_coins"`
-	PromptVariant      string                             `json:"prompt_variant,omitempty"`
-	TradingStats       *TradingStats                      `json:"trading_stats,omitempty"`
-	RecentOrders       []RecentOrder                      `json:"recent_orders,omitempty"`
-	MarketDataMap      map[string]*market.Data            `json:"-"`
-	MultiTFMarket      map[string]map[string]*market.Data `json:"-"`
-	OITopDataMap       map[string]*OITopData              `json:"-"`
-	BTCETHLeverage     int                                `json:"-"`
-	AltcoinLeverage    int                                `json:"-"`
-	Timeframes         []string                           `json:"-"`
+	CurrentTime            string                             `json:"current_time"`
+	RuntimeMinutes         int                                `json:"runtime_minutes"`
+	CallCount              int                                `json:"call_count"`
+	Account                AccountInfo                        `json:"account"`
+	Positions              []PositionInfo                     `json:"positions"`
+	RecentClosedPositions  []ClosedPositionInfo               `json:"recent_closed_positions,omitempty"`
+	CandidateCoins         []CandidateCoin                    `json:"candidate_coins"`
+	PromptVariant          string                             `json:"prompt_variant,omitempty"`
+	TradingStats           *TradingStats                      `json:"trading_stats,omitempty"`
+	RecentOrders           []RecentOrder                      `json:"recent_orders,omitempty"`
+	MarketDataMap          map[string]*market.Data            `json:"-"`
+	MultiTFMarket          map[string]map[string]*market.Data `json:"-"`
+	OITopDataMap           map[string]*OITopData              `json:"-"`
+	BTCETHLeverage         int                                `json:"-"`
+	AltcoinLeverage        int                                `json:"-"`
+	Timeframes             []string                           `json:"-"`
 }
 
 // Decision AI trading decision
@@ -626,14 +640,23 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	sb.WriteString(fmt.Sprintf("- Min Position Size: ≥%.0f USDT\n", riskControl.MinPositionSize))
 	sb.WriteString(fmt.Sprintf("- Max Total Margin Usage: ≤%.0f%% of equity (existing positions + new position)\n", riskControl.MaxMarginUsage*100))
 	// Mirrors autopilotMinHoldDuration / early-close bypass thresholds and
-	// autopilotReentryCooldown in trader/auto_trader_throttle.go.
+	// reentry cooldown in trader/auto_trader_throttle.go.
 	sb.WriteString("- Min Hold Before Close: 15 minutes (the throttle is bypassed only when price loss ≤ -3% or price profit ≥ +8%)\n")
-	sb.WriteString("- Re-entry Cooldown: 15 minutes after closing a symbol (same symbol cannot be reopened immediately)\n\n")
+	cooldownMins := riskControl.GetEffectiveReentryCooldownMinutes()
+	if cooldownMins > 0 {
+		sb.WriteString(fmt.Sprintf("- Re-entry Cooldown: %d minutes after closing a symbol (all new positions on this symbol are strictly locked during cooldown)\n\n", cooldownMins))
+	} else {
+		sb.WriteString("- Re-entry Cooldown: Disabled\n\n")
+	}
 
 	sb.WriteString("## AI GUIDED (Recommended, you should follow):\n")
 	sb.WriteString(fmt.Sprintf("- Trading Leverage: max %dx\n", maxLeverage))
 	sb.WriteString(fmt.Sprintf("- Risk-Reward Ratio: (take_profit - entry) / (entry - stop_loss) ≥ %.1f\n", riskControl.MinRiskRewardRatio))
-	sb.WriteString(fmt.Sprintf("- Min Confidence: ≥%d to open position\n\n", riskControl.MinConfidence))
+	sb.WriteString(fmt.Sprintf("- Min Confidence: ≥%d to open position\n", riskControl.MinConfidence))
+	if cooldownMins > 0 {
+		sb.WriteString("- Cooldown Compliance: Do NOT issue open orders for symbols marked with `[🚨 COOLDOWN]` in Recent Closed Positions\n")
+	}
+	sb.WriteString("- Trade Reflection: Review recent closed positions to evaluate market regime and avoid revenge trading on symbols that recently stopped out\n\n")
 
 	// Position sizing guidance
 	sb.WriteString("## Position Sizing Guidance\n")
@@ -794,6 +817,64 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 		}
 	} else {
 		sb.WriteString("Current Positions: None\n\n")
+	}
+
+	// Recent closed positions (last 5)
+	if len(ctx.RecentClosedPositions) > 0 {
+		sb.WriteString(fmt.Sprintf("## Recent Closed Positions (Last %d)\n", len(ctx.RecentClosedPositions)))
+		nowMs := time.Now().UTC().UnixMilli()
+		cooldownMinutes := 0
+		if e.config != nil {
+			cooldownMinutes = e.config.RiskControl.GetEffectiveReentryCooldownMinutes()
+		}
+
+		for i, pos := range ctx.RecentClosedPositions {
+			openedAgo := ""
+			heldDuration := ""
+			closedAgo := ""
+			cooldownTag := ""
+
+			if pos.EntryTimeMs > 0 {
+				openedAgo = FormatDurationHuman(time.Duration(nowMs-pos.EntryTimeMs)*time.Millisecond) + " ago"
+			}
+			if pos.ExitTimeMs > 0 && pos.EntryTimeMs > 0 && pos.ExitTimeMs >= pos.EntryTimeMs {
+				heldDuration = FormatDurationHuman(time.Duration(pos.ExitTimeMs - pos.EntryTimeMs)*time.Millisecond)
+			}
+			if pos.ExitTimeMs > 0 {
+				closedDur := time.Duration(nowMs-pos.ExitTimeMs) * time.Millisecond
+				closedAgo = FormatDurationHuman(closedDur) + " ago"
+
+				if cooldownMinutes > 0 {
+					cooldownDur := time.Duration(cooldownMinutes) * time.Minute
+					if closedDur < cooldownDur {
+						remaining := cooldownDur - closedDur
+						cooldownTag = fmt.Sprintf(" [🚨 COOLDOWN: %s remaining - DO NOT TRADE]", FormatDurationHuman(remaining))
+					}
+				}
+			}
+
+			reason := pos.Reason
+			if reason == "" {
+				reason = "closed"
+			}
+
+			sb.WriteString(fmt.Sprintf("%d. %s (%s) | Entry: $%s -> Exit: $%s (%+.2f%%) | PnL: %+.2f USDT | Reason: %s",
+				i+1, pos.Symbol, strings.ToUpper(pos.Side), fmtPrice(pos.EntryPrice), fmtPrice(pos.ExitPrice), pos.PnLPct, pos.PnL, reason))
+			if openedAgo != "" {
+				sb.WriteString(fmt.Sprintf(" | Opened: %s", openedAgo))
+			}
+			if heldDuration != "" {
+				sb.WriteString(fmt.Sprintf(" | Held: %s", heldDuration))
+			}
+			if closedAgo != "" {
+				sb.WriteString(fmt.Sprintf(" | Closed: %s", closedAgo))
+			}
+			if cooldownTag != "" {
+				sb.WriteString(cooldownTag)
+			}
+			sb.WriteString("\n")
+		}
+		sb.WriteString("\n")
 	}
 
 	// Candidate coins (exclude coins already in positions to avoid duplicate data)
@@ -1461,6 +1542,25 @@ func (e *StrategyEngine) formatFullTimeframeSeriesData(sb *strings.Builder, data
 // to 0.0000 everywhere prices appear in the prompt.
 func fmtPrice(v float64) string {
 	return market.FormatCompact(v, market.PriceDecimals(v))
+}
+
+// FormatDurationHuman formats a duration to human readable format (e.g., "45m", "2h 10m", "<1m")
+func FormatDurationHuman(d time.Duration) string {
+	if d <= 0 {
+		return "0m"
+	}
+	if d < time.Minute {
+		return "<1m"
+	}
+	d = d.Round(time.Minute)
+	h := int(d.Hours())
+	m := int(d.Minutes()) % 60
+	if h > 0 && m > 0 {
+		return fmt.Sprintf("%dh %dm", h, m)
+	} else if h > 0 {
+		return fmt.Sprintf("%dh", h)
+	}
+	return fmt.Sprintf("%dm", m)
 }
 
 // emaTailPoints is how many trailing values are kept per EMA series in the

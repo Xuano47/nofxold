@@ -534,3 +534,79 @@ func TestStrategyEngine_BTCBenchmarkToggle(t *testing.T) {
 		t.Errorf("Expected BTC benchmark when enabled, got:\n%s", promptEnabled)
 	}
 }
+
+func TestStrategyEngine_RecentClosedPositionsAndCooldown(t *testing.T) {
+	nowMs := time.Now().UTC().UnixMilli()
+
+	ctx := &Context{
+		CurrentTime:    "2026-10-11 12:00:00 UTC",
+		Account:        AccountInfo{TotalEquity: 1000},
+		CandidateCoins: []CandidateCoin{},
+		MarketDataMap:  map[string]*market.Data{},
+		RecentClosedPositions: []ClosedPositionInfo{
+			{
+				Symbol:      "BTCUSDT",
+				Side:        "long",
+				EntryPrice:  67200.0,
+				ExitPrice:   65500.0,
+				PnL:         -42.0,
+				PnLPct:      -2.53,
+				Reason:      "stop_loss",
+				EntryTimeMs: nowMs - 51*60*1000, // 51m ago
+				ExitTimeMs:  nowMs - 6*60*1000,  // 6m ago
+			},
+			{
+				Symbol:      "ETHUSDT",
+				Side:        "short",
+				EntryPrice:  3450.0,
+				ExitPrice:   3320.0,
+				PnL:         65.0,
+				PnLPct:      3.77,
+				Reason:      "take_profit",
+				EntryTimeMs: nowMs - 3*60*60*1000, // 3h ago
+				ExitTimeMs:  nowMs - 50*60*1000,   // 50m ago
+			},
+		},
+	}
+
+	// 1. With cooldown enabled (15 minutes)
+	configDefault := store.GetDefaultStrategyConfig("en")
+	configDefault.RiskControl.EnableReentryCooldown = true
+	configDefault.RiskControl.ReentryCooldownMinutes = 15
+
+	engine := NewStrategyEngine(&configDefault)
+	prompt := engine.BuildUserPrompt(ctx)
+
+	// Verify header
+	if !strings.Contains(prompt, "## Recent Closed Positions (Last 2)") {
+		t.Errorf("Expected '## Recent Closed Positions (Last 2)', got:\n%s", prompt)
+	}
+
+	// Verify BTC has cooldown warning (closed 6m ago, < 15m)
+	if !strings.Contains(prompt, "[🚨 COOLDOWN:") || !strings.Contains(prompt, "remaining - DO NOT TRADE]") {
+		t.Errorf("Expected cooldown tag for BTC, got:\n%s", prompt)
+	}
+
+	// Verify ETH does NOT have cooldown warning (closed 50m ago, > 15m)
+	lines := strings.Split(prompt, "\n")
+	for _, l := range lines {
+		if strings.Contains(l, "ETHUSDT") && strings.Contains(l, "COOLDOWN") {
+			t.Errorf("ETH should NOT have cooldown tag, got line: %s", l)
+		}
+	}
+
+	// 2. With cooldown disabled
+	configDisabled := configDefault
+	configDisabled.RiskControl.EnableReentryCooldown = false
+	engineDisabled := NewStrategyEngine(&configDisabled)
+	promptDisabled := engineDisabled.BuildUserPrompt(ctx)
+
+	// Still displays recent closed positions
+	if !strings.Contains(promptDisabled, "## Recent Closed Positions (Last 2)") {
+		t.Errorf("Expected recent closed positions even when cooldown disabled, got:\n%s", promptDisabled)
+	}
+	// But NO cooldown tag anywhere
+	if strings.Contains(promptDisabled, "COOLDOWN") {
+		t.Errorf("Expected NO cooldown tag when cooldown is disabled, got:\n%s", promptDisabled)
+	}
+}
