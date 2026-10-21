@@ -986,8 +986,14 @@ func (e *StrategyEngine) formatPositionInfo(index int, pos PositionInfo, ctx *Co
 	holdingDuration := ""
 	if pos.UpdateTime > 0 {
 		durationMs := time.Now().UnixMilli() - pos.UpdateTime
+		if durationMs < 0 {
+			durationMs = 0
+		}
+		durationSec := durationMs / 1000
 		durationMin := durationMs / (1000 * 60)
-		if durationMin < 60 {
+		if durationSec < 60 {
+			holdingDuration = fmt.Sprintf(" | Holding Duration < 1 min (%ds)", durationSec)
+		} else if durationMin < 60 {
 			holdingDuration = fmt.Sprintf(" | Holding Duration %d min", durationMin)
 		} else {
 			durationHour := durationMin / 60

@@ -1084,14 +1084,21 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 		// Calculate P&L percentage (based on margin, considering leverage)
 		pnlPct := calculatePnLPercentage(unrealizedPnl, marginUsed)
 
-		// Get position open time from exchange (preferred) or fallback to local tracking
-		posKey := symbol + "_" + strings.ToLower(side)
+		// Normalize symbol for consistent internal key lookup (e.g. SOL -> SOLUSDT)
+		normSymbol := market.Normalize(symbol)
+		posKey := normSymbol + "_" + strings.ToLower(side)
+		rawPosKey := symbol + "_" + strings.ToLower(side)
 		currentPositionKeys[posKey] = true
+		currentPositionKeys[rawPosKey] = true
 
 		var updateTime int64
 		// Priority 1: Get from database (trader_positions table) - most accurate
 		if at.store != nil {
-			if dbPos, err := at.store.Position().GetOpenPositionBySymbol(at.id, symbol, side); err == nil && dbPos != nil {
+			if dbPos, err := at.store.Position().GetOpenPositionBySymbol(at.id, normSymbol, side); err == nil && dbPos != nil {
+				if dbPos.EntryTime > 0 {
+					updateTime = dbPos.EntryTime
+				}
+			} else if dbPos, err := at.store.Position().GetOpenPositionBySymbol(at.id, symbol, side); err == nil && dbPos != nil {
 				if dbPos.EntryTime > 0 {
 					updateTime = dbPos.EntryTime
 				}
@@ -1105,15 +1112,25 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 		}
 		// Priority 3: Fallback to local tracking
 		if updateTime == 0 {
-			if _, exists := at.positionFirstSeenTime[posKey]; !exists {
-				at.positionFirstSeenTime[posKey] = time.Now().UnixMilli()
+			if firstSeen, exists := at.positionFirstSeenTime[posKey]; exists && firstSeen > 0 {
+				updateTime = firstSeen
+			} else if firstSeen, exists := at.positionFirstSeenTime[rawPosKey]; exists && firstSeen > 0 {
+				updateTime = firstSeen
+				at.positionFirstSeenTime[posKey] = firstSeen
+			} else {
+				nowMs := time.Now().UnixMilli()
+				at.positionFirstSeenTime[posKey] = nowMs
+				at.positionFirstSeenTime[rawPosKey] = nowMs
+				updateTime = nowMs
 			}
-			updateTime = at.positionFirstSeenTime[posKey]
 		}
 
 		// Get peak profit rate for this position
 		at.peakPnLCacheMutex.RLock()
 		peakPnlPct := at.peakPnLCache[posKey]
+		if peakPnlPct == 0 {
+			peakPnlPct = at.peakPnLCache[rawPosKey]
+		}
 		at.peakPnLCacheMutex.RUnlock()
 
 		// Current exchange-side protection orders (best-effort; omitted from
@@ -1131,12 +1148,18 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 		if mem, exists := at.positionMemory[posKey]; exists && mem != nil {
 			memThesis = mem.Thesis
 			memStatusNote = mem.StatusNote
+		} else if mem, exists := at.positionMemory[rawPosKey]; exists && mem != nil {
+			memThesis = mem.Thesis
+			memStatusNote = mem.StatusNote
 		}
 		at.positionMemoryMutex.RUnlock()
 
 		// Fallback to database if thesis is missing (e.g. trader or container restart)
 		if memThesis == "" && at.store != nil {
-			memThesis, memStatusNote = at.restorePositionMemory(symbol, side, memStatusNote)
+			memThesis, memStatusNote = at.restorePositionMemory(normSymbol, side, memStatusNote)
+			if memThesis == "" && normSymbol != symbol {
+				memThesis, memStatusNote = at.restorePositionMemory(symbol, side, memStatusNote)
+			}
 		}
 
 		positionInfos = append(positionInfos, kernel.PositionInfo{
@@ -1459,16 +1482,20 @@ func (at *AutoTrader) executeOpenLongWithRecord(decision *kernel.Decision, actio
 	at.recordAndConfirmOrder(order, decision.Symbol, "open_long", quantity, marketData.CurrentPrice, decision.Leverage, 0)
 
 	// Record position opening time
+	nowMs := time.Now().UnixMilli()
 	posKey := decision.Symbol + "_long"
-	at.positionFirstSeenTime[posKey] = time.Now().UnixMilli()
+	normPosKey := market.Normalize(decision.Symbol) + "_long"
+	at.positionFirstSeenTime[posKey] = nowMs
+	at.positionFirstSeenTime[normPosKey] = nowMs
 
 	// Store the entry thesis in the position memory so the AI can refer back
 	// to why it opened this trade in every subsequent decision cycle.
 	if decision.Thesis != "" {
 		at.positionMemoryMutex.Lock()
 		at.positionMemory[posKey] = &positionMemoryEntry{Thesis: decision.Thesis}
+		at.positionMemory[normPosKey] = &positionMemoryEntry{Thesis: decision.Thesis}
 		at.positionMemoryMutex.Unlock()
-		logger.Infof("  📌 Position memory saved for %s: %s", posKey, decision.Thesis)
+		logger.Infof("  📌 Position memory saved for %s: %s", normPosKey, decision.Thesis)
 	}
 
 	// Keep a protective stop on the exchange; if either leg cannot be placed the
@@ -1614,16 +1641,20 @@ func (at *AutoTrader) executeOpenShortWithRecord(decision *kernel.Decision, acti
 	at.recordAndConfirmOrder(order, decision.Symbol, "open_short", quantity, marketData.CurrentPrice, decision.Leverage, 0)
 
 	// Record position opening time
+	nowMs := time.Now().UnixMilli()
 	posKey := decision.Symbol + "_short"
-	at.positionFirstSeenTime[posKey] = time.Now().UnixMilli()
+	normPosKey := market.Normalize(decision.Symbol) + "_short"
+	at.positionFirstSeenTime[posKey] = nowMs
+	at.positionFirstSeenTime[normPosKey] = nowMs
 
 	// Store the entry thesis in the position memory so the AI can refer back
 	// to why it opened this trade in every subsequent decision cycle.
 	if decision.Thesis != "" {
 		at.positionMemoryMutex.Lock()
 		at.positionMemory[posKey] = &positionMemoryEntry{Thesis: decision.Thesis}
+		at.positionMemory[normPosKey] = &positionMemoryEntry{Thesis: decision.Thesis}
 		at.positionMemoryMutex.Unlock()
-		logger.Infof("  📌 Position memory saved for %s: %s", posKey, decision.Thesis)
+		logger.Infof("  📌 Position memory saved for %s: %s", normPosKey, decision.Thesis)
 	}
 
 	// Keep a protective stop on the exchange; if either leg cannot be placed the
