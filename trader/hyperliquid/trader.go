@@ -47,37 +47,9 @@ type xyzAssetInfo struct {
 	MaxLeverage int    `json:"maxLeverage"`
 }
 
-// xyz dex assets (stocks, forex, commodities, index)
-// Updated based on actual available assets from xyz dex API
-var xyzDexAssets = map[string]bool{
-	// Stocks (US equities perpetuals)
-	"TSLA": true, "NVDA": true, "AAPL": true, "MSFT": true, "META": true,
-	"AMZN": true, "GOOGL": true, "AMD": true, "COIN": true, "NFLX": true,
-	"PLTR": true, "HOOD": true, "INTC": true, "MSTR": true, "TSM": true,
-	"ORCL": true, "MU": true, "RIVN": true, "COST": true, "LLY": true,
-	"CRCL": true, "SKHX": true, "SNDK": true,
-	// Forex (currency pairs)
-	"EUR": true, "JPY": true,
-	// Commodities (precious metals)
-	"GOLD": true, "SILVER": true,
-	// Index
-	"XYZ100": true,
-}
-
-// isXyzDexAsset checks if a symbol is an xyz dex asset
+// isXyzDexAsset checks if a symbol explicitly has the xyz: prefix
 func isXyzDexAsset(symbol string) bool {
-	// Remove common suffixes to get base symbol
-	base := strings.ToUpper(symbol) // Convert to uppercase for case-insensitive matching
-	for _, suffix := range []string{"USDT", "USD", "-USDC", "-USD"} {
-		if strings.HasSuffix(base, suffix) {
-			base = strings.TrimSuffix(base, suffix)
-			break
-		}
-	}
-	// Remove xyz: prefix if present (case-insensitive)
-	base = strings.TrimPrefix(base, "XYZ:")
-	base = strings.TrimPrefix(base, "xyz:")
-	return xyzDexAssets[base]
+	return strings.HasPrefix(strings.ToUpper(symbol), "XYZ:")
 }
 
 // NewHyperliquidTrader creates a Hyperliquid trader
@@ -1885,10 +1857,15 @@ func (t *HyperliquidTrader) roundPriceToSigfigs(price float64) float64 {
 }
 
 // convertSymbolToHyperliquid converts standard symbol to Hyperliquid format
-// Example: "BTCUSDT" -> "BTC", "TSLA" -> "xyz:TSLA", "silver" -> "xyz:SILVER"
+// Example: "BTCUSDT" -> "BTC", "xyz:TSLA" -> "xyz:TSLA"
 func convertSymbolToHyperliquid(symbol string) string {
-	// Convert to uppercase for consistent handling
-	base := strings.ToUpper(symbol)
+	origUpper := strings.ToUpper(symbol)
+	hasXyzPrefix := strings.HasPrefix(origUpper, "XYZ:")
+
+	base := origUpper
+	if hasXyzPrefix {
+		base = base[4:]
+	}
 
 	// Remove common suffixes to get base symbol
 	for _, suffix := range []string{"USDT", "USD", "-USDC", "-USD"} {
@@ -1897,13 +1874,8 @@ func convertSymbolToHyperliquid(symbol string) string {
 			break
 		}
 	}
-	// Remove xyz: prefix if present (case-insensitive, will be re-added if needed)
-	if strings.HasPrefix(strings.ToLower(base), "xyz:") {
-		base = base[4:] // Remove first 4 characters
-	}
 
-	// Check if this is an xyz dex asset (stocks, forex, commodities)
-	if isXyzDexAsset(base) {
+	if hasXyzPrefix {
 		return "xyz:" + base
 	}
 	return base

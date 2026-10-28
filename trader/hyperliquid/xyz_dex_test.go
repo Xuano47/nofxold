@@ -344,17 +344,17 @@ func TestIsXyzDexAsset(t *testing.T) {
 		expected bool
 	}{
 		{"xyz:SILVER", true},
-		{"SILVER", true},
-		{"silver", true},
+		{"SILVER", false},
+		{"silver", false},
 		{"xyz:GOLD", true},
-		{"GOLD", true},
+		{"GOLD", false},
 		{"xyz:TSLA", true},
-		{"TSLA", true},
+		{"TSLA", false},
 		{"BTCUSDT", false},
 		{"BTC", false},
 		{"ETHUSDT", false},
 		{"SOLUSDT", false},
-		{"xyz:BTC", false}, // BTC is not an xyz asset
+		{"xyz:BTC", true},
 	}
 
 	for _, tc := range testCases {
@@ -373,11 +373,11 @@ func TestConvertSymbolToHyperliquidXyz(t *testing.T) {
 		input    string
 		expected string
 	}{
-		{"SILVER", "xyz:SILVER"},
-		{"silver", "xyz:SILVER"},
+		{"SILVER", "SILVER"},
+		{"silver", "SILVER"},
 		{"xyz:SILVER", "xyz:SILVER"},
-		{"GOLD", "xyz:GOLD"},
-		{"TSLA", "xyz:TSLA"},
+		{"GOLD", "GOLD"},
+		{"TSLA", "TSLA"},
 		{"BTC", "BTC"},
 		{"BTCUSDT", "BTC"},
 		{"ETH", "ETH"},
@@ -508,7 +508,7 @@ func TestXyzDexLiveOrder(t *testing.T) {
 	t.Logf("Wallet: %s", walletAddr)
 
 	// Create trader instance
-	trader, err := NewHyperliquidTrader(privateKeyHex, walletAddr, false)
+	trader, err := NewHyperliquidTrader(privateKeyHex, walletAddr, false, false)
 	if err != nil {
 		t.Fatalf("Failed to create trader: %v", err)
 	}
@@ -587,7 +587,7 @@ func TestXyzDexClosePosition(t *testing.T) {
 	t.Logf("Wallet: %s", walletAddr)
 
 	// Create trader instance
-	trader, err := NewHyperliquidTrader(privateKeyHex, walletAddr, false)
+	trader, err := NewHyperliquidTrader(privateKeyHex, walletAddr, false, false)
 	if err != nil {
 		t.Fatalf("Failed to create trader: %v", err)
 	}

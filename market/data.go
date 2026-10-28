@@ -1471,50 +1471,20 @@ func formatFloatSlice(values []float64) string {
 	return "[" + strings.Join(strValues, ", ") + "]"
 }
 
-// xyz dex assets that should NOT get USDT suffix
-var xyzDexAssets = map[string]bool{
-	// Stocks
-	"TSLA": true, "NVDA": true, "AAPL": true, "MSFT": true, "META": true,
-	"AMZN": true, "GOOGL": true, "AMD": true, "COIN": true, "NFLX": true,
-	"PLTR": true, "HOOD": true, "INTC": true, "MSTR": true, "TSM": true,
-	"ORCL": true, "MU": true, "RIVN": true, "COST": true, "LLY": true,
-	"CRCL": true, "SKHX": true, "SNDK": true,
-	// Forex
-	"EUR": true, "JPY": true,
-	// Commodities
-	"GOLD": true, "SILVER": true,
-	// Index
-	"XYZ100": true,
-}
-
-// IsXyzDexAsset checks if a symbol is an xyz dex asset
+// IsXyzDexAsset checks if a symbol explicitly has the xyz: prefix
 func IsXyzDexAsset(symbol string) bool {
-	base := strings.ToUpper(symbol)
-	// Remove any prefix/suffix
-	base = strings.TrimPrefix(base, "XYZ:")
-	for _, suffix := range []string{"USDT", "USD", "-USDC"} {
-		if strings.HasSuffix(base, suffix) {
-			base = strings.TrimSuffix(base, suffix)
-			break
-		}
-	}
-	return xyzDexAssets[base]
+	return strings.HasPrefix(strings.ToUpper(symbol), "XYZ:")
 }
 
 // Normalize normalizes symbol
-// For crypto: ensures it's a USDT trading pair
-// For xyz dex assets (stocks, forex, commodities): uses xyz: prefix without USDT suffix
+// For crypto and standard assets: ensures it's a USDT trading pair
+// For explicit xyz assets: preserves xyz: prefix without USDT suffix
 func Normalize(symbol string) string {
 	symbol = strings.ToUpper(symbol)
 
-	// Check if this is an xyz dex asset
-	if IsXyzDexAsset(symbol) {
-		// Remove any xyz: prefix (case-insensitive) and USDT suffix, then add xyz: prefix
-		base := symbol
-		// Handle both lowercase and uppercase xyz: prefix
-		if strings.HasPrefix(strings.ToLower(base), "xyz:") {
-			base = base[4:] // Remove first 4 characters ("xyz:")
-		}
+	// If symbol explicitly starts with XYZ:, keep it as an xyz dex asset
+	if strings.HasPrefix(symbol, "XYZ:") {
+		base := symbol[4:]
 		for _, suffix := range []string{"USDT", "USD", "-USDC"} {
 			if strings.HasSuffix(base, suffix) {
 				base = strings.TrimSuffix(base, suffix)
