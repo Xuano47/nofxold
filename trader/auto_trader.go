@@ -1318,9 +1318,44 @@ func (at *AutoTrader) executeDecisionWithRecord(decision *kernel.Decision, actio
 	case "open_short":
 		return at.executeOpenShortWithRecord(decision, actionRecord)
 	case "close_long":
+		if at.shouldAutoCorrectCloseDirection(decision.Symbol, "long") {
+			logger.Warnf("⚠️ [%s] Action direction mismatch: received close_long for %s, but active position is SHORT (no long position found). Auto-correcting to close_short to protect trade.", at.name, decision.Symbol)
+			decision.Action = "close_short"
+			if actionRecord != nil {
+				actionRecord.Action = "close_short"
+			}
+			return at.executeCloseShortWithRecord(decision, actionRecord)
+		}
 		return at.executeCloseLongWithRecord(decision, actionRecord)
 	case "close_short":
+		if at.shouldAutoCorrectCloseDirection(decision.Symbol, "short") {
+			logger.Warnf("⚠️ [%s] Action direction mismatch: received close_short for %s, but active position is LONG (no short position found). Auto-correcting to close_long to protect trade.", at.name, decision.Symbol)
+			decision.Action = "close_long"
+			if actionRecord != nil {
+				actionRecord.Action = "close_long"
+			}
+			return at.executeCloseLongWithRecord(decision, actionRecord)
+		}
 		return at.executeCloseShortWithRecord(decision, actionRecord)
+	case "close", "close_position":
+		resolvedAction := at.resolveGenericCloseAction(decision.Symbol)
+		if resolvedAction == "close_long" {
+			logger.Infof("  🔄 [%s] Resolved generic %s to close_long for %s", at.name, decision.Action, decision.Symbol)
+			decision.Action = "close_long"
+			if actionRecord != nil {
+				actionRecord.Action = "close_long"
+			}
+			return at.executeCloseLongWithRecord(decision, actionRecord)
+		} else if resolvedAction == "close_short" {
+			logger.Infof("  🔄 [%s] Resolved generic %s to close_short for %s", at.name, decision.Action, decision.Symbol)
+			decision.Action = "close_short"
+			if actionRecord != nil {
+				actionRecord.Action = "close_short"
+			}
+			return at.executeCloseShortWithRecord(decision, actionRecord)
+		} else {
+			return fmt.Errorf("cannot resolve generic close action: no active position found for %s", decision.Symbol)
+		}
 	case "update_stop_loss":
 		return at.executeUpdateStopLossWithRecord(decision, actionRecord)
 	case "hold", "wait":
@@ -1904,6 +1939,16 @@ func (at *AutoTrader) executeCloseLongWithRecord(decision *kernel.Decision, acti
 		logger.Infof("  📊 Using exchange position data: qty=%.8f, entry=%.2f", quantity, entryPrice)
 	}
 
+	// Safety check: if quantity is still 0, check if we have a short position that needs closing
+	if quantity == 0 && at.shouldAutoCorrectCloseDirection(decision.Symbol, "long") {
+		logger.Warnf("⚠️ [%s] executeCloseLongWithRecord: no long position found for %s, but found active SHORT position. Auto-correcting to executeCloseShortWithRecord.", at.name, decision.Symbol)
+		decision.Action = "close_short"
+		if actionRecord != nil {
+			actionRecord.Action = "close_short"
+		}
+		return at.executeCloseShortWithRecord(decision, actionRecord)
+	}
+
 	// Close position
 	order, err := at.trader.CloseLong(decision.Symbol, 0) // 0 = close all
 	if err != nil {
@@ -1969,6 +2014,16 @@ func (at *AutoTrader) executeCloseShortWithRecord(decision *kernel.Decision, act
 			}
 		}
 		logger.Infof("  📊 Using exchange position data: qty=%.8f, entry=%.2f", quantity, entryPrice)
+	}
+
+	// Safety check: if quantity is still 0, check if we have a long position that needs closing
+	if quantity == 0 && at.shouldAutoCorrectCloseDirection(decision.Symbol, "short") {
+		logger.Warnf("⚠️ [%s] executeCloseShortWithRecord: no short position found for %s, but found active LONG position. Auto-correcting to executeCloseLongWithRecord.", at.name, decision.Symbol)
+		decision.Action = "close_long"
+		if actionRecord != nil {
+			actionRecord.Action = "close_long"
+		}
+		return at.executeCloseLongWithRecord(decision, actionRecord)
 	}
 
 	// Close position
@@ -2635,6 +2690,77 @@ func (at *AutoTrader) deletePositionMemory(symbol, side string) {
 	defer at.positionMemoryMutex.Unlock()
 	delete(at.positionMemory, symbol+"_"+strings.ToLower(side))
 	delete(at.positionMemory, market.Normalize(symbol)+"_"+strings.ToLower(side))
+}
+
+// getActivePositionSides checks both exchange and local store to detect whether
+// a long or short position currently exists for the given symbol.
+func (at *AutoTrader) getActivePositionSides(symbol string) (hasLong bool, hasShort bool) {
+	normSymbol := market.Normalize(symbol)
+
+	// Check exchange positions first (ground truth)
+	if at.trader != nil {
+		if positions, err := at.trader.GetPositions(); err == nil {
+			for _, pos := range positions {
+				posSym, _ := pos["symbol"].(string)
+				if posSym == symbol || market.Normalize(posSym) == normSymbol {
+					side, _ := pos["side"].(string)
+					amt, _ := pos["positionAmt"].(float64)
+					if strings.EqualFold(side, "long") || amt > 0 {
+						hasLong = true
+					} else if strings.EqualFold(side, "short") || amt < 0 {
+						hasShort = true
+					}
+				}
+			}
+		}
+	}
+
+	// Also check local store as secondary verification or fallback
+	if at.store != nil {
+		if !hasLong {
+			if pos, err := at.store.Position().GetOpenPositionBySymbol(at.id, normSymbol, "LONG"); err == nil && pos != nil && pos.Quantity > 0 {
+				hasLong = true
+			} else if pos, err := at.store.Position().GetOpenPositionBySymbol(at.id, symbol, "LONG"); err == nil && pos != nil && pos.Quantity > 0 {
+				hasLong = true
+			}
+		}
+		if !hasShort {
+			if pos, err := at.store.Position().GetOpenPositionBySymbol(at.id, normSymbol, "SHORT"); err == nil && pos != nil && pos.Quantity > 0 {
+				hasShort = true
+			} else if pos, err := at.store.Position().GetOpenPositionBySymbol(at.id, symbol, "SHORT"); err == nil && pos != nil && pos.Quantity > 0 {
+				hasShort = true
+			}
+		}
+	}
+
+	return hasLong, hasShort
+}
+
+// shouldAutoCorrectCloseDirection checks if the requested close action direction (long/short)
+// contradicts actual positions, and whether it should be auto-corrected to the opposite side.
+func (at *AutoTrader) shouldAutoCorrectCloseDirection(symbol string, requestedSide string) bool {
+	hasLong, hasShort := at.getActivePositionSides(symbol)
+	if requestedSide == "long" {
+		// Requested close_long, but no long position exists while a short position DOES exist
+		return !hasLong && hasShort
+	} else if requestedSide == "short" {
+		// Requested close_short, but no short position exists while a long position DOES exist
+		return !hasShort && hasLong
+	}
+	return false
+}
+
+// resolveGenericCloseAction resolves generic actions like "close" or "close_position"
+// to "close_long" or "close_short" based on active positions.
+func (at *AutoTrader) resolveGenericCloseAction(symbol string) string {
+	hasLong, hasShort := at.getActivePositionSides(symbol)
+	if hasLong && !hasShort {
+		return "close_long"
+	}
+	if hasShort && !hasLong {
+		return "close_short"
+	}
+	return ""
 }
 
 // restorePositionMemory attempts to recover the thesis and latest status note from
