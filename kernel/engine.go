@@ -24,8 +24,8 @@ import (
 
 var (
 	// Safe regex: precisely match ```json code blocks
-	reJSONFence      = regexp.MustCompile(`(?is)` + "```json\\s*(\\[\\s*\\{.*?\\}\\s*\\])\\s*```")
-	reJSONArray      = regexp.MustCompile(`(?is)\[\s*\{.*?\}\s*\]`)
+	reJSONFence      = regexp.MustCompile(`(?is)` + "```json\\s*(\\[(?:\\s*\\{.*?\\}\\s*|\\s*)\\])\\s*```")
+	reJSONArray      = regexp.MustCompile(`(?is)\[(?:\s*\{.*?\}\s*|\s*)\]`)
 	reArrayHead      = regexp.MustCompile(`^\[\s*\{`)
 	reArrayOpenSpace = regexp.MustCompile(`^\[\s+\{`)
 	reInvisibleRunes = regexp.MustCompile("[\u200B\u200C\u200D\uFEFF]")
@@ -723,7 +723,7 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 
 	sb.WriteString("<Field_Descriptions>\n")
 	sb.WriteString("## Field Description\n\n")
-	sb.WriteString("- **Decision Array Scope**: Every held position must have exactly one entry (use `hold` if unchanged); candidates may be omitted when taking no action (an empty `[]` is valid when no positions are held and all candidates wait)\n")
+	sb.WriteString("- **Decision Array Scope**: Every held position must have exactly one entry (use `hold` if unchanged); candidates may be omitted when taking no action, or if taking no action across all symbols with no positions held, output `[{\"symbol\": \"ALL\", \"action\": \"wait\"}]`\n")
 	sb.WriteString("- `action`: open_long | open_short | close_long | close_short | hold | wait | update_stop_loss\n")
 	sb.WriteString("- **Action Direction Matching (CRITICAL)**: When closing a held LONG position, you MUST use `close_long`. When closing a held SHORT position, you MUST use `close_short`. Never use close_long for a short position or close_short for a long position!\n")
 	sb.WriteString(fmt.Sprintf("- `confidence`: 0-100 (opening recommended ≥ %d)\n", riskControl.MinConfidence))
