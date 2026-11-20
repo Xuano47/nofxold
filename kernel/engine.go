@@ -680,14 +680,10 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	// Position sizing guidance
 	sb.WriteString("<Position_Sizing_Guidance>\n")
 	sb.WriteString("## Position Sizing Guidance\n")
-	sb.WriteString("Calculate `position_size_usd` based on your confidence and the Position Value Limits above:\n")
-	sb.WriteString("- High confidence (≥85): use 80-100% of the max position value limit\n")
-	if riskControl.MinConfidence <= 84 {
-		sb.WriteString(fmt.Sprintf("- Medium confidence (%d-84): use 50-80%% of the max position value limit\n", riskControl.MinConfidence))
-	}
-	sb.WriteString(fmt.Sprintf("- Example: With equity %.0f and position-value multiple %.1f, max is %.0f USDT\n",
+	sb.WriteString("Choose `position_size_usd` autonomously within `[Min Position Size, Position Value Limit]`:\n")
+	sb.WriteString(fmt.Sprintf("- Reference limit: With equity %.0f and position-value multiple %.1f, max is %.0f USDT\n",
 		accountEquity, posValueRatio, accountEquity*posValueRatio))
-	sb.WriteString("- **DO NOT** just use available_balance as position_size_usd. Use the Position Value Limits!\n")
+	sb.WriteString("- **DO NOT** just use available_balance as position_size_usd. Stay within the Position Value Limits!\n")
 	sb.WriteString("</Position_Sizing_Guidance>\n")
 	sb.WriteString("</System_Risk_Constraints>\n\n")
 
