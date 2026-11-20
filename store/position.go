@@ -222,9 +222,43 @@ func (s *PositionStore) UpdatePositionQuantityAndPrice(id int64, addQty float64,
 	}).Error
 }
 
+// ResolveCloseReason infers close_reason ("take_profit", "stop_loss", "ai_close", or "sync")
+// by looking up the closing order in trader_orders.
+func (s *PositionStore) ResolveCloseReason(traderID, orderID string) string {
+	if s == nil || s.db == nil || orderID == "" {
+		return "sync"
+	}
+	var ord struct {
+		Type        string `gorm:"column:type"`
+		OrderAction string `gorm:"column:order_action"`
+	}
+	err := s.db.Table("trader_orders").
+		Select("type, order_action").
+		Where("trader_id = ? AND exchange_order_id = ?", traderID, orderID).
+		Order("id DESC").
+		Limit(1).
+		Take(&ord).Error
+	if err != nil {
+		return "sync"
+	}
+
+	upperType := strings.ToUpper(ord.Type)
+	action := strings.ToLower(ord.OrderAction)
+	switch {
+	case strings.Contains(upperType, "TAKE_PROFIT") || action == "take_profit":
+		return "take_profit"
+	case strings.Contains(upperType, "STOP") || action == "stop_loss":
+		return "stop_loss"
+	case action == "close_long" || action == "close_short":
+		return "ai_close"
+	default:
+		return "sync"
+	}
+}
+
 // ReducePositionQuantity reduces position quantity for partial close
 // If quantity reaches 0 (or near 0), automatically closes the position
-func (s *PositionStore) ReducePositionQuantity(id int64, reduceQty float64, exitPrice float64, addFee float64, addPnL float64) error {
+func (s *PositionStore) ReducePositionQuantity(id int64, reduceQty float64, exitPrice float64, addFee float64, addPnL float64, closeReason string) error {
 	var pos TraderPosition
 	if err := s.db.First(&pos, id).Error; err != nil {
 		return fmt.Errorf("failed to get current position: %w", err)
@@ -249,6 +283,9 @@ func (s *PositionStore) ReducePositionQuantity(id int64, reduceQty float64, exit
 	// Check if position should be fully closed (quantity reduced to ~0)
 	const QUANTITY_TOLERANCE = 0.0001
 	if newQty <= QUANTITY_TOLERANCE {
+		if closeReason == "" {
+			closeReason = "sync"
+		}
 		// Auto-close: set status to CLOSED
 		return s.db.Model(&TraderPosition{}).Where("id = ?", id).Updates(map[string]interface{}{
 			"quantity":     0,
@@ -257,7 +294,7 @@ func (s *PositionStore) ReducePositionQuantity(id int64, reduceQty float64, exit
 			"realized_pnl": newPnL,
 			"status":       "CLOSED",
 			"exit_time":    nowMs,
-			"close_reason": "sync",
+			"close_reason": closeReason,
 			"updated_at":   nowMs,
 		}).Error
 	}

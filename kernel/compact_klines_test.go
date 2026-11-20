@@ -192,15 +192,15 @@ func TestCompactKlinesMode(t *testing.T) {
 			t.Errorf("Quant mode should not contain CSV header, got:\n%s", out)
 		}
 
-		// 4. Should contain Micro Price Action (last 3 bars)
-		if !strings.Contains(out, "Micro Price Action (last 3 bars):") {
+		// 4. Should contain Micro Price Action (last 3 closed bars)
+		if !strings.Contains(out, "Micro Price Action (last 3 closed bars):") {
 			t.Errorf("Expected Micro Price Action section, got:\n%s", out)
 		}
 		if !strings.Contains(out, "3-bar Range:") {
 			t.Errorf("Expected 3-bar Range, got:\n%s", out)
 		}
-		if !strings.Contains(out, "bar[t]  ") {
-			t.Errorf("Expected bar[t], got:\n%s", out)
+		if !strings.Contains(out, "bar[t-1]") || !strings.Contains(out, "forming bar (") {
+			t.Errorf("Expected bar[t-1] and forming bar, got:\n%s", out)
 		}
 
 		// 5. EMA should remain last 8

@@ -702,7 +702,11 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	// Keep the example consistent with the rules above: a short entered at 95500
 	// with the stop 1500 away and the target 4500 away is a 1:3 risk/reward, and
 	// risk_usd follows from the stop distance instead of being hardcoded.
-	examplePositionSize := accountEquity * posValueRatio
+	maxExamplePos := accountEquity * posValueRatio
+	examplePositionSize := maxExamplePos * 0.25
+	if riskControl.MinPositionSize > 0 && examplePositionSize < riskControl.MinPositionSize {
+		examplePositionSize = math.Min(riskControl.MinPositionSize, maxExamplePos)
+	}
 	exampleStopDistancePct := 1500.0 / 95500.0
 	sb.WriteString(fmt.Sprintf("  {\"symbol\": \"BTCUSDT\", \"action\": \"open_short\", \"leverage\": %d, \"position_size_usd\": %.0f, \"stop_loss\": 97000, \"take_profit\": 91000, \"confidence\": 85, \"risk_usd\": %.2f, \"thesis\": \"4h下降通道上轨受阻放量破位，空头动能明确\"},\n",
 		maxLeverage, examplePositionSize, examplePositionSize*exampleStopDistancePct))
@@ -1353,6 +1357,42 @@ func (e *StrategyEngine) formatCompactTimeframeSeriesData(sb *strings.Builder, d
 	sb.WriteString("\n")
 }
 
+// splitQuantBars separates an unclosed trailing bar from closed bars and computes the trailing
+// 20-bar closed volume average and elapsed percentage of the forming bar.
+func splitQuantBars(klines []market.KlineBar, nowMs int64) (closed []market.KlineBar, forming *market.KlineBar, elapsedPct int, avgVol float64, volWindow int) {
+	closed = klines
+	if len(klines) >= 2 {
+		intervalMs := klines[1].Time - klines[0].Time
+		last := klines[len(klines)-1]
+		if intervalMs > 0 && last.Time > 0 && nowMs < last.Time+intervalMs {
+			closed = klines[:len(klines)-1]
+			forming = &last
+			elapsedMs := nowMs - last.Time
+			if elapsedMs < 0 {
+				elapsedMs = 0
+			}
+			elapsedPct = int((elapsedMs * 100) / intervalMs)
+			if elapsedPct > 100 {
+				elapsedPct = 100
+			}
+		}
+	}
+	if len(closed) == 0 {
+		return closed, forming, elapsedPct, 0, 0
+	}
+
+	volWindow = len(closed)
+	if volWindow > 20 {
+		volWindow = 20
+	}
+	totalVol := 0.0
+	for i := len(closed) - volWindow; i < len(closed); i++ {
+		totalVol += closed[i].Volume
+	}
+	avgVol = totalVol / float64(volWindow)
+	return closed, forming, elapsedPct, avgVol, volWindow
+}
+
 func (e *StrategyEngine) formatQuantTimeframeSeriesData(sb *strings.Builder, data *market.TimeframeSeriesData, indicators store.IndicatorConfig) {
 	if len(data.Klines) == 0 {
 		if len(data.MidPrices) > 0 {
@@ -1415,14 +1455,15 @@ func (e *StrategyEngine) formatQuantTimeframeSeriesData(sb *strings.Builder, dat
 		))
 	}
 
-	// 3. Micro Price Action: last 3 bars objective geometric features
-	bars := data.Klines
+	// 3. Micro Price Action: split closed bars vs currently forming bar
+	closedKlines, formingBar, elapsedPct, avgVol, volWindow := splitQuantBars(data.Klines, time.Now().UnixMilli())
+	bars := closedKlines
 	const quantBarCount = 3
 	if len(bars) > quantBarCount {
 		bars = bars[len(bars)-quantBarCount:]
 	}
 
-	// 3-bar High, Low, and span percentage
+	// 3-bar High, Low, and span percentage (closed bars only)
 	min3 := bars[0].Low
 	max3 := bars[0].High
 	for _, b := range bars {
@@ -1438,24 +1479,13 @@ func (e *StrategyEngine) formatQuantTimeframeSeriesData(sb *strings.Builder, dat
 		spanPct = ((max3 - min3) / min3) * 100.0
 	}
 
-	// Volume vs 20-bar average (or available bars)
-	totalVol := 0.0
-	volWindow := len(data.Klines)
-	if volWindow > 20 {
-		volWindow = 20
-	}
-	for i := len(data.Klines) - volWindow; i < len(data.Klines); i++ {
-		totalVol += data.Klines[i].Volume
-	}
-	avgVol := totalVol / float64(volWindow)
 	volRatio := 1.0
-	latestVol := bars[len(bars)-1].Volume
 	if avgVol > 0 {
-		volRatio = latestVol / avgVol
+		volRatio = bars[len(bars)-1].Volume / avgVol
 	}
 
-	sb.WriteString("\nMicro Price Action (last 3 bars):\n")
-	sb.WriteString(fmt.Sprintf("  - 3-bar Range: [%s ~ %s] (span: %.2f%%) | Volume: %.2fx %d-bar avg\n",
+	sb.WriteString("\nMicro Price Action (last 3 closed bars):\n")
+	sb.WriteString(fmt.Sprintf("  - 3-bar Range: [%s ~ %s] (span: %.2f%%) | Volume: %.2fx %d-bar avg (closed bars only)\n",
 		market.FormatCompact(min3, priceDec),
 		market.FormatCompact(max3, priceDec),
 		spanPct,
@@ -1465,6 +1495,9 @@ func (e *StrategyEngine) formatQuantTimeframeSeriesData(sb *strings.Builder, dat
 
 	for i, b := range bars {
 		offset := len(bars) - 1 - i
+		if formingBar != nil {
+			offset++
+		}
 		label := fmt.Sprintf("bar[t-%d]", offset)
 		if offset == 0 {
 			label = "bar[t]  "
@@ -1496,12 +1529,35 @@ func (e *StrategyEngine) formatQuantTimeframeSeriesData(sb *strings.Builder, dat
 		sb.WriteString(fmt.Sprintf("  - %s (%s): %+0.2f%% | Upper Wick: %.2f%%, Lower Wick: %.2f%%\n",
 			label, timeStr, bodyPct, upperWickPct, lowerWickPct))
 	}
+	if formingBar != nil {
+		ft := time.Unix(formingBar.Time/1000, 0).UTC().Format("15:04")
+		fBodyPct := 0.0
+		if formingBar.Open > 0 {
+			fBodyPct = ((formingBar.Close - formingBar.Open) / formingBar.Open) * 100.0
+		}
+		fVolRatio := 0.0
+		if avgVol > 0 {
+			fVolRatio = formingBar.Volume / avgVol
+		}
+		sb.WriteString(fmt.Sprintf("  - forming bar (%s, elapsed %d%%): %+0.2f%% | Volume so far: %.2fx\n",
+			ft, elapsedPct, fBodyPct, fVolRatio))
+	}
 	sb.WriteString("\n")
 
-	// 4. Moving Averages: EMA stays at 8 points
+	// 4. Moving Averages: EMA stays at 8 closed points so closing-above/below EMA checks align with bar[t-1]
 	if indicators.EnableEMA {
-		sb.WriteString(formatTailEMA("EMA20", data.EMA20Values, emaTailPoints))
-		sb.WriteString(formatTailEMA("EMA50", data.EMA50Values, emaTailPoints))
+		ema20 := data.EMA20Values
+		ema50 := data.EMA50Values
+		if formingBar != nil {
+			if len(ema20) == len(data.Klines) && len(ema20) > 1 {
+				ema20 = ema20[:len(ema20)-1]
+			}
+			if len(ema50) == len(data.Klines) && len(ema50) > 1 {
+				ema50 = ema50[:len(ema50)-1]
+			}
+		}
+		sb.WriteString(formatTailEMA("EMA20", ema20, emaTailPoints))
+		sb.WriteString(formatTailEMA("EMA50", ema50, emaTailPoints))
 	}
 
 	// 5. Momentum: MACD & RSI (tail 5 points)
