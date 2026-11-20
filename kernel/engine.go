@@ -709,6 +709,7 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	if riskControl.MinPositionSize > 0 && examplePositionSize < riskControl.MinPositionSize {
 		examplePositionSize = math.Min(riskControl.MinPositionSize, maxExamplePos)
 	}
+	examplePositionSize = math.Round(examplePositionSize)
 	exampleStopDistancePct := 1500.0 / 95500.0
 	sb.WriteString(fmt.Sprintf("  {\"symbol\": \"BTCUSDT\", \"action\": \"open_short\", \"leverage\": %d, \"position_size_usd\": %.0f, \"stop_loss\": 97000, \"take_profit\": 91000, \"confidence\": 85, \"risk_usd\": %.2f, \"thesis\": \"4h空头排列，1h反抽EMA20受阻\"},\n",
 		maxLeverage, examplePositionSize, examplePositionSize*exampleStopDistancePct))
@@ -722,13 +723,13 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 
 	sb.WriteString("<Field_Descriptions>\n")
 	sb.WriteString("## Field Description\n\n")
-	sb.WriteString("- **Decision Array Scope**: Every held position must have exactly one entry (use `hold` if unchanged); candidates may be omitted when taking no action\n")
+	sb.WriteString("- **Decision Array Scope**: Every held position must have exactly one entry (use `hold` if unchanged); candidates may be omitted when taking no action (an empty `[]` is valid when no positions are held and all candidates wait)\n")
 	sb.WriteString("- `action`: open_long | open_short | close_long | close_short | hold | wait | update_stop_loss\n")
 	sb.WriteString("- **Action Direction Matching (CRITICAL)**: When closing a held LONG position, you MUST use `close_long`. When closing a held SHORT position, you MUST use `close_short`. Never use close_long for a short position or close_short for a long position!\n")
 	sb.WriteString(fmt.Sprintf("- `confidence`: 0-100 (opening recommended ≥ %d)\n", riskControl.MinConfidence))
 	sb.WriteString("- `risk_usd`: the loss in USDT if the stop loss is hit = position_size_usd × (stop distance / entry price)\n")
 	sb.WriteString("- The example above is a trend-continuation short: entry 95500, stop 1500 away, target 4500 away, i.e. risk/reward = 1:3\n")
-	sb.WriteString("- Required when opening: leverage, position_size_usd, stop_loss, take_profit, confidence, risk_usd\n")
+	sb.WriteString("- Required when opening: leverage, position_size_usd, stop_loss, take_profit, confidence, risk_usd, thesis\n")
 	sb.WriteString("- `update_stop_loss`: move the protective stop (and optionally `take_profit` in the same decision) of an existing held position — long stops may only move UP, short stops only DOWN; always use absolute prices, never percentages. To change only `take_profit`, send `update_stop_loss` with the current `stop_loss` unchanged\n")
 	sb.WriteString("- `thesis` (required when opening): one sentence (≤35 chars) stating the specific entry driver — e.g. the pattern, level or catalyst you are trading. Do NOT repeat the stop-loss price here; that is already in `stop_loss`. Be concrete: avoid vague phrases like \"bullish sentiment\" or \"good setup\".\n")
 	sb.WriteString("- `status_note` (required on hold / update_stop_loss): concise note (≤80 chars) — summarize current PA progress and specify the key focus or invalidation trigger for the next cycle (e.g. 当前演化 + 下步盯防/失效边界)\n")
@@ -1876,6 +1877,9 @@ func fixMissingQuotes(jsonStr string) string {
 
 func validateJSONFormat(jsonStr string) error {
 	trimmed := strings.TrimSpace(jsonStr)
+	if trimmed == "[]" {
+		return nil
+	}
 
 	if !reArrayHead.MatchString(trimmed) {
 		if strings.HasPrefix(trimmed, "[") && !strings.Contains(trimmed[:min(20, len(trimmed))], "{") {
