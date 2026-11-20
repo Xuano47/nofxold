@@ -496,11 +496,17 @@ func GetSchemaPrompt(lang Language) string {
 // getSchemaPromptZH 生成中文Prompt（精简高效约定）
 func getSchemaPromptZH() string {
 	prompt := "# 📖 数据字段约定\n\n"
-	prompt += "- **订单流 (Order Flow)**: 主动买卖净成交额 (Taker Delta = 主动买 - 主动卖, USDT)；趋势数组顺序为 [最旧 → 最新]\n"
+	prompt += "- **订单流 (Order Flow)**: 主动买卖净成交额 (Taker Delta = 主动买 - 主动卖, USDT)；`delta_ratio` 为净主动成交额占该 K 线总成交额的百分比；趋势数组顺序为 [最旧 → 最新]\n"
+	prompt += "- **清算图 (Liquidation Map)**: `Short Liquidation Pool` 位于现价上方，为空头强平集中区；`Long Liquidation Pool` 位于现价下方，为多头强平集中区；`Nearest Bands` 为距现价最近的上下强平带；`Total Volume` 为 24H 内多/空强平量估算\n"
+	prompt += "- **量比 (Volume x)**: 相对最近 20 根已收盘 K 线平均成交量的倍数\n"
+	prompt += "- **实时均值 (current_ema20)**: 为包含未收盘 K 线的实时值（已收盘 `EMA20`/`EMA50` 序列仅包含已收盘 K 线）\n"
 	prompt += "- **持仓量 (OI)**: 标的代币数量（单位为代币枚数，如 57万即 57万枚 BNB，非 USDT 名义价值）\n"
 	prompt += "- **资金费率 (Funding)**: 每 8 小时结算一次；pct 为该费率在其自身历史中的百分位分位（0~100%）\n"
 	prompt += "- **价格区间与分位 (Range)**: 统计周期内K线高低极值 [Low ~ High]；Position in Range 为现价在区间内的百分比位置 (0%=最低点, 100%=最高点)\n"
-	prompt += "- **峰值盈亏与回撤 (Peak PnL / Drawdown)**: 该持仓历史达到的最高浮盈%及当前从峰值的回落幅度，用于动态止盈参考\n"
+	prompt += "- **峰值盈亏与回撤 (Peak PnL / Drawdown)**: 该持仓历史达到的最高浮盈%及当前从峰值的回落幅度\n"
+	prompt += "- **持仓记录 (Entry reason / Last cycle)**: 分别为该持仓开仓时你输出的 `thesis` 和上一轮你输出的 `status_note`\n"
+	prompt += "- **平仓原因 (Reason)**: `stop_loss`（止损触发）/ `take_profit`（止盈触发）/ `ai_close`（AI 主动平仓）/ `sync`（交易所同步平仓，无法归类时兜底）\n"
+	prompt += "- **顶部 BTC 行**: BTC 现价、1h/4h 涨跌幅及 15m MACD/RSI，作为大盘参考\n"
 	prompt += "*(常规交易所字段如总权益 Equity、可用余额 Balance、杠杆 Leverage、占用保证金 Margin、强平价 Liq Price 等均遵循标准口径)*\n"
 	return prompt
 }
@@ -508,11 +514,17 @@ func getSchemaPromptZH() string {
 // getSchemaPromptEN 生成英文Prompt（精简高效约定）
 func getSchemaPromptEN() string {
 	prompt := "# 📖 Key Data Conventions\n\n"
-	prompt += "- **Order Flow**: Net taker volume (taker buy - taker sell in USDT). Trend array is ordered [oldest → latest]\n"
+	prompt += "- **Order Flow**: Net taker volume (taker buy - taker sell in USDT); `delta_ratio` is net delta as a % of that bar's total quote volume; trend array is ordered [oldest → latest]\n"
+	prompt += "- **Liquidation Map**: `Short Liquidation Pool` sits above spot (short squeeze concentration); `Long Liquidation Pool` sits below spot (long liquidation concentration); `Nearest Bands` are closest above/below bands; `Total Volume` is estimated 24H long/short liquidation volume\n"
+	prompt += "- **Volume Ratio (Volume x)**: Multiple relative to the trailing 20-bar closed average volume\n"
+	prompt += "- **Live EMA (current_ema20)**: Real-time value including the currently forming bar (whereas `EMA20`/`EMA50` series cover closed bars only)\n"
 	prompt += "- **Open Interest (OI)**: Base asset coin quantity (e.g. number of coins, NOT USDT notional value)\n"
 	prompt += "- **Funding Rate**: Settles every 8h; pct is the historical percentile rank (0~100%)\n"
 	prompt += "- **Price Range & Position (Range)**: High/low extremes [Low ~ High] over lookback bars; Position in Range is current price percentage within range (0%=Low, 100%=High)\n"
-	prompt += "- **Peak PnL & Drawdown**: Historical max unrealized PnL% of active position, and pullback from peak for trailing stop reference\n"
+	prompt += "- **Peak PnL & Drawdown**: Historical max unrealized PnL% of active position, and pullback from peak\n"
+	prompt += "- **Position Memory (Entry reason / Last cycle)**: Your opening `thesis` and your previous cycle `status_note` for that position\n"
+	prompt += "- **Close Reason (Reason)**: `stop_loss` (stop-loss hit) / `take_profit` (take-profit hit) / `ai_close` (AI-initiated close) / `sync` (exchange sync fallback when unattributed)\n"
+	prompt += "- **Top BTC Benchmark Line**: BTC spot price, 1h/4h % change, and 15m MACD/RSI as market context\n"
 	prompt += "*(Standard exchange fields such as Equity, Balance, Leverage, Margin, and Liquidation Price follow standard specifications)*\n"
 	return prompt
 }

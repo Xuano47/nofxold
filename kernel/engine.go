@@ -607,18 +607,20 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	sb.WriteString(schemaPrompt)
 	sb.WriteString("\n</Key_Data_Conventions>\n\n")
 
-	// 1. Trading mode variant
+	// 1. Trading mode variant (only emit when the variant has concrete guidance)
 	variantStr := strings.ToLower(strings.TrimSpace(variant))
-	if variantStr != "" {
-		sb.WriteString(fmt.Sprintf("<Trading_Mode variant=\"%s\">\n", variantStr))
-		switch variantStr {
-		case "aggressive":
-			sb.WriteString("## Mode: Aggressive\n- Prioritize capturing trend breakouts, can build positions in batches when confidence ≥ 70\n- Allow higher positions, but must strictly set stop-loss and explain risk-reward ratio\n")
-		case "conservative":
-			sb.WriteString("## Mode: Conservative\n- Only open positions when multiple signals resonate\n- Prioritize cash preservation, must pause for multiple periods after consecutive losses\n")
-		case "scalping":
-			sb.WriteString("## Mode: Scalping\n- Focus on short-term momentum, smaller profit targets but require quick action\n- If price doesn't move as expected within two bars, immediately reduce position or stop-loss\n")
-		}
+	switch variantStr {
+	case "aggressive":
+		sb.WriteString("<Trading_Mode variant=\"aggressive\">\n")
+		sb.WriteString("## Mode: Aggressive\n- Prioritize capturing trend breakouts, can build positions in batches when confidence ≥ 70\n- Allow higher positions, but must strictly set stop-loss and explain risk-reward ratio\n")
+		sb.WriteString("</Trading_Mode>\n\n")
+	case "conservative":
+		sb.WriteString("<Trading_Mode variant=\"conservative\">\n")
+		sb.WriteString("## Mode: Conservative\n- Only open positions when multiple signals resonate\n- Prioritize cash preservation, must pause for multiple periods after consecutive losses\n")
+		sb.WriteString("</Trading_Mode>\n\n")
+	case "scalping":
+		sb.WriteString("<Trading_Mode variant=\"scalping\">\n")
+		sb.WriteString("## Mode: Scalping\n- Focus on short-term momentum, smaller profit targets but require quick action\n- If price doesn't move as expected within two bars, immediately reduce position or stop-loss\n")
 		sb.WriteString("</Trading_Mode>\n\n")
 	}
 
@@ -633,7 +635,7 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	// Available indicators info
 	sb.WriteString("<Available_Market_Indicators>\n")
 	sb.WriteString("## Available Market Indicators\n")
-	sb.WriteString("You have the following indicator data for candidate coins:\n")
+	sb.WriteString("You have the following indicator data for active positions and candidate coins:\n")
 	e.writeAvailableIndicators(&sb)
 	sb.WriteString("</Available_Market_Indicators>\n\n")
 
@@ -708,25 +710,26 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 		examplePositionSize = math.Min(riskControl.MinPositionSize, maxExamplePos)
 	}
 	exampleStopDistancePct := 1500.0 / 95500.0
-	sb.WriteString(fmt.Sprintf("  {\"symbol\": \"BTCUSDT\", \"action\": \"open_short\", \"leverage\": %d, \"position_size_usd\": %.0f, \"stop_loss\": 97000, \"take_profit\": 91000, \"confidence\": 85, \"risk_usd\": %.2f, \"thesis\": \"4h下降通道上轨受阻放量破位，空头动能明确\"},\n",
+	sb.WriteString(fmt.Sprintf("  {\"symbol\": \"BTCUSDT\", \"action\": \"open_short\", \"leverage\": %d, \"position_size_usd\": %.0f, \"stop_loss\": 97000, \"take_profit\": 91000, \"confidence\": 85, \"risk_usd\": %.2f, \"thesis\": \"4h空头排列，1h反抽EMA20受阻\"},\n",
 		maxLeverage, examplePositionSize, examplePositionSize*exampleStopDistancePct))
 	sb.WriteString("  {\"symbol\": \"ETHUSDT\", \"action\": \"close_long\"},\n")
 	sb.WriteString("  {\"symbol\": \"DOGEUSDT\", \"action\": \"close_short\"},\n")
-	sb.WriteString("  {\"symbol\": \"SOLUSDT\", \"action\": \"hold\", \"status_note\": \"站稳1h EMA20; 下步盯防2306清算带, 放量击穿无吸收则离场\"},\n")
-	sb.WriteString("  {\"symbol\": \"ZECUSDT\", \"action\": \"update_stop_loss\", \"stop_loss\": 1390, \"status_note\": \"已脱离成本区，上移止损锁住本金\"}\n")
+	sb.WriteString("  {\"symbol\": \"SOLUSDT\", \"action\": \"hold\", \"status_note\": \"回踩1h EMA20未破；下轮盯防70.2，1h收破则离场\"},\n")
+	sb.WriteString("  {\"symbol\": \"ZECUSDT\", \"action\": \"update_stop_loss\", \"stop_loss\": 792, \"status_note\": \"已脱离成本区，止损推至保本上方\"}\n")
 	sb.WriteString("]\n```\n")
 	sb.WriteString("</decision>\n")
 	sb.WriteString("</Format_Requirements>\n\n")
 
 	sb.WriteString("<Field_Descriptions>\n")
 	sb.WriteString("## Field Description\n\n")
+	sb.WriteString("- **Decision Array Scope**: Every held position must have exactly one entry (use `hold` if unchanged); candidates may be omitted when taking no action\n")
 	sb.WriteString("- `action`: open_long | open_short | close_long | close_short | hold | wait | update_stop_loss\n")
 	sb.WriteString("- **Action Direction Matching (CRITICAL)**: When closing a held LONG position, you MUST use `close_long`. When closing a held SHORT position, you MUST use `close_short`. Never use close_long for a short position or close_short for a long position!\n")
 	sb.WriteString(fmt.Sprintf("- `confidence`: 0-100 (opening recommended ≥ %d)\n", riskControl.MinConfidence))
 	sb.WriteString("- `risk_usd`: the loss in USDT if the stop loss is hit = position_size_usd × (stop distance / entry price)\n")
-	sb.WriteString("- The example above is a reversal: entry 95500, stop 1500 away, target 4500 away, i.e. risk/reward = 1:3\n")
+	sb.WriteString("- The example above is a trend-continuation short: entry 95500, stop 1500 away, target 4500 away, i.e. risk/reward = 1:3\n")
 	sb.WriteString("- Required when opening: leverage, position_size_usd, stop_loss, take_profit, confidence, risk_usd\n")
-	sb.WriteString("- `update_stop_loss`: move the protective stop (and optionally `take_profit` in the same decision) of an existing held position — long stops may only move UP, short stops only DOWN; always use absolute prices, never percentages\n")
+	sb.WriteString("- `update_stop_loss`: move the protective stop (and optionally `take_profit` in the same decision) of an existing held position — long stops may only move UP, short stops only DOWN; always use absolute prices, never percentages. To change only `take_profit`, send `update_stop_loss` with the current `stop_loss` unchanged\n")
 	sb.WriteString("- `thesis` (required when opening): one sentence (≤35 chars) stating the specific entry driver — e.g. the pattern, level or catalyst you are trading. Do NOT repeat the stop-loss price here; that is already in `stop_loss`. Be concrete: avoid vague phrases like \"bullish sentiment\" or \"good setup\".\n")
 	sb.WriteString("- `status_note` (required on hold / update_stop_loss): concise note (≤80 chars) — summarize current PA progress and specify the key focus or invalidation trigger for the next cycle (e.g. 当前演化 + 下步盯防/失效边界)\n")
 	sb.WriteString("- **IMPORTANT**: All numeric values must be calculated numbers, NOT formulas/expressions (e.g., use `27.76` not `3000 * 0.01`)\n")
@@ -744,7 +747,7 @@ func (e *StrategyEngine) writeAvailableIndicators(sb *strings.Builder) {
 	// Timeframes are labelled on each data block in the user prompt, so naming
 	// them here only risks contradicting the data actually fetched (the fetch
 	// uses SelectedTimeframes while this used PrimaryTimeframe/LongerTimeframe).
-	sb.WriteString("- Multi-timeframe K-line data (periods labeled in the data below)\n")
+	sb.WriteString("- Multi-timeframe K-line summaries (lookback range, last 3 closed bars + forming bar, and indicator series; periods labeled below)\n")
 
 	if indicators.EnableEMA {
 		sb.WriteString("- EMA indicators")
@@ -799,7 +802,10 @@ func (e *StrategyEngine) writeAvailableIndicators(sb *strings.Builder) {
 	}
 
 	if indicators.EnableLiqMap {
-		sb.WriteString("- 24H Liquidation Map (Risk bias, nearest liquidation bands, largest liquidation pools)\n")
+		sb.WriteString("- 24H Liquidation Map (total long/short volume, nearest liquidation bands, largest liquidation pools)\n")
+	}
+	if indicators.IsBTCBenchmarkEnabled() {
+		sb.WriteString("- BTC market benchmark (current price, 1h/4h change, and 15m MACD/RSI)\n")
 	}
 }
 
