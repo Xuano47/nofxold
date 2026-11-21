@@ -1308,31 +1308,18 @@ func (e *StrategyEngine) formatCompactTimeframeSeriesData(sb *strings.Builder, d
 		))
 	}
 
-	// 3. Micro Candlesticks: last 5 bars
+	// 3. Micro Candlesticks: last 5 bars (tag trailing forming bar if unclosed)
+	_, formingBar, elapsedPct, _, _ := splitQuantBars(data.Klines, time.Now().UnixMilli())
 	bars := data.Klines
 	const compactBarCount = 5
 	if len(bars) > compactBarCount {
 		bars = bars[len(bars)-compactBarCount:]
 	}
+	writeOHLCVRows(sb, bars, priceDec, volDec, formingBar != nil, elapsedPct)
 
-	sb.WriteString("\nTime,O,H,L,C,V\n")
-	for _, k := range bars {
-		t := time.Unix(k.Time/1000, 0).UTC()
-		sb.WriteString(fmt.Sprintf("%s,%s,%s,%s,%s,%s\n",
-			t.Format("01-02 15:04"),
-			market.FormatCompact(k.Open, priceDec),
-			market.FormatCompact(k.High, priceDec),
-			market.FormatCompact(k.Low, priceDec),
-			market.FormatCompact(k.Close, priceDec),
-			market.FormatCompact(k.Volume, volDec),
-		))
-	}
-	sb.WriteString("\n")
-
-	// 4. Moving Averages: EMA stays at 8 points
+	// 4. Moving Averages: EMA stays at 8 closed points
 	if indicators.EnableEMA {
-		sb.WriteString(formatTailEMA("EMA20", data.EMA20Values, emaTailPoints))
-		sb.WriteString(formatTailEMA("EMA50", data.EMA50Values, emaTailPoints))
+		writeClosedEMAs(sb, data, formingBar != nil)
 	}
 
 	// 5. Momentum: MACD & RSI (tail 5 points in compact mode)
@@ -1363,6 +1350,41 @@ func (e *StrategyEngine) formatCompactTimeframeSeriesData(sb *strings.Builder, d
 	}
 
 	sb.WriteString("\n")
+}
+
+func writeOHLCVRows(sb *strings.Builder, bars []market.KlineBar, priceDec, volDec int, hasForming bool, elapsedPct int) {
+	sb.WriteString("\nTime,O,H,L,C,V\n")
+	for i, k := range bars {
+		t := time.Unix(k.Time/1000, 0).UTC()
+		timeLabel := t.Format("01-02 15:04")
+		if hasForming && i == len(bars)-1 {
+			timeLabel = fmt.Sprintf("%s [forming elapsed %d%%]", timeLabel, elapsedPct)
+		}
+		sb.WriteString(fmt.Sprintf("%s,%s,%s,%s,%s,%s\n",
+			timeLabel,
+			market.FormatCompact(k.Open, priceDec),
+			market.FormatCompact(k.High, priceDec),
+			market.FormatCompact(k.Low, priceDec),
+			market.FormatCompact(k.Close, priceDec),
+			market.FormatCompact(k.Volume, volDec),
+		))
+	}
+	sb.WriteString("\n")
+}
+
+func writeClosedEMAs(sb *strings.Builder, data *market.TimeframeSeriesData, hasForming bool) {
+	ema20 := data.EMA20Values
+	ema50 := data.EMA50Values
+	if hasForming {
+		if len(ema20) == len(data.Klines) && len(ema20) > 1 {
+			ema20 = ema20[:len(ema20)-1]
+		}
+		if len(ema50) == len(data.Klines) && len(ema50) > 1 {
+			ema50 = ema50[:len(ema50)-1]
+		}
+	}
+	sb.WriteString(formatTailEMA("EMA20", ema20, emaTailPoints))
+	sb.WriteString(formatTailEMA("EMA50", ema50, emaTailPoints))
 }
 
 func barBodyAndWicks(b market.KlineBar) (bodyPct, upperWickPct, lowerWickPct float64) {
@@ -1550,18 +1572,7 @@ func (e *StrategyEngine) formatQuantTimeframeSeriesData(sb *strings.Builder, dat
 
 	// 4. Moving Averages: EMA stays at 8 closed points so closing-above/below EMA checks align with bar[t-1]
 	if indicators.EnableEMA {
-		ema20 := data.EMA20Values
-		ema50 := data.EMA50Values
-		if formingBar != nil {
-			if len(ema20) == len(data.Klines) && len(ema20) > 1 {
-				ema20 = ema20[:len(ema20)-1]
-			}
-			if len(ema50) == len(data.Klines) && len(ema50) > 1 {
-				ema50 = ema50[:len(ema50)-1]
-			}
-		}
-		sb.WriteString(formatTailEMA("EMA20", ema20, emaTailPoints))
-		sb.WriteString(formatTailEMA("EMA50", ema50, emaTailPoints))
+		writeClosedEMAs(sb, data, formingBar != nil)
 	}
 
 	// 5. Momentum: MACD & RSI (tail 5 points)
@@ -1595,25 +1606,15 @@ func (e *StrategyEngine) formatQuantTimeframeSeriesData(sb *strings.Builder, dat
 }
 
 func (e *StrategyEngine) formatFullTimeframeSeriesData(sb *strings.Builder, data *market.TimeframeSeriesData, indicators store.IndicatorConfig) {
+	hasForming := false
 	if len(data.Klines) > 0 {
 		// 每个块统一取一次小数位：保证 OHLC 列精度一致，且低价币（SHIB/PEPE）不会被四舍五入成 0。
 		lastBar := data.Klines[len(data.Klines)-1]
 		priceDec := market.PriceDecimals(lastBar.Close)
 		volDec := market.VolumeDecimals(lastBar.Volume)
-
-		sb.WriteString("Time,O,H,L,C,V\n")
-		for _, k := range data.Klines {
-			t := time.Unix(k.Time/1000, 0).UTC()
-			sb.WriteString(fmt.Sprintf("%s,%s,%s,%s,%s,%s\n",
-				t.Format("01-02 15:04"),
-				market.FormatCompact(k.Open, priceDec),
-				market.FormatCompact(k.High, priceDec),
-				market.FormatCompact(k.Low, priceDec),
-				market.FormatCompact(k.Close, priceDec),
-				market.FormatCompact(k.Volume, volDec),
-			))
-		}
-		sb.WriteString("\n")
+		_, formingBar, elapsedPct, _, _ := splitQuantBars(data.Klines, time.Now().UnixMilli())
+		hasForming = formingBar != nil
+		writeOHLCVRows(sb, data.Klines, priceDec, volDec, hasForming, elapsedPct)
 	} else if len(data.MidPrices) > 0 {
 		sb.WriteString(fmt.Sprintf("Mid prices: %s\n\n", formatFloatSlice(data.MidPrices)))
 		if indicators.EnableVolume && len(data.Volume) > 0 {
@@ -1622,8 +1623,7 @@ func (e *StrategyEngine) formatFullTimeframeSeriesData(sb *strings.Builder, data
 	}
 
 	if indicators.EnableEMA {
-		sb.WriteString(formatTailEMA("EMA20", data.EMA20Values, emaTailPoints))
-		sb.WriteString(formatTailEMA("EMA50", data.EMA50Values, emaTailPoints))
+		writeClosedEMAs(sb, data, hasForming)
 	}
 
 	if indicators.EnableMACD && len(data.MACDValues) > 0 {
