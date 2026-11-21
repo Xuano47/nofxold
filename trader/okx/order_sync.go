@@ -10,8 +10,43 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
+
+var (
+	okxSyncMu    sync.Mutex
+	okxSyncState = make(map[string]int64) // exchangeID -> last synced fill timestamp (Unix ms)
+)
+
+func resolveOKXSyncStartMs(exchangeID string, orderStore *store.OrderStore) int64 {
+	okxSyncMu.Lock()
+	defer okxSyncMu.Unlock()
+
+	if ts, ok := okxSyncState[exchangeID]; ok && ts > 0 {
+		return ts
+	}
+	if orderStore != nil {
+		if lastMs, err := orderStore.GetLastFillTimeByExchange(exchangeID); err == nil && lastMs > 0 {
+			okxSyncState[exchangeID] = lastMs
+			return lastMs
+		}
+	}
+	nowMs := time.Now().UTC().UnixMilli()
+	okxSyncState[exchangeID] = nowMs
+	return nowMs
+}
+
+func updateOKXSyncWatermark(exchangeID string, lastMs int64) {
+	if lastMs <= 0 {
+		return
+	}
+	okxSyncMu.Lock()
+	defer okxSyncMu.Unlock()
+	if lastMs > okxSyncState[exchangeID] {
+		okxSyncState[exchangeID] = lastMs
+	}
+}
 
 // OKXTrade represents a trade record from OKX fills history
 type OKXTrade struct {
@@ -32,7 +67,7 @@ type OKXTrade struct {
 	OrderAction string // open_long, open_short, close_long, close_short
 }
 
-// GetTrades retrieves trade/fill records from OKX
+// GetTrades retrieves trade/fill records from OKX with cursor pagination (up to 5 pages x 100 = 500 trades).
 func (t *OKXTrader) GetTrades(startTime time.Time, limit int) ([]OKXTrade, error) {
 	if limit <= 0 {
 		limit = 100
@@ -41,112 +76,131 @@ func (t *OKXTrader) GetTrades(startTime time.Time, limit int) ([]OKXTrade, error
 		limit = 100 // OKX max limit is 100
 	}
 
-	// Build query path
-	// OKX fills-history endpoint for historical fills
-	path := fmt.Sprintf("/api/v5/trade/fills-history?instType=SWAP&limit=%d", limit)
+	const maxPages = 5
+	startMs := int64(0)
 	if !startTime.IsZero() {
-		path += fmt.Sprintf("&begin=%d", startTime.UnixMilli())
+		startMs = startTime.UnixMilli()
 	}
 
-	data, err := t.doRequest("GET", path, nil)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get fills history: %w", err)
-	}
+	var trades []OKXTrade
+	afterBillID := ""
 
-	var fills []struct {
-		InstID   string `json:"instId"`   // e.g., "BTC-USDT-SWAP"
-		TradeID  string `json:"tradeId"`  // Trade ID
-		OrdID    string `json:"ordId"`    // Order ID
-		BillID   string `json:"billId"`   // Bill ID
-		Side     string `json:"side"`     // buy or sell
-		PosSide  string `json:"posSide"`  // long, short, or net
-		FillPx   string `json:"fillPx"`   // Fill price
-		FillSz   string `json:"fillSz"`   // Fill size (contracts)
-		Fee      string `json:"fee"`      // Fee (negative for cost)
-		FeeCcy   string `json:"feeCcy"`   // Fee currency
-		Ts       string `json:"ts"`       // Trade timestamp (ms)
-		ExecType string `json:"execType"` // T: taker, M: maker
-		Tag      string `json:"tag"`      // Order tag
-	}
-
-	if err := json.Unmarshal(data, &fills); err != nil {
-		return nil, fmt.Errorf("failed to parse fills: %w", err)
-	}
-
-	trades := make([]OKXTrade, 0, len(fills))
-
-	for _, fill := range fills {
-		fillPrice, _ := strconv.ParseFloat(fill.FillPx, 64)
-		fillSz, _ := strconv.ParseFloat(fill.FillSz, 64)
-		fee, _ := strconv.ParseFloat(fill.Fee, 64)
-		ts, _ := strconv.ParseInt(fill.Ts, 10, 64)
-
-		// Convert symbol: BTC-USDT-SWAP -> BTCUSDT
-		symbol := t.convertSymbolBack(fill.InstID)
-
-		// Convert contract count to base asset quantity
-		fillQtyBase := fillSz
-		inst, err := t.getInstrument(symbol)
-		if err == nil && inst.CtVal > 0 {
-			fillQtyBase = fillSz * inst.CtVal
+	for page := 0; page < maxPages; page++ {
+		path := fmt.Sprintf("/api/v5/trade/fills-history?instType=SWAP&limit=%d", limit)
+		if startMs > 0 {
+			path += fmt.Sprintf("&begin=%d", startMs)
+		}
+		if afterBillID != "" {
+			path += "&after=" + afterBillID
 		}
 
-		// Determine order action based on side and posSide
-		// OKX uses dual position mode:
-		// - buy + long = open long
-		// - sell + long = close long
-		// - sell + short = open short
-		// - buy + short = close short
-		orderAction := "open_long"
-		posSide := strings.ToLower(fill.PosSide)
-		side := strings.ToLower(fill.Side)
-
-		if posSide == "long" {
-			if side == "buy" {
-				orderAction = "open_long"
-			} else {
-				orderAction = "close_long"
+		data, err := t.doRequest("GET", path, nil)
+		if err != nil {
+			if page > 0 {
+				break
 			}
-		} else if posSide == "short" {
-			if side == "sell" {
-				orderAction = "open_short"
-			} else {
-				orderAction = "close_short"
-			}
-		} else {
-			// One-way mode (net position)
-			if side == "buy" {
-				orderAction = "open_long"
-			} else {
-				orderAction = "open_short"
-			}
+			return nil, fmt.Errorf("failed to get fills history: %w", err)
 		}
 
-		trade := OKXTrade{
-			InstID:      fill.InstID,
-			Symbol:      symbol,
-			TradeID:     fill.TradeID,
-			OrderID:     fill.OrdID,
-			Side:        fill.Side,
-			PosSide:     fill.PosSide,
-			FillPrice:   fillPrice,
-			FillQty:     fillSz,
-			FillQtyBase: fillQtyBase,
-			Fee:         -fee, // OKX returns negative fee
-			FeeAsset:    fill.FeeCcy,
-			ExecTime:    time.UnixMilli(ts).UTC(),
-			IsMaker:     fill.ExecType == "M",
-			OrderType:   "MARKET",
-			OrderAction: orderAction,
+		var fills []struct {
+			InstID   string `json:"instId"`   // e.g., "BTC-USDT-SWAP"
+			TradeID  string `json:"tradeId"`  // Trade ID
+			OrdID    string `json:"ordId"`    // Order ID
+			BillID   string `json:"billId"`   // Bill ID
+			Side     string `json:"side"`     // buy or sell
+			PosSide  string `json:"posSide"`  // long, short, or net
+			FillPx   string `json:"fillPx"`   // Fill price
+			FillSz   string `json:"fillSz"`   // Fill size (contracts)
+			Fee      string `json:"fee"`      // Fee (negative for cost)
+			FeeCcy   string `json:"feeCcy"`   // Fee currency
+			Ts       string `json:"ts"`       // Trade timestamp (ms)
+			ExecType string `json:"execType"` // T: taker, M: maker
+			Tag      string `json:"tag"`      // Order tag
 		}
 
-		trades = append(trades, trade)
+		if err := json.Unmarshal(data, &fills); err != nil {
+			return nil, fmt.Errorf("failed to parse fills: %w", err)
+		}
+		if len(fills) == 0 {
+			break
+		}
+
+		hitOlderThanStart := false
+		for _, fill := range fills {
+			fillPrice, _ := strconv.ParseFloat(fill.FillPx, 64)
+			fillSz, _ := strconv.ParseFloat(fill.FillSz, 64)
+			fee, _ := strconv.ParseFloat(fill.Fee, 64)
+			ts, _ := strconv.ParseInt(fill.Ts, 10, 64)
+
+			if startMs > 0 && ts < startMs {
+				hitOlderThanStart = true
+				continue
+			}
+
+			// Convert symbol: BTC-USDT-SWAP -> BTCUSDT
+			symbol := t.convertSymbolBack(fill.InstID)
+
+			// Convert contract count to base asset quantity
+			fillQtyBase := fillSz
+			inst, err := t.getInstrument(symbol)
+			if err == nil && inst.CtVal > 0 {
+				fillQtyBase = fillSz * inst.CtVal
+			}
+
+			orderAction := "open_long"
+			posSide := strings.ToLower(fill.PosSide)
+			side := strings.ToLower(fill.Side)
+
+			if posSide == "long" {
+				if side == "buy" {
+					orderAction = "open_long"
+				} else {
+					orderAction = "close_long"
+				}
+			} else if posSide == "short" {
+				if side == "sell" {
+					orderAction = "open_short"
+				} else {
+					orderAction = "close_short"
+				}
+			} else {
+				if side == "buy" {
+					orderAction = "open_long"
+				} else {
+					orderAction = "open_short"
+				}
+			}
+
+			trades = append(trades, OKXTrade{
+				InstID:      fill.InstID,
+				Symbol:      symbol,
+				TradeID:     fill.TradeID,
+				OrderID:     fill.OrdID,
+				Side:        fill.Side,
+				PosSide:     fill.PosSide,
+				FillPrice:   fillPrice,
+				FillQty:     fillSz,
+				FillQtyBase: fillQtyBase,
+				Fee:         -fee, // OKX returns negative fee
+				FeeAsset:    fill.FeeCcy,
+				ExecTime:    time.UnixMilli(ts).UTC(),
+				IsMaker:     fill.ExecType == "M",
+				OrderType:   "MARKET",
+				OrderAction: orderAction,
+			})
+		}
+
+		lastBillID := fills[len(fills)-1].BillID
+		if hitOlderThanStart || len(fills) < limit || lastBillID == "" || lastBillID == afterBillID {
+			break
+		}
+		afterBillID = lastBillID
 	}
 
 	return trades, nil
 }
 
-// SyncOrdersFromOKX syncs OKX exchange order history to local database
+// SyncOrdersFromOKX syncs OKX exchange order history to local database using watermark incremental resume.
 // Also creates/updates position records to ensure orders/fills/positions data consistency
 // exchangeID: Exchange account UUID (from exchanges.id)
 // exchangeType: Exchange type ("okx")
@@ -155,10 +209,11 @@ func (t *OKXTrader) SyncOrdersFromOKX(traderID string, exchangeID string, exchan
 		return fmt.Errorf("store is nil")
 	}
 
-	// Get recent trades (last 24 hours)
-	startTime := time.Now().Add(-24 * time.Hour)
+	orderStore := st.Order()
+	startMs := resolveOKXSyncStartMs(exchangeID, orderStore)
+	startTime := time.UnixMilli(startMs).UTC()
 
-	logger.Infof("🔄 Syncing OKX trades from: %s", startTime.Format(time.RFC3339))
+	logger.Infof("🔄 Syncing OKX trades from watermark: %s", startTime.Format(time.RFC3339))
 
 	// Use GetTrades method to fetch trade records
 	trades, err := t.GetTrades(startTime, 100)
@@ -174,7 +229,6 @@ func (t *OKXTrader) SyncOrdersFromOKX(traderID string, exchangeID string, exchan
 	})
 
 	// Process trades one by one (no transaction to avoid deadlock)
-	orderStore := st.Order()
 	positionStore := st.Position()
 	posBuilder := store.NewPositionBuilder(positionStore)
 	syncedCount := 0
@@ -266,6 +320,10 @@ func (t *OKXTrader) SyncOrdersFromOKX(traderID string, exchangeID string, exchan
 		syncedCount++
 		logger.Infof("  ✅ Synced trade: %s %s %s qty=%.6f price=%.6f fee=%.6f action=%s",
 			trade.TradeID, trade.Symbol, side, trade.FillQtyBase, trade.FillPrice, trade.Fee, trade.OrderAction)
+	}
+
+	if len(trades) > 0 {
+		updateOKXSyncWatermark(exchangeID, trades[len(trades)-1].ExecTime.UTC().UnixMilli())
 	}
 
 	logger.Infof("✅ OKX order sync completed: %d new trades synced", syncedCount)

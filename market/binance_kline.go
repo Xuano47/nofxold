@@ -121,11 +121,28 @@ func parseBinanceErrorCode(body []byte) (int, string, bool) {
 	return apiErr.Code, apiErr.Msg, true
 }
 
-// getKlinesWithFallback prefers direct Binance access and falls back to
-// CoinAnk for non-listed symbols or when Binance is unreachable.
-// The exchange parameter is only used by the CoinAnk fallback path.
+// getKlinesWithFallback routes to exchange-native K-lines for OKX/Gate/Binance,
+// and falls back to CoinAnk for non-listed symbols, unsupported timeframes, or transient errors.
 func getKlinesWithFallback(symbol, interval, exchange string, limit int) ([]Kline, error) {
 	symbol = Normalize(symbol)
+	ex := normalizeMarketExchange(exchange)
+
+	switch ex {
+	case "okx":
+		klines, err := getKlinesFromOKX(symbol, interval, limit)
+		if err == nil {
+			return klines, nil
+		}
+		logger.Warnf("⚠️ OKX kline failed for %s (%s), falling back to CoinAnk: %v", symbol, interval, err)
+		return getKlinesFromCoinAnk(symbol, interval, exchange, limit)
+	case "gate":
+		klines, err := getKlinesFromGate(symbol, interval, limit)
+		if err == nil {
+			return klines, nil
+		}
+		logger.Warnf("⚠️ Gate kline failed for %s (%s), falling back to CoinAnk: %v", symbol, interval, err)
+		return getKlinesFromCoinAnk(symbol, interval, exchange, limit)
+	}
 
 	if !isBinanceUnlisted(symbol) {
 		klines, err := getKlinesFromBinance(symbol, interval, limit)

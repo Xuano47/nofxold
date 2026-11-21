@@ -88,7 +88,7 @@ export function IndicatorEditor({
       boll: { zh: 'BOLL 布林带', en: 'Bollinger Bands' },
       bollDesc: { zh: '布林带指标（上中下轨）', en: 'Upper/Middle/Lower Bands' },
       orderFlow: { zh: '订单流 (Order Flow)', en: 'Order Flow' },
-      orderFlowDesc: { zh: '1h/15m 主动买卖差 (Bar Delta)', en: '1h/15m taker buy/sell delta' },
+      orderFlowDesc: { zh: '1h/15m 主动买卖差 (Bar Delta，订单流数据基于币安)', en: '1h/15m taker buy/sell delta (Order flow data based on Binance)' },
       liqMap: { zh: '加入清算图 (24H Liquidation Map)', en: '24H Liquidation Map' },
       liqMapDesc: { zh: '接入 ByKaranteli 24H 清算热力分布与多空爆仓密集带，分析多空失衡与大额爆仓磁吸位', en: 'ByKaranteli 24H liquidation heatmap distribution, risk bias & magnet pools' },
       liqMapApiKey: { zh: 'ByKaranteli API Key', en: 'ByKaranteli API Key' },

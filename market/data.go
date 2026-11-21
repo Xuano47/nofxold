@@ -3,6 +3,7 @@ package market
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -277,14 +278,14 @@ func GetWithExchange(symbol, exchange string) (*Data, error) {
 	}
 
 	// Get OI data
-	oiData, err := getOpenInterestData(symbol)
+	oiData, err := getOpenInterestDataWithExchange(symbol, exchange)
 	if err != nil {
 		// OI failure doesn't affect overall result, use default values
 		oiData = &OIData{}
 	}
 
 	// Get Funding Rate
-	fundingRate, fundingStats, _ := getFundingRate(symbol)
+	fundingRate, fundingStats, _ := getFundingRateWithExchange(symbol, exchange)
 
 	// Calculate intraday series data
 	intradayData := calculateIntradaySeries(klines3m)
@@ -312,15 +313,33 @@ func GetWithExchange(symbol, exchange string) (*Data, error) {
 // timeframes: list of timeframes, e.g. ["5m", "15m", "1h", "4h"]
 // primaryTimeframe: primary timeframe (used for calculating current indicators), defaults to timeframes[0]
 // count: number of K-lines for each timeframe
+func normalizeMarketExchange(exchange string) string {
+	ex := strings.ToLower(strings.TrimSpace(exchange))
+	if ex == "" {
+		return "binance"
+	}
+	return ex
+}
+
+func marketCacheKey(exchange, symbol string) string {
+	return normalizeMarketExchange(exchange) + ":" + Normalize(symbol)
+}
+
 func GetWithTimeframes(symbol string, timeframes []string, primaryTimeframe string, count int) (*Data, error) {
-	return getWithTimeframes(symbol, timeframes, primaryTimeframe, func(string) int { return count })
+	return getWithTimeframes(symbol, "binance", timeframes, primaryTimeframe, func(string) int { return count })
 }
 
 // GetWithTimeframeCounts is like GetWithTimeframes but resolves the K-line
 // count per timeframe via counts, falling back to defaultCount when a
 // timeframe has no override.
 func GetWithTimeframeCounts(symbol string, timeframes []string, primaryTimeframe string, counts map[string]int, defaultCount int) (*Data, error) {
-	return getWithTimeframes(symbol, timeframes, primaryTimeframe, func(tf string) int {
+	return GetWithTimeframeCountsForExchange(symbol, "binance", timeframes, primaryTimeframe, counts, defaultCount)
+}
+
+// GetWithTimeframeCountsForExchange routes K-lines, OI, Funding Rate, and Order Flow
+// according to the target exchange.
+func GetWithTimeframeCountsForExchange(symbol, exchange string, timeframes []string, primaryTimeframe string, counts map[string]int, defaultCount int) (*Data, error) {
+	return getWithTimeframes(symbol, exchange, timeframes, primaryTimeframe, func(tf string) int {
 		if n, ok := counts[tf]; ok && n > 0 {
 			return n
 		}
@@ -328,8 +347,9 @@ func GetWithTimeframeCounts(symbol string, timeframes []string, primaryTimeframe
 	})
 }
 
-func getWithTimeframes(symbol string, timeframes []string, primaryTimeframe string, countFor func(string) int) (*Data, error) {
+func getWithTimeframes(symbol, exchange string, timeframes []string, primaryTimeframe string, countFor func(string) int) (*Data, error) {
 	symbol = Normalize(symbol)
+	exchange = normalizeMarketExchange(exchange)
 
 	if len(timeframes) == 0 {
 		return nil, fmt.Errorf("at least one timeframe is required")
@@ -374,10 +394,10 @@ func getWithTimeframes(symbol string, timeframes []string, primaryTimeframe stri
 				continue
 			}
 		} else {
-			// Prefer direct Binance data, fall back to CoinAnk for non-Binance symbols
-			klines, err = getKlinesWithFallback(symbol, tf, "binance", 200)
+			// Route through exchange-native K-line provider with CoinAnk fallback
+			klines, err = getKlinesWithFallback(symbol, tf, exchange, 200)
 			if err != nil {
-				logger.Infof("⚠️ Failed to get %s %s K-line: %v", symbol, tf, err)
+				logger.Infof("⚠️ Failed to get %s %s K-line (%s): %v", symbol, tf, exchange, err)
 				continue
 			}
 		}
@@ -425,18 +445,21 @@ func getWithTimeframes(symbol string, timeframes []string, primaryTimeframe stri
 	priceChange4h := calculatePriceChangeByBars(primaryKlines, primaryTimeframe, 240) // 4 hours
 
 	// Get OI data
-	oiData, err := getOpenInterestData(symbol)
+	oiData, err := getOpenInterestDataWithExchange(symbol, exchange)
 	if err != nil {
 		oiData = &OIData{}
 	}
 
 	// Get Funding Rate
-	fundingRate, fundingStats, _ := getFundingRate(symbol)
+	fundingRate, fundingStats, _ := getFundingRateWithExchange(symbol, exchange)
 
-	// Calculate Order Flow
+	// Calculate Order Flow (fall back to Binance 1h/15m taker volume for non-Binance exchanges)
 	var orderFlow *OrderFlowData
 	if len(klines1h) > 0 || len(klines15m) > 0 {
 		orderFlow = CalculateOrderFlow(klines1h, klines15m)
+	}
+	if orderFlow == nil && exchange != "binance" && !isXyzAsset {
+		orderFlow = fetchBinanceOrderFlow(symbol)
 	}
 
 	return &Data{
@@ -847,16 +870,64 @@ func calculateLongerTermData(klines []Kline) *LongerTermData {
 	return data
 }
 
-// getOpenInterestData retrieves OI history and derives measured statistics.
-// Uses /futures/data/openInterestHist (15-minute buckets, 24h window) so the
-// average and the changes are real measurements instead of estimates.
+// fetchBinanceOrderFlow borrows 1h (2 bars: 1 closed + 1 forming) and 15m (4 bars: 3 closed + 1 forming)
+// K-lines from Binance to compute Order Flow for exchanges like OKX/Gate whose public candles omit taker buy volume.
+func fetchBinanceOrderFlow(symbol string) *OrderFlowData {
+	symbol = Normalize(symbol)
+	if isBinanceUnlisted(symbol) {
+		return nil
+	}
+	k1h, err1 := getKlinesFromBinance(symbol, "1h", 2)
+	if err1 != nil && errors.Is(err1, errBinanceSymbolNotListed) {
+		markBinanceUnlisted(symbol)
+		return nil
+	}
+	k15m, err2 := getKlinesFromBinance(symbol, "15m", 4)
+	if err2 != nil && errors.Is(err2, errBinanceSymbolNotListed) {
+		markBinanceUnlisted(symbol)
+		return nil
+	}
+	if len(k1h) == 0 && len(k15m) == 0 {
+		return nil
+	}
+	return CalculateOrderFlow(k1h, k15m)
+}
+
 func getOpenInterestData(symbol string) (*OIData, error) {
-	if cached, ok := oiCacheMap.Load(symbol); ok {
+	return getOpenInterestDataWithExchange(symbol, "binance")
+}
+
+// getOpenInterestDataWithExchange retrieves OI history and derives measured statistics
+// scoped by <exchange>:<symbol> in the cache.
+func getOpenInterestDataWithExchange(symbol, exchange string) (*OIData, error) {
+	ex := normalizeMarketExchange(exchange)
+	cacheKey := marketCacheKey(ex, symbol)
+	if cached, ok := oiCacheMap.Load(cacheKey); ok {
 		entry := cached.(*oiCacheEntry)
 		if time.Since(entry.UpdatedAt) < oiCacheTTL {
 			return entry.Data, nil
 		}
 	}
+
+	var oi *OIData
+	var err error
+	switch ex {
+	case "okx":
+		oi, err = getOKXOpenInterestData(symbol)
+	case "gate":
+		oi, err = getGateOpenInterestData(symbol)
+	default:
+		oi, err = getBinanceOpenInterestData(symbol)
+	}
+	if err != nil {
+		return nil, err
+	}
+	oiCacheMap.Store(cacheKey, &oiCacheEntry{Data: oi, UpdatedAt: time.Now()})
+	return oi, nil
+}
+
+// getBinanceOpenInterestData retrieves Binance OI history (15-minute buckets, 24h window).
+func getBinanceOpenInterestData(symbol string) (*OIData, error) {
 
 	url := fmt.Sprintf("https://fapi.binance.com/futures/data/openInterestHist?symbol=%s&period=%dm&limit=%d",
 		symbol, oiBucketMinutes, oiBucketLimit)
@@ -915,7 +986,6 @@ func getOpenInterestData(symbol string) (*OIData, error) {
 		Samples:      len(values),
 	}
 
-	oiCacheMap.Store(symbol, &oiCacheEntry{Data: oi, UpdatedAt: time.Now()})
 	return oi, nil
 }
 
@@ -962,26 +1032,42 @@ func percentileOf(samples []float64, value float64) float64 {
 	return float64(below) / float64(len(samples)) * 100
 }
 
-// getFundingRate retrieves the current funding rate plus history-derived facts.
-// Funding only settles every 8 hours, so an hour of caching is very reasonable.
 func getFundingRate(symbol string) (float64, *FundingStats, error) {
-	// Check cache (1-hour validity)
-	if cached, ok := fundingRateMap.Load(symbol); ok {
+	return getFundingRateWithExchange(symbol, "binance")
+}
+
+// getFundingRateWithExchange retrieves the current funding rate plus history-derived facts
+// scoped by <exchange>:<symbol> in the cache.
+func getFundingRateWithExchange(symbol, exchange string) (float64, *FundingStats, error) {
+	ex := normalizeMarketExchange(exchange)
+	cacheKey := marketCacheKey(ex, symbol)
+	if cached, ok := fundingRateMap.Load(cacheKey); ok {
 		cache := cached.(*FundingRateCache)
 		if time.Since(cache.UpdatedAt) < frCacheTTL {
 			return cache.Rate, cache.Stats, nil
 		}
 	}
 
-	rate, nextFundingMs, err := fetchCurrentFundingRate(symbol)
+	var rate float64
+	var stats *FundingStats
+	var err error
+	switch ex {
+	case "okx":
+		rate, stats, err = getOKXFundingRate(symbol)
+	case "gate":
+		rate, stats, err = getGateFundingRate(symbol)
+	default:
+		var nextFundingMs int64
+		rate, nextFundingMs, err = fetchCurrentFundingRate(symbol)
+		if err == nil {
+			stats = fetchFundingHistory(symbol, rate, nextFundingMs)
+		}
+	}
 	if err != nil {
 		return 0, nil, err
 	}
 
-	stats := fetchFundingHistory(symbol, rate, nextFundingMs)
-
-	// Update cache
-	fundingRateMap.Store(symbol, &FundingRateCache{
+	fundingRateMap.Store(cacheKey, &FundingRateCache{
 		Rate:      rate,
 		Stats:     stats,
 		UpdatedAt: time.Now(),
@@ -1060,6 +1146,10 @@ func fetchFundingHistory(symbol string, current float64, nextFundingMs int64) *F
 		}
 	}
 
+	return buildFundingStats(rates, current, nextFundingMs)
+}
+
+func buildFundingStats(rates []float64, current float64, nextFundingMs int64) *FundingStats {
 	stats := &FundingStats{NextFundingMs: nextFundingMs}
 	if len(rates) >= fundingMinSamples7d {
 		start := len(rates) - fundingSamples7d
