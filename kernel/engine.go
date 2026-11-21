@@ -1365,6 +1365,24 @@ func (e *StrategyEngine) formatCompactTimeframeSeriesData(sb *strings.Builder, d
 	sb.WriteString("\n")
 }
 
+func barBodyAndWicks(b market.KlineBar) (bodyPct, upperWickPct, lowerWickPct float64) {
+	if b.Open <= 0 {
+		return 0, 0, 0
+	}
+	bodyPct = ((b.Close - b.Open) / b.Open) * 100.0
+	bodyHigh := math.Max(b.Open, b.Close)
+	bodyLow := math.Min(b.Open, b.Close)
+	upperWickPct = ((b.High - bodyHigh) / b.Open) * 100.0
+	lowerWickPct = ((bodyLow - b.Low) / b.Open) * 100.0
+	if upperWickPct < 0 {
+		upperWickPct = 0
+	}
+	if lowerWickPct < 0 {
+		lowerWickPct = 0
+	}
+	return bodyPct, upperWickPct, lowerWickPct
+}
+
 // splitQuantBars separates an unclosed trailing bar from closed bars and computes the trailing
 // 20-bar closed volume average and elapsed percentage of the forming bar.
 func splitQuantBars(klines []market.KlineBar, nowMs int64) (closed []market.KlineBar, forming *market.KlineBar, elapsedPct int, avgVol float64, volWindow int) {
@@ -1513,42 +1531,20 @@ func (e *StrategyEngine) formatQuantTimeframeSeriesData(sb *strings.Builder, dat
 
 		t := time.Unix(b.Time/1000, 0).UTC()
 		timeStr := t.Format("15:04")
-
-		bodyPct := 0.0
-		if b.Open > 0 {
-			bodyPct = ((b.Close - b.Open) / b.Open) * 100.0
-		}
-
-		bodyHigh := math.Max(b.Open, b.Close)
-		bodyLow := math.Min(b.Open, b.Close)
-		upperWickPct := 0.0
-		lowerWickPct := 0.0
-		if b.Open > 0 {
-			upperWickPct = ((b.High - bodyHigh) / b.Open) * 100.0
-			lowerWickPct = ((bodyLow - b.Low) / b.Open) * 100.0
-		}
-		if upperWickPct < 0 {
-			upperWickPct = 0
-		}
-		if lowerWickPct < 0 {
-			lowerWickPct = 0
-		}
+		bodyPct, upperWickPct, lowerWickPct := barBodyAndWicks(b)
 
 		sb.WriteString(fmt.Sprintf("  - %s (%s): %+0.2f%% | Upper Wick: %.2f%%, Lower Wick: %.2f%%\n",
 			label, timeStr, bodyPct, upperWickPct, lowerWickPct))
 	}
 	if formingBar != nil {
 		ft := time.Unix(formingBar.Time/1000, 0).UTC().Format("15:04")
-		fBodyPct := 0.0
-		if formingBar.Open > 0 {
-			fBodyPct = ((formingBar.Close - formingBar.Open) / formingBar.Open) * 100.0
-		}
+		fBodyPct, fUpperWickPct, fLowerWickPct := barBodyAndWicks(*formingBar)
 		fVolRatio := 0.0
 		if avgVol > 0 {
 			fVolRatio = formingBar.Volume / avgVol
 		}
-		sb.WriteString(fmt.Sprintf("  - forming bar (%s, elapsed %d%%): %+0.2f%% | Volume so far: %.2fx\n",
-			ft, elapsedPct, fBodyPct, fVolRatio))
+		sb.WriteString(fmt.Sprintf("  - forming bar (%s, elapsed %d%%): %+0.2f%% | Upper Wick: %.2f%%, Lower Wick: %.2f%% | Volume so far: %.2fx\n",
+			ft, elapsedPct, fBodyPct, fUpperWickPct, fLowerWickPct, fVolRatio))
 	}
 	sb.WriteString("\n")
 
