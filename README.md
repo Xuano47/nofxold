@@ -151,17 +151,17 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
 - **发布至 GitHub 官方容器源（GHCR）**：编译完成的精简镜像自动推送到 `ghcr.io/<owner>/bunny-trade-backend:latest` 和 `ghcr.io/<owner>/bunny-trade-frontend:latest`。
 - **生产环境零负载秒级拉取**：生产服务器彻底告别本地编译，只需 `docker compose pull && docker compose up -d` 即可在几秒钟内完成无感平滑升级与启动。
 
-#### 11. 订单流微观盘口分析（Order Flow / Bar Delta）
+#### 11. 订单流微观盘口分析（Order Flow / Bar Delta，已收盘 + 实时拆分）
 
-传统技术指标（EMA/MACD/RSI）受限于价格平滑滞后性，难以捕捉资金进攻真伪与突破有效性。系统新增了轻量级、零额外网络请求的本地订单流分析：
+传统技术指标（EMA/MACD/RSI）受限于价格平滑滞后性，难以捕捉资金进攻真伪与突破有效性。系统新增了轻量级订单流分析，并对**已收盘**与**正在走（Forming）** K 线做了严格拆分：
 
-- **原生零开销计算**：无需付费商业接口或维护沉重的高频 WebSocket 聚合流，直接从币安官方已拉取的 1h 与 15m K 线中的 `Taker Buy Base Asset Volume`（主动买入成交量）在本地秒级提取。
-- **核心四大指标维度**：
-  - `1h_latest_delta`：最新 1 小时主动买卖净差额（USDT 计价，`+` 为主动净买入，`-` 为主动净卖出）。
-  - `1h_delta_ratio`：该小时主动净差额占总成交额的比例（如 `+28.5%` 或 `-14.2%`），跨币种标准化衡量资金进攻烈度。
-  - `15m_latest_delta`：最新 15 分钟短周期主动买卖净差额（USDT 计价）。
-  - `15m_delta_3bar_trend`：最近 3 根 15 分钟的 Delta 演变趋势序列（按时间正序排列 `[t-2, t-1, t]`），一眼识别主动量能衰竭、多空反转或高位/低位筹码吸收（Absorption）。
-- **全链路贯通**：策略工作台技术指标面板提供独立开关（`enable_order_flow`），启用后自动注入 User Prompt 中各币种的技术指标数据块，并在底层 `DataDictionary` 中配备双语释义，指引 AI 识别假突破与流动性掠夺。
+- **确认与预警分离**：
+  - `1h_closed_delta`（及 `ratio`）：最新一根**已收盘** 1 小时 K 线的主动买卖净差额（USDT 计价）及其占总成交额比例。
+  - `1h_forming_delta (elapsed X%)`：当前正在走的 1 小时 K 线实时净差额与周期进度百分比（用于盘中突发异动预警，不污染收盘确认）。
+  - `15m_closed_delta_3bar`：最近 3 根**已收盘** 15 分钟 K 线的 Delta 演变序列（按时间正序排列 `[bar[t-3], bar[t-2], bar[t-1]]`）。
+  - `15m_forming_delta (elapsed X%)`：当前正在走的 15 分钟 K 线实时净差额与进度百分比。
+- **跨交易所补齐**：币安直接从已拉取的 K 线原生提取 `TakerBuyQuoteVolume`；OKX / Gate 等公开 K 线不含主动买入量字段的交易所，自动向币安请求 `1h`（2 根）与 `15m`（4 根）K 线补算（币安未上市标的负向缓存跳过）。
+- **全链路贯通**：策略工作台技术指标面板提供独立开关（`enable_order_flow`），并在底层 `DataDictionary` 中配备中英双语释义。
 
 #### 12. 统一交易杠杆与单币持仓上限风控联动
 
@@ -193,32 +193,24 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
 - **精简 K 线（Compact Mode，5 根表格）**：
   - 提炼该周期的价格区间 `Range (N bars): [Low ~ High]` 与客观数学分位 `Position in Range: xx.x%`；
   - 仅输出**最后 5 根微观 K 线**的 `Time,O,H,L,C,V` 表格，缩减 ~75% Token。
-- **量化 K 线（Quant Mode，3 根微观特征 · 强烈推荐）**：
-  - **彻底消灭数字表格**：完全剔除 `Time,O,H,L,C,V` 浮点数矩阵，由后端代码原生计算 3 根 K 线的**纯客观物理与几何特征**（3-bar Range 振幅跨度、均量比 `Volume: Xx avg`、实体涨跌幅 `%`、上下影线比例 `Upper/Lower Wick %`）；
-  - **根除大模型算术内耗与近因偏见**：模型无需在文本中笨拙做浮点数减法，也不会因为最后一根微观小阴线被吓退；
-  - **时空严密对齐**：与系统现有的 `15m_delta_3bar_trend` 订单流形成 1:1 时空对齐（`bar[t]` 对应 `delta[t]`），信噪比与注意力集中度达到极致；
-  - **完整保留风控核心**：宏观 `Range (50 bars)`、`Position in Range` 与 `ATR14`（动态止损锚）100% 完整保留。
+- **量化 K 线（Quant Mode，3 根已收盘微观特征 + Forming 实时预警 · 强烈推荐）**：
+  - **彻底消灭数字表格**：完全剔除 `Time,O,H,L,C,V` 浮点数矩阵，由后端代码原生计算最近 3 根**已收盘** K 线（`bar[t-3] ~ bar[t-1]`）的纯客观物理与几何特征（3-bar Range 振幅跨度、均量比 `Volume: Xx avg (closed bars only)`、实体涨跌幅 `%`、上下影线比例 `Upper/Lower Wick %`）；
+  - **统一量比口径与拆分 Forming Bar**：分子与 20 根均量分母全部只统计已收盘 K 线，杜绝刚开盘前几秒产生 `0.05x` 假缩量；当前正在走的 K 线单独拆为末行 `forming bar (HH:MM, elapsed X%): +Y.YY% | Upper Wick / Lower Wick | Volume so far: Z.ZZx`，让 `1h/4h` 盘中长插针与突发放量依然可见；
+  - **根除大模型算术内耗与近因偏见**：与 `15m_closed_delta_3bar` 严格 1:1 时空对齐，同时保留宏观 `Range`、`Position in Range` 与 `ATR14`；
 - **指标整齐对齐（Aligned Indicators）**：
-  - `EMA20` / `EMA50` 保持高信息密度的 **8 个关键点**不变；
+  - `EMA20` / `EMA50` 保持 **8 个已收盘关键点**（与 `bar[t-1]` 收盘结构严格对齐；实时值由顶部 `current_ema20` 提供）；
   - `MACD` 与 `RSI7 / RSI14` 数组对齐收缩为 **最后 5 个点**（一眼识破动能衰竭与背离）；
   - `BOLL` 紧凑收缩为当前轨位 `Upper / Middle / Lower`（直接对比现价是否触轨破位）；
   - `ATR14` 与 `订单流 (Order Flow)` 完整保留。
 - **平滑非破坏性**：策略工作台提供 `[ 完整 K 线 ]`、`[ 精简 K 线 ]` 与 `[ 量化 K 线 (3根特征) ]` 胶囊式平铺切换，老策略默认 100% 兼容平滑过渡。
 
-#### 16. 提示词数据字段约定极简重构（Key Data Conventions / 剔除冗余交易指标）
+#### 16. 提示词数据字段约定极简重构（Key Data Conventions & 自主仓位边界）
 
-此前系统在 System Prompt 最前面注入了包含 4 大类、21 个字段的完整数据字典，夹带大量加减乘除小学算式与通用常识，单次轮询消耗 600~800 Tokens 且稀释模型对风控硬规则的注意力。系统进行了高信噪比的提示词重构：
+此前系统在 System Prompt 最前面注入了包含 4 大类、21 个字段的完整数据字典并夹带小学算式，单次轮询消耗 600~800 Tokens。系统进行了高信噪比的提示词重构：
 
-- **彻底砍掉冗余「交易指标（TradeMetrics）」**：剔除了实盘数据中根本不存在的 `Exit`（出场价）、`Profit`（已实现盈亏公式）和 `PnL%`（已平仓收益率），以及 `Entry`、`HoldDuration` 等通识/风控重复定义，消除死字段干扰。
-- **提炼 5 条核心「数据字段约定」**：仅保留必须明确口径的系统专有业务定义：
-  - `订单流 (Order Flow)`：Taker Delta 主动买卖净额（USDT），严格锁定趋势数组 `[最旧 → 最新]`；
-  - `持仓量 (OI)`：标的代币数量（单位为代币枚数，如 57万即 57万枚 BNB，非 USDT 名义价值）；
-  - `资金费率 (Funding)`：8h 结算与 `pct` 历史百分位分位（0~100%）；
-  - `价格区间与分位 (Range)`：`[Low ~ High]` 及 `Position in Range` 客观百分位位置；
-  - `峰值盈亏与回撤 (Peak PnL / Drawdown)`：用于动态移动止盈；
-  - 声明交易所通用字段（Equity、Balance、Leverage、Margin、Liq Price）遵循币安标准口径。
+- **纯客观数据字段约定**：`kernel/schema.go` 仅保留不夹带策略偏见的系统专有口径说明（`Order Flow` 与 `delta_ratio`、`Liquidation Map` 各字段、20 根已收盘量比、`current_ema20` 与收盘 EMA 序列差异、`closed / forming / elapsed`、持仓记忆 `Entry reason / Last cycle`、平仓 `Reason` 枚举 `stop_loss / take_profit / ai_close / sync`、`OI`、`Funding`、`Range`、`Peak PnL / Drawdown` 及顶部 BTC 基准行）。
+- **移除硬编码信心仓位比例**：System Prompt 不再硬编码“高信心用最大仓位的 80–100%”，只声明 `[Min Position Size, Position Value Limit]` 硬边界，由 AI 结合用户策略自行决定仓位大小；同时放开并兼容全观望输出 `[{"symbol": "ALL", "action": "wait"}]` 与空数组 `[]`。
 - **100% 完整保留交易输出规范**：XML 标签（`<reasoning>` / `<decision>`）、JSON 决策格式规范、动作语义与字段要求完全独立且完好无损。
-- **Token 缩减 80%**：字典部分从 ~650 Tokens 骤降至 ~120 Tokens，提示词信噪比大幅提升，推理开销更低、决策更敏锐。
 
 #### 17. 24H 清算图集成（24H Liquidation Map / 全网清算热力与大额磁吸池）
 
@@ -226,7 +218,7 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
 
 - **全网多所聚合（Multi-Venue）**：数据源覆盖币安、Bybit、OKX 等主流头部衍生品交易场所，综合未平仓合约（OI）、实时强平事件与订单薄深度，反映全网维度的宏观筹码与爆仓脆弱点。
 - **纯粹客观的数据抽象（极简信噪比，~40 Token）**：严格剔除前端热力图无用像素网格与第三方主观文字评论，向 AI 仅输出纯粹、客观的事实坐标：
-  - `Risk Bias`：全网多空清算风险倾向标签（如 `Long flush risk` 多头清洗风险）及多空待清算总金额对比。
+  - `Total Volume`：全网多空 24H 强平总量估算对比（`Long vs Short`）。
   - `Nearest Bands`（微观防插针边界）：距离现价最近的上下方第一道清算密集带与距离百分比（0.2%~0.6%），辅助 AI 洞察短线假突破与做市商猎取流动性（Liquidity Hunt）的插针敏感区。
   - `Largest Pools`（宏观流动性磁吸池）：全网单点爆仓量最大、最集中的空头与多头强平价格阶梯（如 `85,456 (+3.15%, ~$142.2M)`），指示潜在的巨额流动性引力与趋势高潮终点。
 - **生产级内存缓存与额度保护**：
@@ -244,18 +236,18 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
 
 | 能力 | 说明 |
 |---|---|
-| 零付费依赖 | **第三方付费数据源已彻底移除**：AI500 排行、OI 增减榜、资金流向榜、涨跌榜（nofxos）的 UI 配置与后端调用全部下线 —— 币种来源只剩手动列表；行情与资金费率直连币安，仅币安未上市 / 不可用的标的回退 CoinAnk 免费中转 |
+| 零付费依赖 | **第三方付费数据源已彻底移除**：AI500 排行、OI 增减榜、资金流向榜、涨跌榜（nofxos）全部下线，币种来源为自定义列表；K 线、资金费率与 OI **按交易所路由直连 Binance / OKX / Gate 原生公开接口**（`<exchange>:<symbol>` 缓存隔离），仅未上市或不支持周期回退 CoinAnk 免费中转 |
 | 币种来源 | **仅自定义静态币种列表**（含排除列表）；老策略里的 AI500 / OI 排行 / 混合模式配置由后端自动回退到静态列表并记日志（`GetCandidateCoins`） |
 | BYOK | **通用 OpenAI 兼容协议接入**：提供 8 槽位平铺选择，支持自定义别名、BaseURL、Model Name 及 API Key，并附带主流厂商一键填充预设模板 |
-| 多交易所 | 币安、Bybit、OKX、Bitget、KuCoin、Gate、Hyperliquid、Aster、Lighter、Indodax —— **建议优先使用币安**，理由见下方说明 |
+| 多交易所 | **Binance、OKX、Gate 均已达到完整支持度**（原生 K 线/费率/OI + 订单流补齐 + 水位线增量同步）；另兼容 Bybit、Bitget、KuCoin、Hyperliquid、Aster、Lighter、Indodax |
 | 自定义提示词 | **统一 Markdown 编辑器 + XML 作用域沙盒**：自由排版角色、入场、风控意图，支持纯 Markdown 或自定义 XML 标签；底层自动封装于 `<User_Strategy>` 沙盒内，与系统风控顶层严格隔离，支持热重载 |
-| 订单流分析 | **Order Flow / Bar Delta**：基于币安 K 线原生计算 1h delta/ratio、15m delta 与 15m 3-bar 演变趋势，支持指标面板开关 |
-| 清算图分析 | **24H Liquidation Map (ByKaranteli)**：全网多所聚合清算热力，输出风险倾向、Nearest 爆仓带与 Largest 磁吸池，内存缓存防刷，支持 UI 开关与 Key 配置 |
-| K 线展示模式 | **完整 / 精简 (5根) / 量化 (3根形态特征)**：非破坏性三段开关，量化模式提炼 3 根客观几何与影线特征，彻底杜绝大模型数字算术内耗与近因偏见 |
+| 订单流分析 | **Order Flow / Bar Delta**：已收盘 + Forming 实时拆分（1h closed/forming + 15m 3-bar closed/forming），非币安交易所自动向币安拉取 1h/15m K 线补算，支持指标面板开关 |
+| 清算图分析 | **24H Liquidation Map (ByKaranteli)**：全网多所聚合清算热力，输出多空总量、Nearest 爆仓带与 Largest 磁吸池，内存缓存防刷，支持 UI 开关与 Key 配置 |
+| K 线展示模式 | **完整 / 精简 (5根) / 量化 (3根已收盘特征 + Forming 行)**：非破坏性三段开关，量化模式严格区分已收盘与正在走的 K 线，杜绝刚开盘缩量误判 |
 | 统一风控联动 | **统一杠杆（1~125X）与持仓倍数互锁**：滑动条自动 clamp 杜绝倒挂，提示词动态计算当前 USDT 名义持仓限额，后端硬核校验 |
 | 主周期 vs 勾选周期 | **主周期**（策略配置的 `PrimaryTimeframe`，UI 中带 ★ 双击设置）决定 `current_price` / `current_ema20` / `current_macd` / `current_rsi7` 以及 BTC 大盘行的 MACD/RSI 从哪份 K 线计算（提示词中已随字段标注周期，如 `current_ema20 (1h)`）；**勾选周期**（`SelectedTimeframes`）决定提示词里铺开哪些 `=== X Timeframe ===` 数据块。二者独立 —— 改主周期不会改变周期块列表，反之亦然 |
 
-> **建议使用币安**：本项目的开发与测试以币安为主，其订单/仓位同步实现也最完整（基于水位的**增量同步** + `PositionBuilder` 完整仓位构建）。其他交易所虽然可用，但成交与历史仓位记录的完整性弱于币安 —— 它们的同步器是每轮重扫最近 24 小时 + 按成交 ID 去重，语义不同（详见「数据一致性」）。
+> **Binance / OKX / Gate 均已完整支持**：三大主流交易所均具备原生行情/费率/OI、Order Flow 补齐以及基于水位线的**增量同步 + 分页**。其余小众/DEX 交易所仍主要以 24 小时窗口去重同步为主。
 
 ### 数据一致性
 
@@ -264,13 +256,13 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
 - **交易员 ID 含创建时间戳**：交易员被删除后重建，会得到**全新的 ID**；旧 ID 下的历史记录不会归到新交易员名下。
 - **删除级联**：删除交易员时，其名下全部交易记录一并删除（此前只删了权益快照，会残留孤儿记录）。
 - **启动清理**：服务启动时清理「所属交易员已不存在」的孤儿记录；`traders` 表为空时跳过（全新安装/异常读取时避免误删）。
-- **同步器生命周期**：交易所订单同步随交易员停止/移除而终止；重建交易员不会再遗留旧的同步器（旧同步器会以过期 ID 写入成交，导致平仓记录丢失）。
-- **同步起点（币安）**：判据是**该交易所账户有无同步水位**——水位是 `trader_fills` 中该 `exchange_id` 的最后成交时间，**按账户而非按交易员**。
-  - **有水位**（同一交易员重启）→ 从水位**增量续传**，不会漏掉停机窗口；
+- **同步器生命周期与代际防护**：`AutoTrader.Stop()` 采用非阻塞停机信号，并通过 `syncctl` 代际令牌（`StopIfGen`）严格绑定所属交易员实例，确保延迟退出的旧实例不会跨代误杀新实例的 `OrderSync`；`handleStartTrader` 在旧循环未退出前拒绝并发重启。
+- **平仓原因归因（`close_reason`）**：`PositionBuilder` 平仓时通过 `ResolveCloseReason` 关联 `trader_orders` 的订单类型与动作，精准区分 `stop_loss` / `take_profit` / `ai_close` / `sync`，供 AI 复盘与冷静期风控使用。
+- **同步起点（Binance / OKX / Gate）**：判据是**该交易所账户有无同步水位**——水位是 `trader_fills` 中该 `exchange_id` 的最后成交时间，**按账户而非按交易员**。
+  - **有水位**（同一交易员重启）→ 从水位**增量续传**（OKX/Gate 均支持最多 500 笔分页续传），不会漏掉停机窗口；
   - **无水位**（该账户从未有成交，或旧交易员的 `trader_fills` 已被级联删除）→ **从当前时刻开始，不回拉历史**。
   - 因此「删掉旧交易员 → 新建」会得到干净的白纸；但**同一账户下并存多个交易员会共享水位**。
   > **约定**：一个交易所账户只挂一个交易员。删除交易员**不会平掉交易所持仓或撤销挂单**，删前请自行清理——否则该持仓之后成交时找不到开仓记录，不会生成历史仓位。
-  > 其他交易所的同步器实现不同（每次重扫最近 24 小时 + 按成交 ID 去重），如需同样的语义需另行改造。
 - **平仓记录的产生**：仓位历史读的是 `trader_positions` 中 `status=CLOSED` 的记录，而它**不是由平仓动作直接写入的** —— 任何来源的平仓（AI 决策 / Web UI 一键平仓 / 交易所止损止盈 / App 手动平仓）都靠订单同步器事后补记：
   - 同步器拉到平仓成交 → `PositionBuilder.handleClose` 匹配到对应 `OPEN` 记录 → 写入出场价 / 平仓时间 / 已实现盈亏并置为 `CLOSED`；
   - **匹配不到 `OPEN` 记录则直接跳过**（日志 `No matching open position …, skipping`），这笔平仓不会留下任何历史。
@@ -322,29 +314,30 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
 
 ```
 数据源
-  ├── 币安公开行情接口 → K 线（直连，主路径）+ premiumIndex（资金费率，1h 缓存）
-  └── CoinAnk 免费中转 → K 线兜底（币安未上市标的 / 币安不可用）
+  ├── Binance / OKX / Gate 原生公开接口 → 按交易员所在交易所直连 K 线、资金费率与 OI（<exchange>:<symbol> 隔离缓存）
+  ├── 币安 1h/15m K 线 → 非币安交易所 Order Flow Bar Delta 补算（-1121 负向缓存跳过）
+  └── CoinAnk 免费中转 → 未上市标的或不支持周期（如 Gate 3m）的 K 线兜底
               │
               ▼
-        本地计算指标
+        本地计算指标 & 已收盘/Forming 拆分
         EMA20/EMA50 · MACD · RSI7/14 · ATR14 · BOLL(20,2)
-        成交量 · 订单流 Bar Delta (1h+15m 趋势)
+        已收盘量比 & 实体/上下影线 · Forming 实时预警 · Order Flow Delta
               │
               ▼
-        AI Prompt 渲染 → BYOK LLM
+        AI Prompt 渲染（<Key_Data_Conventions> + <User_Strategy> + <System_Risk_Constraints>）→ BYOK LLM
               │
               ▼
-  交易节流 → 保护校验 → 交易所下单
+  交易节流 → 保护校验 → 交易所下单 → 水位线增量同步（stop_loss / take_profit / ai_close）
 ```
 
-> **注意**：K 线优先直连币安 —— 未走完的 K 线为实时数据（价格与成交量持续更新）；币安未上市标的或币安接口不可用时，回退 CoinAnk 中转。资金费率直连币安。
+> **注意**：未走完 K 线在 Order Flow 与 Quant 模式下均会与已收盘 K 线严格拆分，避免刚开盘缩量造成误判。
 
 ---
 
 ## 已知问题
 
-1. **K 线数据源（已优化）**
-   K 线现优先**直连币安**（含未走完 K 线的实时价格/成交量），CoinAnk 降级为兜底，仅在币安未上市标的或币安接口不可用时使用；此类非币安标的仍受 CoinAnk 可用性影响。
+1. **小众交易所与 CoinAnk 兜底**
+   Binance、OKX、Gate 现均已直连各自原生行情与增量同步（仅 Gate 不支持的 `3m` 周期及三所均未上架的币种会回退 CoinAnk 兜底）；其余小众交易所仍主要依赖 24 小时窗口去重同步与 CoinAnk 兜底。
 
 2. **止损挂单失败会触发“开仓即平仓”**
    开仓后若交易所侧 `SetStopLoss` 因瞬时网络抖动失败，会立即紧急平掉刚开的仓位。若交易所止损接口持续不稳，可能出现“开→即平→再开”的反复，白交手续费与滑点。建议在止损接口可靠的环境使用；可关注日志中 `failed to set mandatory stop loss` 的出现频率。
