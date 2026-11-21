@@ -150,11 +150,14 @@ type AutoTrader struct {
 	lastResetTime         time.Time
 	stopUntil             time.Time
 	isRunning             bool
-	isRunningMutex        sync.RWMutex       // Mutex to protect isRunning flag
+	isLoopRunning         bool               // True while Run() goroutine is still alive (even after Stop() is requested)
+	isRunningMutex        sync.RWMutex       // Mutex to protect isRunning, isLoopRunning, stopMonitorCh, syncGen
 	startTime             time.Time          // System start time
 	callCount             int                // AI call count
 	positionFirstSeenTime map[string]int64   // Position first seen time (symbol_side -> timestamp in milliseconds)
 	stopMonitorCh         chan struct{}      // Used to stop monitoring goroutine
+	loopDoneCh            chan struct{}      // Closed when Run() and its monitor goroutines finish
+	syncGen               uint64             // Generation token of this instance's OrderSync in syncctl
 	monitorWg             sync.WaitGroup     // Used to wait for monitoring goroutine to finish
 	peakPnLCache          map[string]float64 // Peak profit cache (symbol -> peak P&L percentage)
 	peakPnLCacheMutex     sync.RWMutex       // Cache read-write lock
@@ -522,15 +525,20 @@ func (at *AutoTrader) reloadStrategyConfigIfChanged() error {
 // Run runs the automatic trading main loop
 func (at *AutoTrader) Run() error {
 	at.isRunningMutex.Lock()
-	if at.isRunning {
+	if at.isRunning || at.isLoopRunning {
 		at.isRunningMutex.Unlock()
 		logger.Warnf("⚠️  [%s] Trading loop is already running, ignoring duplicate Run() call", at.name)
 		return nil
 	}
+	stopCh := make(chan struct{})
+	doneCh := make(chan struct{})
+	at.stopMonitorCh = stopCh
+	at.loopDoneCh = doneCh
 	at.isRunning = true
+	at.isLoopRunning = true
+	at.syncGen = 0
 	at.isRunningMutex.Unlock()
 
-	at.stopMonitorCh = make(chan struct{})
 	at.startTime = time.Now()
 
 	logger.Info("🚀 AI-driven automatic trading system started")
@@ -538,10 +546,17 @@ func (at *AutoTrader) Run() error {
 	logger.Infof("⚙️  Scan interval: %v", at.config.ScanInterval)
 	logger.Info("🤖 AI will make full decisions on leverage, position size, stop loss/take profit, etc.")
 	at.monitorWg.Add(1)
-	defer at.monitorWg.Done()
+	defer func() {
+		at.monitorWg.Done()
+		at.isRunningMutex.Lock()
+		at.isRunning = false
+		at.isLoopRunning = false
+		at.isRunningMutex.Unlock()
+		close(doneCh)
+	}()
 
 	// Start drawdown monitoring
-	at.startDrawdownMonitor()
+	at.startDrawdownMonitor(stopCh)
 
 	// Start Lighter order sync if using Lighter exchange
 	if at.exchange == "lighter" {
@@ -615,6 +630,10 @@ func (at *AutoTrader) Run() error {
 		}
 	}
 
+	at.isRunningMutex.Lock()
+	at.syncGen = syncctl.CurrentGen(at.id)
+	at.isRunningMutex.Unlock()
+
 	ticker := time.NewTicker(at.config.ScanInterval)
 	defer ticker.Stop()
 
@@ -659,7 +678,7 @@ func (at *AutoTrader) Run() error {
 					logger.Infof("❌ Execution failed: %v", err)
 				}
 			}
-		case <-at.stopMonitorCh:
+		case <-stopCh:
 			logger.Infof("[%s] ⏹ Stop signal received, exiting automatic trading main loop", at.name)
 			return nil
 		}
@@ -668,20 +687,56 @@ func (at *AutoTrader) Run() error {
 	return nil
 }
 
-// Stop stops the automatic trading
+// Stop signals the automatic trading loop and its generation-matched OrderSync to stop
+// without blocking on an in-flight AI HTTP call. Use WaitStopped to wait for loop exit.
 func (at *AutoTrader) Stop() {
 	at.isRunningMutex.Lock()
-	if !at.isRunning {
-		at.isRunningMutex.Unlock()
-		return
-	}
+	wasRunning := at.isRunning
 	at.isRunning = false
+	stopCh := at.stopMonitorCh
+	syncGen := at.syncGen
 	at.isRunningMutex.Unlock()
 
-	close(at.stopMonitorCh) // Notify monitoring goroutine to stop
-	at.monitorWg.Wait()     // Wait for monitoring goroutine to finish
-	syncctl.Stop(at.id)     // Stop the exchange order-sync goroutine
-	logger.Info("⏹ Automatic trading system stopped")
+	if stopCh != nil {
+		select {
+		case <-stopCh:
+		default:
+			close(stopCh)
+		}
+	}
+	syncctl.StopIfGen(at.id, syncGen)
+	if wasRunning {
+		logger.Infof("[%s] ⏹ Automatic trading system stop signal sent", at.name)
+	}
+}
+
+// WaitStopped waits up to timeout for the Run() loop to exit.
+// Returns true if the loop is not running or exited before timeout.
+func (at *AutoTrader) WaitStopped(timeout time.Duration) bool {
+	at.isRunningMutex.RLock()
+	running := at.isLoopRunning
+	doneCh := at.loopDoneCh
+	at.isRunningMutex.RUnlock()
+
+	if !running || doneCh == nil {
+		return true
+	}
+	if timeout <= 0 {
+		select {
+		case <-doneCh:
+			return true
+		default:
+			return false
+		}
+	}
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-doneCh:
+		return true
+	case <-timer.C:
+		return false
+	}
 }
 
 // fastFailureThreshold separates the two failure modes that need different
@@ -2162,6 +2217,7 @@ func (at *AutoTrader) GetStatus() map[string]interface{} {
 
 	at.isRunningMutex.RLock()
 	isRunning := at.isRunning
+	isLoopRunning := at.isLoopRunning
 	at.isRunningMutex.RUnlock()
 
 	result := map[string]interface{}{
@@ -2170,6 +2226,7 @@ func (at *AutoTrader) GetStatus() map[string]interface{} {
 		"ai_model":        at.aiModel,
 		"exchange":        at.exchange,
 		"is_running":      isRunning,
+		"is_loop_running": isLoopRunning,
 		"start_time":      at.startTime.Format(time.RFC3339),
 		"runtime_minutes": int(time.Since(at.startTime).Minutes()),
 		"call_count":      at.callCount,
@@ -2455,7 +2512,7 @@ func shouldDrawdownClose(pricePnLPct, drawdownPct float64) bool {
 }
 
 // startDrawdownMonitor starts drawdown monitoring
-func (at *AutoTrader) startDrawdownMonitor() {
+func (at *AutoTrader) startDrawdownMonitor(stopCh <-chan struct{}) {
 	at.monitorWg.Add(1)
 	go func() {
 		defer at.monitorWg.Done()
@@ -2469,7 +2526,7 @@ func (at *AutoTrader) startDrawdownMonitor() {
 			select {
 			case <-ticker.C:
 				at.checkPositionDrawdown()
-			case <-at.stopMonitorCh:
+			case <-stopCh:
 				logger.Info("⏹ Stopped position drawdown monitoring")
 				return
 			}
