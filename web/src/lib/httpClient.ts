@@ -93,7 +93,7 @@ export class HttpClient {
       throw new Error('Network error')
     }
 
-    const { status } = error.response as AxiosResponse<{
+    const { status, data } = error.response as AxiosResponse<{
       error?: string
       message?: string
     }>
@@ -138,12 +138,23 @@ export class HttpClient {
       throw new Error('Permission denied')
     }
 
-    // Handle 404 Not Found - system error
+    // Handle 404 Not Found - distinguish backend resource 404 vs missing route
     if (status === 404) {
-      toast.error('API Not Found', {
-        description: 'The requested endpoint does not exist (404)',
+      const serverMsg = data?.error || data?.message
+      const reqPath = error.config?.url || ''
+      const title = serverMsg ? 'Not Found (404)' : 'API Not Found (404)'
+      const description = serverMsg
+        ? reqPath
+          ? `${serverMsg} (${reqPath})`
+          : serverMsg
+        : reqPath
+          ? `The requested endpoint does not exist: ${reqPath}`
+          : 'The requested endpoint does not exist (404)'
+
+      toast.error(title, {
+        description,
       })
-      throw new Error('API not found')
+      throw new Error(serverMsg || 'API not found')
     }
 
     // Handle 500+ Server Error - system error
