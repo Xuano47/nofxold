@@ -502,7 +502,7 @@ func TestStrategyEngine_BTCBenchmarkToggle(t *testing.T) {
 	engineDefault := NewStrategyEngine(&configDefault)
 	promptDefault := engineDefault.BuildUserPrompt(ctx)
 
-	if !strings.Contains(promptDefault, "BTC: 90000.00") {
+	if !strings.Contains(promptDefault, "Market Context:\n  - BTC Benchmark: 90000.00") {
 		t.Errorf("Expected BTC benchmark in default prompt, got:\n%s", promptDefault)
 	}
 	if !strings.Contains(promptDefault, "## Candidate Coins (1 coins)") {
@@ -516,8 +516,8 @@ func TestStrategyEngine_BTCBenchmarkToggle(t *testing.T) {
 	engineDisabled := NewStrategyEngine(&configDisabled)
 	promptDisabled := engineDisabled.BuildUserPrompt(ctx)
 
-	if strings.Contains(promptDisabled, "BTC: 90000.00") {
-		t.Errorf("Expected NO BTC benchmark when disabled, got:\n%s", promptDisabled)
+	if strings.Contains(promptDisabled, "Market Context:") || strings.Contains(promptDisabled, "BTC Benchmark:") {
+		t.Errorf("Expected NO Market Context when BTC benchmark disabled and no macro ETF, got:\n%s", promptDisabled)
 	}
 	if !strings.Contains(promptDisabled, "## Candidate Coins (1 coins)") {
 		t.Errorf("Expected exactly 1 candidate coin (SOLUSDT), got:\n%s", promptDisabled)
@@ -530,8 +530,21 @@ func TestStrategyEngine_BTCBenchmarkToggle(t *testing.T) {
 	engineEnabled := NewStrategyEngine(&configEnabled)
 	promptEnabled := engineEnabled.BuildUserPrompt(ctx)
 
-	if !strings.Contains(promptEnabled, "BTC: 90000.00") {
+	if !strings.Contains(promptEnabled, "Market Context:\n  - BTC Benchmark: 90000.00") {
 		t.Errorf("Expected BTC benchmark when enabled, got:\n%s", promptEnabled)
+	}
+
+	// 4. Prefers 4h MACD/RSI when 4h TimeframeData is available
+	btcData.TimeframeData = map[string]*market.TimeframeSeriesData{
+		"4h": {
+			Timeframe:  "4h",
+			MACDValues: []float64{100.0, 222.5},
+			RSI7Values: []float64{50.0, 58.25},
+		},
+	}
+	prompt4h := engineEnabled.BuildUserPrompt(ctx)
+	if !strings.Contains(prompt4h, "MACD (4h): 222.5000 | RSI (4h): 58.25") {
+		t.Errorf("Expected 4h MACD/RSI in BTC benchmark, got:\n%s", prompt4h)
 	}
 }
 

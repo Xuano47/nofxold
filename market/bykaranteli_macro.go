@@ -95,7 +95,6 @@ func FormatMacroETFContext(m *MacroETFContext) string {
 		return ""
 	}
 	var sb strings.Builder
-	sb.WriteString("Macro & ETF Context:\n")
 	if m.ETFSummary != "" {
 		sb.WriteString("  - Spot ETF Net Flow: " + m.ETFSummary + "\n")
 	}
