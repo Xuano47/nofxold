@@ -142,6 +142,7 @@ type Context struct {
 	MarketDataMap          map[string]*market.Data            `json:"-"`
 	MultiTFMarket          map[string]map[string]*market.Data `json:"-"`
 	OITopDataMap           map[string]*OITopData              `json:"-"`
+	MacroETF               *market.MacroETFContext            `json:"-"`
 	BTCETHLeverage         int                                `json:"-"`
 	AltcoinLeverage        int                                `json:"-"`
 	Timeframes             []string                           `json:"-"`
@@ -419,7 +420,7 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 		}
 	}
 
-	// Fetch liquidation map data if enabled (concurrently with max 3 workers)
+	// Fetch liquidation map & global ETF/macro context if ByKaranteli is enabled
 	if config.Indicators.EnableLiqMap {
 		apiKey := config.Indicators.LiqMapAPIKey
 		if apiKey == "" {
@@ -427,6 +428,11 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 		}
 		if apiKey != "" {
 			var wg sync.WaitGroup
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				ctx.MacroETF = market.GetMacroAndETFContext(apiKey)
+			}()
 			sem := make(chan struct{}, 3) // Concurrency limit: max 3 concurrent requests
 			for sym, data := range ctx.MarketDataMap {
 				wg.Add(1)
@@ -804,7 +810,7 @@ func (e *StrategyEngine) writeAvailableIndicators(sb *strings.Builder) {
 	}
 
 	if indicators.EnableLiqMap {
-		sb.WriteString("- 24H Liquidation Map (total long/short volume, nearest liquidation bands, largest liquidation pools)\n")
+		sb.WriteString("- 24H Liquidation Map (total long/short volume, nearest liquidation bands, largest liquidation pools) & Global Spot ETF / Macro Calendar (ByKaranteli)\n")
 	}
 	if indicators.IsBTCBenchmarkEnabled() {
 		sb.WriteString("- BTC market benchmark (current price, 1h/4h change, and 15m MACD/RSI)\n")
@@ -838,6 +844,11 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 				btcData.CurrentPrice, btcData.PriceChange1h, btcData.PriceChange4h,
 				btcTF, btcData.CurrentMACD, btcTF, btcData.CurrentRSI7))
 		}
+	}
+
+	if block := market.FormatMacroETFContext(ctx.MacroETF); block != "" {
+		sb.WriteString(block)
+		sb.WriteString("\n")
 	}
 
 	// Account information
