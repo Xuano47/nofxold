@@ -810,10 +810,17 @@ func (e *StrategyEngine) writeAvailableIndicators(sb *strings.Builder) {
 	}
 
 	if indicators.EnableLiqMap {
-		sb.WriteString("- 24H Liquidation Map (total long/short volume, nearest liquidation bands, largest liquidation pools) & Global Spot ETF / Macro Calendar (ByKaranteli)\n")
+		sb.WriteString("- 24H Liquidation Map (total long/short volume, nearest liquidation bands, largest liquidation pools)\n")
 	}
-	if indicators.IsBTCBenchmarkEnabled() {
-		sb.WriteString("- BTC market benchmark (current price, 1h/4h change, and 15m MACD/RSI)\n")
+	if indicators.IsBTCBenchmarkEnabled() || indicators.EnableLiqMap {
+		var ctxParts []string
+		if indicators.IsBTCBenchmarkEnabled() {
+			ctxParts = append(ctxParts, "BTC market benchmark")
+		}
+		if indicators.EnableLiqMap {
+			ctxParts = append(ctxParts, "Global Spot ETF net flows & Macro Calendar")
+		}
+		sb.WriteString("- Market Context (" + strings.Join(ctxParts, ", ") + ")\n")
 	}
 }
 

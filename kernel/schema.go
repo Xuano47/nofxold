@@ -507,8 +507,7 @@ func getSchemaPromptZH() string {
 	prompt += "- **峰值盈亏与回撤 (Peak PnL / Drawdown)**: 该持仓历史达到的最高浮盈%及当前从峰值的回落幅度\n"
 	prompt += "- **持仓记录 (Entry reason / Last cycle)**: 分别为该持仓开仓时你输出的 `thesis` 和上一轮你输出的 `status_note`\n"
 	prompt += "- **平仓原因 (Reason)**: `stop_loss`（止损触发）/ `take_profit`（止盈触发）/ `ai_close`（AI 主动平仓）/ `sync`（交易所同步平仓，无法归类时兜底）\n"
-	prompt += "- **顶部 BTC 行**: BTC 现价、1h/4h 涨跌幅及 15m MACD/RSI，作为大盘参考\n"
-	prompt += "- **现货 ETF 与宏观日历 (Macro & ETF Context)**: `Spot ETF Net Flow` 为美国现货 ETF 最近已结算交易日净申购/流出；`Macro Calendar` 为 FOMC/CPI/NFP 预定日程倒计时\n"
+	prompt += "- **大盘与宏观背景 (Market Context)**: `BTC Benchmark` 为全市场大盘参考（非候选开单标的，周期见行内标签）；`Spot ETF Net Flow` 为美国现货 ETF 最近已结算交易日净申购/流出；`Macro Calendar` 为 FOMC/CPI/NFP 预定日程倒计时\n"
 	prompt += "*(常规交易所字段如总权益 Equity、可用余额 Balance、杠杆 Leverage、占用保证金 Margin、强平价 Liq Price 等均遵循标准口径)*\n"
 	return prompt
 }
@@ -527,8 +526,7 @@ func getSchemaPromptEN() string {
 	prompt += "- **Peak PnL & Drawdown**: Historical max unrealized PnL% of active position, and pullback from peak\n"
 	prompt += "- **Position Memory (Entry reason / Last cycle)**: Your opening `thesis` and your previous cycle `status_note` for that position\n"
 	prompt += "- **Close Reason (Reason)**: `stop_loss` (stop-loss hit) / `take_profit` (take-profit hit) / `ai_close` (AI-initiated close) / `sync` (exchange sync fallback when unattributed)\n"
-	prompt += "- **Top BTC Benchmark Line**: BTC spot price, 1h/4h % change, and 15m MACD/RSI as market context\n"
-	prompt += "- **Macro & ETF Context**: `Spot ETF Net Flow` is latest finalized US spot ETF net inflow/outflow; `Macro Calendar` shows upcoming FOMC/CPI/NFP scheduled dates\n"
+	prompt += "- **Market Context**: `BTC Benchmark` is the broad market reference (not a candidate signal; timeframes labeled inline); `Spot ETF Net Flow` is latest finalized US spot ETF net inflow/outflow; `Macro Calendar` shows upcoming FOMC/CPI/NFP scheduled dates\n"
 	prompt += "*(Standard exchange fields such as Equity, Balance, Leverage, Margin, and Liquidation Price follow standard specifications)*\n"
 	return prompt
 }
