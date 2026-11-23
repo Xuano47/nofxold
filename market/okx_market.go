@@ -58,7 +58,9 @@ func baseCoinFromSymbol(symbol string) string {
 func toOKXBar(interval string) string {
 	tf := strings.ToLower(strings.TrimSpace(interval))
 	switch tf {
-	case "1h", "2h", "4h", "6h", "12h", "1d":
+	case "1d":
+		return "1Dutc"
+	case "1h", "2h", "4h", "6h", "12h":
 		return strings.ToUpper(tf)
 	default:
 		return tf

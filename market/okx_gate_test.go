@@ -18,6 +18,9 @@ func TestOKXAndGateHelpers(t *testing.T) {
 	if got := toOKXBar("15m"); got != "15m" {
 		t.Fatalf("toOKXBar(15m): want 15m, got %s", got)
 	}
+	if got := toOKXBar("1d"); got != "1Dutc" {
+		t.Fatalf("toOKXBar(1d): want 1Dutc, got %s", got)
+	}
 	if got := toGateContract("SOLUSDT"); got != "SOL_USDT" {
 		t.Fatalf("toGateContract: want SOL_USDT, got %s", got)
 	}
