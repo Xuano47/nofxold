@@ -8,6 +8,7 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+	_ "modernc.org/sqlite"
 )
 
 // TestScenario represents a trading scenario to test
@@ -117,7 +118,10 @@ func runStandardTests(t *testing.T, exchangeName string) {
 	for _, scenario := range scenarios {
 		t.Run(scenario.Name, func(t *testing.T) {
 			// Setup database
-			db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+			db, err := gorm.Open(&sqlite.Dialector{
+				DriverName: "sqlite",
+				DSN:        ":memory:",
+			}, &gorm.Config{
 				Logger: logger.Default.LogMode(logger.Silent),
 			})
 			if err != nil {
@@ -201,7 +205,10 @@ func TestAllExchangesStandardScenarios(t *testing.T) {
 
 // TestPositionAccumulationBug tests that positions don't accumulate incorrectly
 func TestPositionAccumulationBug(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+	db, err := gorm.Open(&sqlite.Dialector{
+		DriverName: "sqlite",
+		DSN:        ":memory:",
+	}, &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
 	})
 	if err != nil {
@@ -286,7 +293,10 @@ func TestPositionAccumulationBug(t *testing.T) {
 
 // TestQuantityPrecision tests handling of quantity precision issues
 func TestQuantityPrecision(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+	db, err := gorm.Open(&sqlite.Dialector{
+		DriverName: "sqlite",
+		DSN:        ":memory:",
+	}, &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
 	})
 	if err != nil {

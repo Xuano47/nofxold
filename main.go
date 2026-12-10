@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"nofx/api"
 	"nofx/auth"
 	"nofx/config"
@@ -19,15 +20,45 @@ import (
 )
 
 func main() {
+	var (
+		standaloneEnvCreated bool
+		standaloneEnvPath    string
+		standaloneWorkDir    string
+		standaloneInitErr    error
+	)
+	if standaloneMode {
+		standaloneEnvCreated, standaloneEnvPath, standaloneWorkDir, standaloneInitErr = prepareStandaloneWorkingDir()
+	}
+
 	// Load .env environment variables
 	_ = godotenv.Load()
+	if standaloneMode && os.Getenv("API_SERVER_PORT") == "" {
+		_ = os.Setenv("API_SERVER_PORT", "3000")
+	}
 
 	// Initialize logger
 	logger.Init(nil)
 
-	logger.Info("╔════════════════════════════════════════════════════════════╗")
-	logger.Info("║           🚀 NOFX - AI-Powered Trading System              ║")
-	logger.Info("╚════════════════════════════════════════════════════════════╝")
+	if standaloneMode {
+		logger.Info("╔════════════════════════════════════════════════════════════╗")
+		logger.Info("║         🚀 nofxold - Standalone AI Trading Terminal        ║")
+		logger.Info("╚════════════════════════════════════════════════════════════╝")
+		if standaloneInitErr != nil {
+			logger.Errorf("❌ Failed to initialize standalone workspace: %v", standaloneInitErr)
+			pauseBeforeExitOnWindows()
+			os.Exit(1)
+		}
+		if standaloneEnvCreated {
+			logger.Infof("🆕 Generated initial standalone config: %s", standaloneEnvPath)
+		}
+		if standaloneWorkDir != "" {
+			logger.Infof("📂 Working directory: %s", standaloneWorkDir)
+		}
+	} else {
+		logger.Info("╔════════════════════════════════════════════════════════════╗")
+		logger.Info("║           🚀 NOFX - AI-Powered Trading System              ║")
+		logger.Info("╚════════════════════════════════════════════════════════════╝")
+	}
 
 	// Initialize global configuration (loaded from .env)
 	config.Init()
@@ -124,27 +155,46 @@ func main() {
 		}
 	}
 
-	// Start API server
+	// Start API server (and mount embedded WebUI when built in standalone mode)
 	server := api.NewServer(traderManager, st, cryptoService, cfg.APIServerPort)
+	if webFS := getEmbeddedWebFS(); webFS != nil {
+		server.MountStaticFS(webFS)
+	}
+
+	errCh := make(chan error, 1)
 	go func() {
-		if err := server.Start(); err != nil {
-			logger.Fatalf("❌ Failed to start API server: %v", err)
-		}
+		errCh <- server.StartWithReady(func() {
+			if standaloneMode {
+				url := fmt.Sprintf("http://127.0.0.1:%d", cfg.APIServerPort)
+				logger.Infof("🌐 WebUI ready at %s", url)
+				if wd, wdErr := os.Getwd(); wdErr == nil {
+					logger.Infof("📁 Config: %s | Database: %s", filepath.Join(wd, ".env"), filepath.Join(wd, cfg.DBPath))
+				}
+				go openBrowser(url)
+			}
+		})
 	}()
 
-	// Wait for interrupt signal
+	// Wait for interrupt signal or server startup error
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 
 	logger.Info("✅ System started successfully, waiting for trading commands...")
 	logger.Info("📌 Tip: Use Ctrl+C to stop the system")
 
-	<-quit
-	logger.Info("📴 Shutdown signal received, closing system...")
-
-	// Stop all traders
-	traderManager.StopAll()
-	logger.Info("✅ System shut down safely")
+	select {
+	case err := <-errCh:
+		if err != nil {
+			logger.Errorf("❌ Failed to start API server: %v", err)
+			pauseBeforeExitOnWindows()
+			os.Exit(1)
+		}
+	case <-quit:
+		logger.Info("📴 Shutdown signal received, closing system...")
+		_ = server.Shutdown()
+		traderManager.StopAll()
+		logger.Info("✅ System shut down safely")
+	}
 }
 
 // initInstallationID initializes the anonymous installation ID for experience improvement
