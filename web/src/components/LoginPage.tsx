@@ -83,7 +83,7 @@ export function LoginPage() {
             className="flex items-center gap-2 text-slate-600 hover:text-slate-900 transition-colors group px-3.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-white shadow-sm"
           >
             <div className="w-2 h-2 rounded-full bg-slate-400 group-hover:bg-blue-600 transition-colors"></div>
-            <span className="text-xs font-semibold uppercase tracking-wider">&lt; {pickLang(language, { zh: '返回首页', en: 'Back to Home', ja: 'ホームに戻る' })}</span>
+            <span className="text-xs font-semibold uppercase tracking-wider">&lt; {pickLang(language, { zh: '返回首页', en: 'Back to Home', ja: 'ホームに戻る', ko: '홈으로 돌아가기' })}</span>
           </button>
         </div>
 
@@ -95,7 +95,7 @@ export function LoginPage() {
             </span>
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 mb-1">
-            {pickLang(language, { zh: '用户登录', en: 'Sign In', ja: 'ログイン' })}
+            {pickLang(language, { zh: '用户登录', en: 'Sign In', ja: 'ログイン', ko: '로그인' })}
           </h1>
           <p className="text-slate-500 text-xs tracking-wider uppercase font-medium">
             Financial Trading Terminal
@@ -110,7 +110,7 @@ export function LoginPage() {
               <div
                 className="w-2.5 h-2.5 rounded-full bg-slate-300 hover:bg-red-400 cursor-pointer transition-colors"
                 onClick={() => window.location.href = '/'}
-                title={pickLang(language, { zh: '关闭 / 返回首页', en: 'Close / Back to Home', ja: '閉じる / ホームに戻る' })}
+                title={pickLang(language, { zh: '关闭 / 返回首页', en: 'Close / Back to Home', ja: '閉じる / ホームに戻る', ko: '닫기 / 홈으로 돌아가기' })}
               ></div>
               <div className="w-2.5 h-2.5 rounded-full bg-slate-200"></div>
               <div className="w-2.5 h-2.5 rounded-full bg-slate-200"></div>
@@ -147,8 +147,8 @@ export function LoginPage() {
                   className="w-full bg-blue-600 text-white font-bold py-3 px-4 rounded-xl text-sm tracking-wide uppercase hover:bg-blue-700 transition-all transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed shadow-md"
                 >
                   {loading
-                    ? pickLang(language, { zh: '正在验证...', en: 'Verifying...', ja: '認証中...' })
-                    : pickLang(language, { zh: '确认登录', en: 'Sign In', ja: 'ログイン確認' })}
+                    ? pickLang(language, { zh: '正在验证...', en: 'Verifying...', ja: '認証中...', ko: '확인 중...' })
+                    : pickLang(language, { zh: '确认登录', en: 'Sign In', ja: 'ログイン確認', ko: '로그인 확인' })}
                 </button>
               </form>
             ) : (
@@ -212,10 +212,10 @@ export function LoginPage() {
                   className="w-full bg-blue-600 text-white font-bold py-3 px-4 rounded-xl text-sm tracking-wide hover:bg-blue-700 transition-all transform active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed shadow-md flex items-center justify-center gap-2 group"
                 >
                   {loading ? (
-                    <span className="animate-pulse">{pickLang(language, { zh: '登录中...', en: 'Signing in...', ja: 'ログイン中...' })}</span>
+                    <span className="animate-pulse">{pickLang(language, { zh: '登录中...', en: 'Signing in...', ja: 'ログイン中...', ko: '로그인 중...' })}</span>
                   ) : (
                     <>
-                      <span>{pickLang(language, { zh: '登录', en: 'Sign In', ja: 'ログイン' })}</span>
+                      <span>{pickLang(language, { zh: '登录', en: 'Sign In', ja: 'ログイン', ko: '로그인' })}</span>
                       <span className="group-hover:translate-x-1 transition-transform">-&gt;</span>
                     </>
                   )}
@@ -235,12 +235,12 @@ export function LoginPage() {
         {!adminMode && registrationEnabled && (
           <div className="text-center mt-6 space-y-3">
             <p className="text-xs text-slate-500">
-              {pickLang(language, { zh: '还没有账号？', en: "Don't have an account?", ja: 'アカウントをお持ちでないですか？' })}{' '}
+              {pickLang(language, { zh: '还没有账号？', en: "Don't have an account?", ja: 'アカウントをお持ちでないですか？', ko: '계정이 없으신가요?' })}{' '}
               <button
                 onClick={() => window.location.href = '/register'}
                 className="text-blue-600 font-semibold hover:underline transition-colors ml-1"
               >
-                {pickLang(language, { zh: '立即注册', en: 'Sign Up', ja: '新規登録' })}
+                {pickLang(language, { zh: '立即注册', en: 'Sign Up', ja: '新規登録', ko: '지금 가입하기' })}
               </button>
             </p>
           </div>

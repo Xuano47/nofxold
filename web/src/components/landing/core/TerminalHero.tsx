@@ -74,6 +74,23 @@ export default function TerminalHero({ onLoginClick }: TerminalHeroProps) {
                 title: '自律リスク保護',
                 desc: 'リアルタイムのエクスポージャー監視、建玉制限、サーキットブレーカー'
             }
+        ],
+        ko: [
+            {
+                icon: Bot,
+                title: '멀티 모델 AI 인텔리전스',
+                desc: 'DeepSeek·Claude·OpenAI의 협업 추론 기반 자율 전략 판단'
+            },
+            {
+                icon: Zap,
+                title: '통합 거래소 허브',
+                desc: '주요 거래소를 지원하는 고속 자동 주문 체결 및 자산 동기화'
+            },
+            {
+                icon: ShieldCheck,
+                title: '자율 리스크 방어',
+                desc: '실시간 익스포저 추적, 포지션 한도 및 서킷 브레이커'
+            }
         ]
     })
 
@@ -118,6 +135,7 @@ export default function TerminalHero({ onLoginClick }: TerminalHeroProps) {
                         zh: '自主多模型AI交易系统。',
                         en: 'Autonomous Multi-Model AI Trading System.',
                         ja: '自律型マルチモデルAIトレードシステム。',
+                        ko: '자율형 멀티 모델 AI 트레이딩 시스템.',
                     })}
                 </motion.p>
 
@@ -132,7 +150,7 @@ export default function TerminalHero({ onLoginClick }: TerminalHeroProps) {
                         onClick={handlePrimaryClick}
                         className="w-full sm:w-auto flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-8 py-3.5 font-bold font-mono text-sm tracking-wider rounded-xl shadow-md transition-all duration-200"
                     >
-                        <span>{pickLang(language, { zh: '进入交易控制台', en: 'ENTER DASHBOARD', ja: 'ダッシュボードへ' })}</span>
+                        <span>{pickLang(language, { zh: '进入交易控制台', en: 'ENTER DASHBOARD', ja: 'ダッシュボードへ', ko: '대시보드로 이동' })}</span>
                         <ArrowRight className="w-4 h-4" />
                     </button>
                 </motion.div>

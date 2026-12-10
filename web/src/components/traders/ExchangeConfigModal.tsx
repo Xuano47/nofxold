@@ -262,6 +262,7 @@ export function ExchangeConfigModal({
         zh: `复制失败: ${ip}`,
         en: `Copy failed: ${ip}`,
         ja: `コピーに失敗しました: ${ip}`,
+        ko: `복사 실패: ${ip}`,
       }))
     }
   }
@@ -313,6 +314,7 @@ export function ExchangeConfigModal({
         zh: '请输入账户名称',
         en: 'Please enter account name',
         ja: 'アカウント名を入力してください',
+        ko: '계정 이름을 입력해 주세요',
       }))
       return
     }
@@ -350,6 +352,7 @@ export function ExchangeConfigModal({
     zh: ['选择交易所', '配置账户'],
     en: ['Select Exchange', 'Configure'],
     ja: ['取引所を選択', 'アカウント設定'],
+    ko: ['거래소 선택', '계정 설정'],
   })
   const cexExchanges = SUPPORTED_EXCHANGE_TEMPLATES.filter(t => t.type === 'cex')
   const dexExchanges = SUPPORTED_EXCHANGE_TEMPLATES.filter(t => t.type === 'dex')
@@ -422,13 +425,13 @@ export function ExchangeConfigModal({
               {/* Exchange Grid */}
               <div className="space-y-4">
                 <div className="text-sm font-semibold text-slate-800">
-                  {pickLang(language, { zh: '选择您的交易所', en: 'Choose Your Exchange', ja: '取引所を選択' })}
+                  {pickLang(language, { zh: '选择您的交易所', en: 'Choose Your Exchange', ja: '取引所を選択', ko: '거래소 선택' })}
                 </div>
 
                 {/* CEX */}
                 <div className="space-y-3">
                   <div className="text-xs font-semibold uppercase tracking-wide text-blue-600">
-                    {pickLang(language, { zh: '中心化交易所 (CEX)', en: 'Centralized Exchanges', ja: '中央集権型取引所 (CEX)' })}
+                    {pickLang(language, { zh: '中心化交易所 (CEX)', en: 'Centralized Exchanges', ja: '中央集権型取引所 (CEX)', ko: '중앙화 거래소 (CEX)' })}
                   </div>
                   <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
                     {cexExchanges.map((template) => (
@@ -446,7 +449,7 @@ export function ExchangeConfigModal({
                 {/* DEX */}
                 <div className="space-y-3">
                   <div className="text-xs font-semibold uppercase tracking-wide text-purple-600">
-                    {pickLang(language, { zh: '去中心化交易所 (DEX)', en: 'Decentralized Exchanges', ja: '分散型取引所 (DEX)' })}
+                    {pickLang(language, { zh: '去中心化交易所 (DEX)', en: 'Decentralized Exchanges', ja: '分散型取引所 (DEX)', ko: '탈중앙화 거래소 (DEX)' })}
                   </div>
                   <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
                     {dexExchanges.map((template) => (
@@ -486,7 +489,7 @@ export function ExchangeConfigModal({
                 >
                   <UserPlus className="w-4 h-4 text-blue-600" />
                   <span className="text-sm font-medium text-blue-600">
-                    {pickLang(language, { zh: '前往官网', en: 'Official Site', ja: '公式サイトへ' })}
+                    {pickLang(language, { zh: '前往官网', en: 'Official Site', ja: '公式サイトへ', ko: '공식 사이트' })}
                   </span>
                 </a>
               </div>
@@ -495,13 +498,13 @@ export function ExchangeConfigModal({
               <div className="space-y-2">
                 <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
                   <Key className="w-4 h-4 text-blue-600" />
-                  {pickLang(language, { zh: '账户名称', en: 'Account Name', ja: 'アカウント名' })} *
+                  {pickLang(language, { zh: '账户名称', en: 'Account Name', ja: 'アカウント名', ko: '계정 이름' })} *
                 </label>
                 <input
                   type="text"
                   value={accountName}
                   onChange={(e) => setAccountName(e.target.value)}
-                  placeholder={pickLang(language, { zh: '例如：主账户、套利账户', en: 'e.g., Main Account', ja: '例：メインアカウント' })}
+                  placeholder={pickLang(language, { zh: '例如：主账户、套利账户', en: 'e.g., Main Account', ja: '例：メインアカウント', ko: '예: 메인 계정' })}
                   className="w-full px-4 py-3 rounded-xl text-base bg-white border border-[#E2E8F0] text-slate-900 focus:border-blue-500 focus:outline-none"
                   required
                 />
@@ -523,6 +526,7 @@ export function ExchangeConfigModal({
                               zh: '币安用户必读：使用「现货与合约交易」API',
                               en: 'Use "Spot & Futures Trading" API',
                               ja: 'Binanceユーザー必読：「現物・先物取引」APIを使用',
+                              ko: 'Binance 사용자 필독: "현물 및 선물 거래" API 사용',
                             })}
                           </span>
                         </div>
@@ -537,7 +541,7 @@ export function ExchangeConfigModal({
                             className="inline-flex items-center gap-1 hover:underline text-blue-600"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            {pickLang(language, { zh: '查看官方教程', en: 'View Tutorial', ja: '公式ガイドを見る' })} <ExternalLink className="w-3 h-3" />
+                            {pickLang(language, { zh: '查看官方教程', en: 'View Tutorial', ja: '公式ガイドを見る', ko: '공식 가이드 보기' })} <ExternalLink className="w-3 h-3" />
                           </a>
                         </div>
                       )}
@@ -697,13 +701,14 @@ export function ExchangeConfigModal({
                       <span style={{ fontSize: '16px' }}>🔐</span>
                       <div>
                         <div className="text-sm font-semibold mb-1 text-blue-900">
-                          {pickLang(language, { zh: 'Lighter API Key 配置', en: 'Lighter API Key Setup', ja: 'Lighter APIキー設定' })}
+                          {pickLang(language, { zh: 'Lighter API Key 配置', en: 'Lighter API Key Setup', ja: 'Lighter APIキー設定', ko: 'Lighter API 키 설정' })}
                         </div>
                         <div className="text-xs text-slate-600">
                           {pickLang(language, {
                             zh: '请在 Lighter 网站生成 API Key',
                             en: 'Generate an API Key on Lighter website',
                             ja: 'Lighter公式サイトでAPIキーを生成してください',
+                            ko: 'Lighter 웹사이트에서 API 키를 생성하세요',
                           })}
                         </div>
                       </div>
@@ -722,11 +727,12 @@ export function ExchangeConfigModal({
                   </div>
                   <div className="space-y-2">
                     <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
-                      {pickLang(language, { zh: 'API Key 索引', en: 'API Key Index', ja: 'APIキーインデックス' })}
+                      {pickLang(language, { zh: 'API Key 索引', en: 'API Key Index', ja: 'APIキーインデックス', ko: 'API 키 인덱스' })}
                       <Tooltip content={pickLang(language, {
                         zh: 'API Key 索引从0开始',
                         en: 'API Key index starts from 0',
                         ja: 'APIキーインデックスは0から始まります',
+                        ko: 'API 키 인덱스는 0부터 시작합니다',
                       })}>
                         <HelpCircle className="w-4 h-4 cursor-help text-blue-600" />
                       </Tooltip>
@@ -739,14 +745,14 @@ export function ExchangeConfigModal({
               {/* Buttons */}
               <div className="flex gap-3 pt-4">
                 <button type="button" onClick={handleBack} className="flex-1 px-4 py-3 rounded-xl text-sm font-semibold transition-all bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300">
-                  {editingExchangeId ? t('cancel', language) : pickLang(language, { zh: '返回', en: 'Back', ja: '戻る' })}
+                  {editingExchangeId ? t('cancel', language) : pickLang(language, { zh: '返回', en: 'Back', ja: '戻る', ko: '뒤로' })}
                 </button>
                 <button
                   type="submit"
                   disabled={isSaving || !accountName.trim()}
                   className="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-bold transition-all hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed bg-blue-600 hover:bg-blue-700 text-white shadow-sm"
                 >
-                  {isSaving ? (t('saving', language) || pickLang(language, { zh: '保存中...', en: 'Saving...', ja: '保存中...' })) : (
+                  {isSaving ? (t('saving', language) || pickLang(language, { zh: '保存中...', en: 'Saving...', ja: '保存中...', ko: '저장 중...' })) : (
                     <>{t('saveConfig', language)} <ArrowRight className="w-4 h-4" /></>
                   )}
                 </button>

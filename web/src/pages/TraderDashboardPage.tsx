@@ -165,12 +165,13 @@ export function TraderDashboardPage({
             zh: `确定要平仓 ${symbol} ${side === 'LONG' ? '多仓' : '空仓'} 吗？`,
             en: `Are you sure you want to close ${symbol} ${side === 'LONG' ? 'LONG' : 'SHORT'} position?`,
             ja: `${symbol} ${side === 'LONG' ? 'ロング' : 'ショート'}ポジションを決済してもよろしいですか？`,
+            ko: `${symbol} ${side === 'LONG' ? '롱' : '숏'} 포지션을 청산하시겠습니까?`,
         })
 
         const confirmed = await confirmToast(confirmMsg, {
-            title: pickLang(language, { zh: '确认平仓', en: 'Confirm Close', ja: '決済の確認' }),
-            okText: pickLang(language, { zh: '确认', en: 'Confirm', ja: '確認' }),
-            cancelText: pickLang(language, { zh: '取消', en: 'Cancel', ja: 'キャンセル' }),
+            title: pickLang(language, { zh: '确认平仓', en: 'Confirm Close', ja: '決済の確認', ko: '청산 확인' }),
+            okText: pickLang(language, { zh: '确认', en: 'Confirm', ja: '確認', ko: '확인' }),
+            cancelText: pickLang(language, { zh: '取消', en: 'Cancel', ja: 'キャンセル', ko: '취소' }),
         })
 
         if (!confirmed) return
@@ -179,7 +180,7 @@ export function TraderDashboardPage({
         try {
             await api.closePosition(selectedTraderId, symbol, side)
             notify.success(
-                pickLang(language, { zh: '平仓成功', en: 'Position closed successfully', ja: '決済が完了しました' })
+                pickLang(language, { zh: '平仓成功', en: 'Position closed successfully', ja: '決済が完了しました', ko: '포지션이 청산되었습니다' })
             )
             // 使用 SWR mutate 刷新数据而非重新加载页面
             await Promise.all([
@@ -190,7 +191,7 @@ export function TraderDashboardPage({
             const errorMsg =
                 err instanceof Error
                     ? err.message
-                    : pickLang(language, { zh: '平仓失败', en: 'Failed to close position', ja: '決済に失敗しました' })
+                    : pickLang(language, { zh: '平仓失败', en: 'Failed to close position', ja: '決済に失敗しました', ko: '포지션 청산에 실패했습니다' })
             notify.error(errorMsg)
         } finally {
             setClosingPosition(null)
@@ -224,20 +225,21 @@ export function TraderDashboardPage({
                         </svg>
                     </div>
                     <h2 className="text-2xl font-bold mb-3 text-nofx-text-main">
-                        {pickLang(language, { zh: '无法连接到服务器', en: 'Connection Failed', ja: 'サーバーに接続できません' })}
+                        {pickLang(language, { zh: '无法连接到服务器', en: 'Connection Failed', ja: 'サーバーに接続できません', ko: '서버에 연결할 수 없습니다' })}
                     </h2>
                     <p className="text-base mb-6 text-nofx-text-muted">
                         {pickLang(language, {
                             zh: '请确认后端服务已启动。',
                             en: 'Please check if the backend service is running.',
                             ja: 'バックエンドサービスが起動しているか確認してください。',
+                            ko: '백엔드 서비스가 실행 중인지 확인해 주세요.',
                         })}
                     </p>
                     <button
                         onClick={() => window.location.reload()}
                         className="px-6 py-3 rounded-lg font-semibold transition-all hover:scale-105 active:scale-95 nofx-glass border border-nofx-gold/30 text-nofx-gold hover:bg-nofx-gold/10"
                     >
-                        {pickLang(language, { zh: '重试', en: 'Retry', ja: '再試行' })}
+                        {pickLang(language, { zh: '重试', en: 'Retry', ja: '再試行', ko: '다시 시도' })}
                     </button>
                 </div>
             </div>
@@ -367,8 +369,8 @@ export function TraderDashboardPage({
                                                 className="p-1 rounded hover:bg-slate-200 transition-colors"
                                                 title={
                                                     showWalletAddress
-                                                        ? pickLang(language, { zh: '隐藏地址', en: 'Hide address', ja: 'アドレスを非表示' })
-                                                        : pickLang(language, { zh: '显示完整地址', en: 'Show full address', ja: '全アドレスを表示' })
+                                                        ? pickLang(language, { zh: '隐藏地址', en: 'Hide address', ja: 'アドレスを非表示', ko: '주소 숨기기' })
+                                                        : pickLang(language, { zh: '显示完整地址', en: 'Show full address', ja: '全アドレスを表示', ko: '전체 주소 보기' })
                                                 }
                                             >
                                                 {showWalletAddress ? (
@@ -381,7 +383,7 @@ export function TraderDashboardPage({
                                                 type="button"
                                                 onClick={handleCopyAddress}
                                                 className="p-1 rounded hover:bg-slate-200 transition-colors"
-                                                title={pickLang(language, { zh: '复制地址', en: 'Copy address', ja: 'アドレスをコピー' })}
+                                                title={pickLang(language, { zh: '复制地址', en: 'Copy address', ja: 'アドレスをコピー', ko: '주소 복사' })}
                                             >
                                                 {copiedAddress ? (
                                                     <Check className="w-3.5 h-3.5 text-green-600" />
@@ -392,7 +394,7 @@ export function TraderDashboardPage({
                                         </>
                                     ) : (
                                         <span className="text-xs text-slate-500">
-                                            {pickLang(language, { zh: '未配置地址', en: 'No address configured', ja: 'アドレス未設定' })}
+                                            {pickLang(language, { zh: '未配置地址', en: 'No address configured', ja: 'アドレス未設定', ko: '설정된 주소 없음' })}
                                         </span>
                                     )}
                                 </div>
@@ -534,15 +536,15 @@ export function TraderDashboardPage({
                                                 <tr>
                                                     <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-left">{t('symbol', language)}</th>
                                                     <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-center">{t('side', language)}</th>
-                                                    <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-center">{pickLang(language, { zh: '操作', en: 'Action', ja: '操作' })}</th>
-                                                    <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-right hidden md:table-cell" title={t('entryPrice', language)}>{pickLang(language, { zh: '入场价', en: 'Entry', ja: '建値' })}</th>
-                                                    <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-right hidden md:table-cell" title={t('markPrice', language)}>{pickLang(language, { zh: '标记价', en: 'Mark', ja: 'マーク' })}</th>
-                                                    <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-right" title={t('quantity', language)}>{pickLang(language, { zh: '数量', en: 'Qty', ja: '数量' })}</th>
-                                                    <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-right hidden md:table-cell" title={t('positionValue', language)}>{pickLang(language, { zh: '价值', en: 'Value', ja: '価値' })}</th>
-                                                    <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-center hidden md:table-cell" title={t('leverage', language)}>{pickLang(language, { zh: '杠杆', en: 'Lev.', ja: 'レバ' })}</th>
-                                                    <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-right" title={pickLang(language, { zh: '浮盈 (USDT)', en: 'Unrealized PnL (USDT)', ja: '未実現損益 (USDT)' })}>{pickLang(language, { zh: '浮盈', en: 'uPnL', ja: '含み損益' })}</th>
-                                                    <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-right hidden md:table-cell" title={t('liqPrice', language)}>{pickLang(language, { zh: '强平价', en: 'Liq.', ja: '清算価格' })}</th>
-                                                    <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-right hidden md:table-cell" title={pickLang(language, { zh: '止盈价 (绿) / 止损价 (红)', en: 'Take Profit (Green) / Stop Loss (Red)', ja: '利確 (緑) / 損切り (赤)' })}>{pickLang(language, { zh: '止盈 / 止损', en: 'TP / SL', ja: 'TP / SL' })}</th>
+                                                    <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-center">{pickLang(language, { zh: '操作', en: 'Action', ja: '操作', ko: '작업' })}</th>
+                                                    <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-right hidden md:table-cell" title={t('entryPrice', language)}>{pickLang(language, { zh: '入场价', en: 'Entry', ja: '建値', ko: '진입가' })}</th>
+                                                    <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-right hidden md:table-cell" title={t('markPrice', language)}>{pickLang(language, { zh: '标记价', en: 'Mark', ja: 'マーク', ko: '마크 가격' })}</th>
+                                                    <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-right" title={t('quantity', language)}>{pickLang(language, { zh: '数量', en: 'Qty', ja: '数量', ko: '수량' })}</th>
+                                                    <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-right hidden md:table-cell" title={t('positionValue', language)}>{pickLang(language, { zh: '价值', en: 'Value', ja: '価値', ko: '가치' })}</th>
+                                                    <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-center hidden md:table-cell" title={t('leverage', language)}>{pickLang(language, { zh: '杠杆', en: 'Lev.', ja: 'レバ', ko: '레버리지' })}</th>
+                                                    <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-right" title={pickLang(language, { zh: '浮盈 (USDT)', en: 'Unrealized PnL (USDT)', ja: '未実現損益 (USDT)', ko: '미실현 손익 (USDT)' })}>{pickLang(language, { zh: '浮盈', en: 'uPnL', ja: '含み損益', ko: '미실현 손익' })}</th>
+                                                    <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-right hidden md:table-cell" title={t('liqPrice', language)}>{pickLang(language, { zh: '强平价', en: 'Liq.', ja: '清算価格', ko: '청산가' })}</th>
+                                                    <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-right hidden md:table-cell" title={pickLang(language, { zh: '止盈价 (绿) / 止损价 (红)', en: 'Take Profit (Green) / Stop Loss (Red)', ja: '利確 (緑) / 損切り (赤)', ko: '익절 (초록) / 손절 (빨강)' })}>{pickLang(language, { zh: '止盈 / 止损', en: 'TP / SL', ja: 'TP / SL', ko: 'TP / SL' })}</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
@@ -570,14 +572,14 @@ export function TraderDashboardPage({
                                                                 }}
                                                                 disabled={closingPosition === pos.symbol}
                                                                 className="inline-flex items-center gap-1 px-2 py-1 rounded text-[10px] font-semibold transition-all hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed mx-auto bg-red-50 text-red-600 border border-red-200 hover:bg-red-100"
-                                                                title={pickLang(language, { zh: '平仓', en: 'Close Position', ja: 'ポジション決済' })}
+                                                                title={pickLang(language, { zh: '平仓', en: 'Close Position', ja: 'ポジション決済', ko: '포지션 청산' })}
                                                             >
                                                                 {closingPosition === pos.symbol ? (
                                                                     <Loader2 className="w-3 h-3 animate-spin" />
                                                                 ) : (
                                                                     <LogOut className="w-3 h-3" />
                                                                 )}
-                                                                {pickLang(language, { zh: '平仓', en: 'Close', ja: '決済' })}
+                                                                {pickLang(language, { zh: '平仓', en: 'Close', ja: '決済', ko: '청산' })}
                                                             </button>
                                                         </td>
                                                         <td className="px-2 py-3 font-mono whitespace-nowrap text-right text-slate-900 hidden md:table-cell">{formatPrice(pos.entry_price)}</td>
@@ -623,11 +625,12 @@ export function TraderDashboardPage({
                                                     zh: `显示 ${paginatedPositions.length} / ${totalPositions} 个持仓`,
                                                     en: `Showing ${paginatedPositions.length} of ${totalPositions} positions`,
                                                     ja: `${totalPositions}件中 ${paginatedPositions.length}件を表示`,
+                                                    ko: `전체 ${totalPositions}개 중 ${paginatedPositions.length}개 표시`,
                                                 })}
                                             </span>
                                             <div className="flex items-center gap-3">
                                                 <div className="flex items-center gap-2">
-                                                    <span>{pickLang(language, { zh: '每页', en: 'Per page', ja: '表示件数' })}:</span>
+                                                    <span>{pickLang(language, { zh: '每页', en: 'Per page', ja: '表示件数', ko: '페이지당' })}:</span>
                                                     <select
                                                         value={positionsPageSize}
                                                         onChange={(e) => setPositionsPageSize(Number(e.target.value))}

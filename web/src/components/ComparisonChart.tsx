@@ -21,11 +21,11 @@ import { BarChart3, TrendingUp, TrendingDown, Zap } from 'lucide-react'
 
 // Time period options: 1D, 3D, 7D, 30D, All
 const TIME_PERIODS = [
-  { key: '1d', hours: 24, label: { en: '1D', zh: '1天', ja: '1日' } },
-  { key: '3d', hours: 72, label: { en: '3D', zh: '3天', ja: '3日' } },
-  { key: '7d', hours: 168, label: { en: '7D', zh: '7天', ja: '7日' } },
-  { key: '30d', hours: 720, label: { en: '30D', zh: '30天', ja: '30日' } },
-  { key: 'all', hours: 0, label: { en: 'All', zh: '全部', ja: '全期間' } },
+  { key: '1d', hours: 24, label: { en: '1D', zh: '1天', ja: '1日', ko: '1일' } },
+  { key: '3d', hours: 72, label: { en: '3D', zh: '3天', ja: '3日', ko: '3일' } },
+  { key: '7d', hours: 168, label: { en: '7D', zh: '7天', ja: '7日', ko: '7일' } },
+  { key: '30d', hours: 720, label: { en: '30D', zh: '30天', ja: '30日', ko: '30일' } },
+  { key: 'all', hours: 0, label: { en: 'All', zh: '全部', ja: '全期間', ko: '전체' } },
 ]
 
 interface ComparisonChartProps {

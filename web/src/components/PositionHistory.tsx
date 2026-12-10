@@ -825,7 +825,7 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
             {/* Page size selector */}
             <div className="flex items-center gap-2">
               <span className="text-xs" style={{ color: '#64748B' }}>
-                {pickLang(language, { zh: '每页', en: 'Per page', ja: '表示件数' })}:
+                {pickLang(language, { zh: '每页', en: 'Per page', ja: '表示件数', ko: '페이지당' })}:
               </span>
               <select
                 value={pageSize}

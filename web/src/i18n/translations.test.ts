@@ -22,31 +22,34 @@ function extractPlaceholders(text: string): string[] {
     .sort()
 }
 
-describe('i18n translations parity (en / zh / ja)', () => {
+describe('i18n translations parity (en / zh / ja / ko)', () => {
   const enEntries = collectLeafEntries(translations.en)
   const jaEntries = collectLeafEntries(translations.ja)
+  const koEntries = collectLeafEntries(translations.ko)
   const zhEntries = collectLeafEntries(translations.zh)
 
   it('defines all supported languages and removes id', () => {
-    expect(Object.keys(translations).sort()).toEqual(['en', 'ja', 'zh'])
+    expect(Object.keys(translations).sort()).toEqual(['en', 'ja', 'ko', 'zh'])
   })
 
-  it('has identical leaf keys between en and ja without empty strings', () => {
+  it('has identical leaf keys between en, ja, and ko without empty strings', () => {
     const enKeys = Object.keys(enEntries).sort()
     const jaKeys = Object.keys(jaEntries).sort()
+    const koKeys = Object.keys(koEntries).sort()
 
     expect(jaKeys).toEqual(enKeys)
-    for (const key of jaKeys) {
+    expect(koKeys).toEqual(enKeys)
+    for (const key of enKeys) {
       expect(jaEntries[key].trim().length, `empty ja translation for ${key}`).toBeGreaterThan(0)
+      expect(koEntries[key].trim().length, `empty ko translation for ${key}`).toBeGreaterThan(0)
     }
   })
 
-  it('preserves all template placeholders between en and ja', () => {
+  it('preserves all template placeholders across en, ja, and ko', () => {
     for (const [key, enText] of Object.entries(enEntries)) {
-      const jaText = jaEntries[key]
-      expect(extractPlaceholders(jaText), `placeholder mismatch for ${key}`).toEqual(
-        extractPlaceholders(enText)
-      )
+      const expected = extractPlaceholders(enText)
+      expect(extractPlaceholders(jaEntries[key]), `ja placeholder mismatch for ${key}`).toEqual(expected)
+      expect(extractPlaceholders(koEntries[key]), `ko placeholder mismatch for ${key}`).toEqual(expected)
     }
   })
 
@@ -55,16 +58,18 @@ describe('i18n translations parity (en / zh / ja)', () => {
       expect(typeof zhEntries[key], `missing zh key ${key}`).toBe('string')
       expect(t(key, 'en')).toBe(enEntries[key])
       expect(t(key, 'ja')).toBe(jaEntries[key])
+      expect(t(key, 'ko')).toBe(koEntries[key])
       expect(t(key, 'zh')).toBe(zhEntries[key])
     }
   })
 
-  it('supports pickLang and getDateLocale across all three languages', () => {
-    const map = { zh: '中文', en: 'English', ja: '日本語' }
-    const langs: Language[] = ['zh', 'en', 'ja']
-    expect(langs.map((l) => pickLang(l, map))).toEqual(['中文', 'English', '日本語'])
+  it('supports pickLang and getDateLocale across all four languages', () => {
+    const map = { zh: '中文', en: 'English', ja: '日本語', ko: '한국어' }
+    const langs: Language[] = ['zh', 'en', 'ja', 'ko']
+    expect(langs.map((l) => pickLang(l, map))).toEqual(['中文', 'English', '日本語', '한국어'])
     expect(getDateLocale('zh')).toBe('zh-CN')
     expect(getDateLocale('en')).toBe('en-US')
     expect(getDateLocale('ja')).toBe('ja-JP')
+    expect(getDateLocale('ko')).toBe('ko-KR')
   })
 })

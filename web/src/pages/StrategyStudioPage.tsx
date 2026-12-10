@@ -35,7 +35,7 @@ import { confirmToast, notify } from '../lib/notify'
 import { CoinSourceEditor } from '../components/strategy/CoinSourceEditor'
 import { IndicatorEditor } from '../components/strategy/IndicatorEditor'
 import { RiskControlEditor } from '../components/strategy/RiskControlEditor'
-import { SystemPromptEditor, defaultSystemPromptJa } from '../components/strategy/SystemPromptEditor'
+import { SystemPromptEditor, defaultSystemPromptJa, defaultSystemPromptKo } from '../components/strategy/SystemPromptEditor'
 import { GridConfigEditor, defaultGridConfig } from '../components/strategy/GridConfigEditor'
 import { DeepVoidBackground } from '../components/DeepVoidBackground'
 
@@ -156,7 +156,7 @@ export function StrategyStudioPage() {
     if (!token) return
     try {
       const configResponse = await fetch(
-        `${API_BASE}/api/strategies/default-config?lang=${language === 'ja' ? 'en' : language}`,
+        `${API_BASE}/api/strategies/default-config?lang=${language === 'zh' ? 'zh' : 'en'}`,
         { headers: { Authorization: `Bearer ${token}` } }
       )
       const fetchedDefaultConfig = await configResponse.json()
@@ -167,12 +167,19 @@ export function StrategyStudioPage() {
               language: 'ja' as const,
               system_prompt: defaultSystemPromptJa,
             }
-          : fetchedDefaultConfig
+          : language === 'ko'
+            ? {
+                ...fetchedDefaultConfig,
+                language: 'ko' as const,
+                system_prompt: defaultSystemPromptKo,
+              }
+            : fetchedDefaultConfig
 
       const newStrategyName = pickLang(language, {
         zh: '新策略',
         en: 'New Strategy',
         ja: '新規戦略',
+        ko: '새 전략',
       })
 
       const response = await fetch(`${API_BASE}/api/strategies`, {
@@ -223,11 +230,12 @@ export function StrategyStudioPage() {
         zh: '确定删除此策略？',
         en: 'Delete this strategy?',
         ja: 'この戦略を削除しますか？',
+        ko: '이 전략을 삭제하시겠습니까?',
       }),
       {
-        title: pickLang(language, { zh: '确认删除', en: 'Confirm Delete', ja: '削除の確認' }),
-        okText: pickLang(language, { zh: '删除', en: 'Delete', ja: '削除' }),
-        cancelText: pickLang(language, { zh: '取消', en: 'Cancel', ja: 'キャンセル' }),
+        title: pickLang(language, { zh: '确认删除', en: 'Confirm Delete', ja: '削除の確認', ko: '삭제 확인' }),
+        okText: pickLang(language, { zh: '删除', en: 'Delete', ja: '削除', ko: '삭제' }),
+        cancelText: pickLang(language, { zh: '取消', en: 'Cancel', ja: 'キャンセル', ko: '취소' }),
       }
     )
     if (!confirmed) return
@@ -238,7 +246,7 @@ export function StrategyStudioPage() {
         headers: { Authorization: `Bearer ${token}` },
       })
       if (!response.ok) throw new Error('Failed to delete strategy')
-      notify.success(pickLang(language, { zh: '策略已删除', en: 'Strategy deleted', ja: '戦略を削除しました' }))
+      notify.success(pickLang(language, { zh: '策略已删除', en: 'Strategy deleted', ja: '戦略を削除しました', ko: '전략이 삭제되었습니다' }))
       // Clear selection if deleted strategy was selected
       if (selectedStrategy?.id === id) {
         setSelectedStrategy(null)
@@ -264,7 +272,7 @@ export function StrategyStudioPage() {
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          name: pickLang(language, { zh: '策略副本', en: 'Strategy Copy', ja: '戦略のコピー' }),
+          name: pickLang(language, { zh: '策略副本', en: 'Strategy Copy', ja: '戦略のコピー', ko: '전략 사본' }),
         }),
       })
       if (!response.ok) throw new Error('Failed to duplicate strategy')
@@ -307,7 +315,7 @@ export function StrategyStudioPage() {
     a.click()
     document.body.removeChild(a)
     URL.revokeObjectURL(url)
-    notify.success(pickLang(language, { zh: '策略已导出', en: 'Strategy exported', ja: '戦略をエクスポートしました' }))
+    notify.success(pickLang(language, { zh: '策略已导出', en: 'Strategy exported', ja: '戦略をエクスポートしました', ko: '전략을 내보냈습니다' }))
   }
 
   // Import strategy from JSON file
@@ -321,7 +329,7 @@ export function StrategyStudioPage() {
 
       // Validate imported data
       if (!importData.config || !importData.name) {
-        throw new Error(pickLang(language, { zh: '无效的策略文件', en: 'Invalid strategy file', ja: '無効な戦略ファイルです' }))
+        throw new Error(pickLang(language, { zh: '无效的策略文件', en: 'Invalid strategy file', ja: '無効な戦略ファイルです', ko: '올바르지 않은 전략 파일입니다' }))
       }
 
       // Create new strategy with imported config
@@ -332,14 +340,14 @@ export function StrategyStudioPage() {
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          name: `${importData.name} (${pickLang(language, { zh: '导入', en: 'Imported', ja: 'インポート' })})`,
+          name: `${importData.name} (${pickLang(language, { zh: '导入', en: 'Imported', ja: 'インポート', ko: '가져옴' })})`,
           description: importData.description || '',
           config: importData.config,
         }),
       })
       if (!response.ok) throw new Error('Failed to import strategy')
 
-      notify.success(pickLang(language, { zh: '策略已导入', en: 'Strategy imported', ja: '戦略をインポートしました' }))
+      notify.success(pickLang(language, { zh: '策略已导入', en: 'Strategy imported', ja: '戦略をインポートしました', ko: '전략을 가져왔습니다' }))
       await fetchStrategies()
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : 'Unknown error'
@@ -379,7 +387,7 @@ export function StrategyStudioPage() {
       )
       if (!response.ok) throw new Error('Failed to save strategy')
       setHasChanges(false)
-      notify.success(pickLang(language, { zh: '策略已保存', en: 'Strategy saved', ja: '戦略を保存しました' }))
+      notify.success(pickLang(language, { zh: '策略已保存', en: 'Strategy saved', ja: '戦略を保存しました', ko: '전략이 저장되었습니다' }))
       await fetchStrategies()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error')
@@ -483,47 +491,47 @@ export function StrategyStudioPage() {
   }
 
   const t = (key: string) => {
-    const translations: Record<string, { zh: string; en: string; ja: string }> = {
-      strategyStudio: { zh: '策略工作室', en: 'Strategy Studio', ja: '戦略スタジオ' },
-      subtitle: { zh: '可视化配置和测试交易策略', en: 'Configure and test trading strategies', ja: 'トレード戦略の視覚的設定・テスト' },
-      strategies: { zh: '策略', en: 'Strategies', ja: '戦略' },
-      newStrategy: { zh: '新建', en: 'New', ja: '新規' },
-      strategyType: { zh: '策略类型', en: 'Strategy Type', ja: '戦略タイプ' },
-      aiTrading: { zh: 'AI 智能交易', en: 'AI Trading', ja: 'AIスマートトレード' },
-      aiTradingDesc: { zh: 'AI 分析市场并自主决策买卖', en: 'AI analyzes market and makes trading decisions', ja: 'AIが市場を分析し自律的に売買を判断' },
-      gridTrading: { zh: 'AI 网格交易', en: 'AI Grid Trading', ja: 'AIグリッド取引' },
-      gridTradingDesc: { zh: 'AI 控制网格策略，在震荡市场获利', en: 'AI-controlled grid strategy for ranging markets', ja: 'レンジ相場向けのAI制御グリッド戦略' },
-      gridConfig: { zh: '网格配置', en: 'Grid Configuration', ja: 'グリッド設定' },
-      coinSource: { zh: '币种来源', en: 'Coin Source', ja: '銘柄ソース' },
-      indicators: { zh: '技术指标', en: 'Indicators', ja: 'テクニカル指標' },
-      riskControl: { zh: '风控参数', en: 'Risk Control', ja: 'リスク管理パラメータ' },
-      promptSections: { zh: 'Prompt 编辑', en: 'Prompt Editor', ja: 'プロンプト編集' },
-      customPrompt: { zh: '附加提示', en: 'Extra Prompt', ja: '追加プロンプト' },
-      save: { zh: '保存', en: 'Save', ja: '保存' },
-      saving: { zh: '保存中...', en: 'Saving...', ja: '保存中...' },
-      activate: { zh: '激活', en: 'Activate', ja: '有効化' },
-      active: { zh: '激活中', en: 'Active', ja: '有効' },
-      default: { zh: '默认', en: 'Default', ja: 'デフォルト' },
-      promptPreview: { zh: 'Prompt 预览', en: 'Prompt Preview', ja: 'プロンプトプレビュー' },
-      aiTestRun: { zh: 'AI 测试', en: 'AI Test', ja: 'AIテスト' },
-      systemPrompt: { zh: 'System Prompt', en: 'System Prompt', ja: 'システムプロンプト' },
-      userPrompt: { zh: 'User Prompt', en: 'User Prompt', ja: 'ユーザープロンプト' },
-      loadPrompt: { zh: '生成 Prompt', en: 'Generate Prompt', ja: 'プロンプト生成' },
-      refreshPrompt: { zh: '刷新', en: 'Refresh', ja: '更新' },
-      promptVariant: { zh: '风格', en: 'Style', ja: 'スタイル' },
-      balanced: { zh: '平衡', en: 'Balanced', ja: 'バランス' },
-      aggressive: { zh: '激进', en: 'Aggressive', ja: 'アグレッシブ' },
-      conservative: { zh: '保守', en: 'Conservative', ja: 'コンサバティブ' },
-      selectModel: { zh: '选择 AI 模型', en: 'Select AI Model', ja: 'AIモデルを選択' },
-      runTest: { zh: '运行 AI 测试', en: 'Run AI Test', ja: 'AIテストを実行' },
-      running: { zh: '运行中...', en: 'Running...', ja: '実行中...' },
-      aiOutput: { zh: 'AI 输出', en: 'AI Output', ja: 'AI出力' },
-      reasoning: { zh: '思维链', en: 'Reasoning', ja: '思考プロセス' },
-      decisions: { zh: '决策', en: 'Decisions', ja: '判断' },
-      duration: { zh: '耗时', en: 'Duration', ja: '所要時間' },
-      noModel: { zh: '请先配置 AI 模型', en: 'Please configure AI model first', ja: '先にAIモデルを設定してください' },
-      testNote: { zh: '使用真实 AI 模型测试，不执行交易', en: 'Test with real AI, no trading', ja: '実際のAIモデルでテスト（注文は実行されません）' },
-      publishSettings: { zh: '发布设置', en: 'Publish', ja: '公開設定' },
+    const translations: Record<string, { zh: string; en: string; ja: string; ko: string }> = {
+      strategyStudio: { zh: '策略工作室', en: 'Strategy Studio', ja: '戦略スタジオ', ko: '전략 스튜디오' },
+      subtitle: { zh: '可视化配置和测试交易策略', en: 'Configure and test trading strategies', ja: 'トレード戦略の視覚的設定・テスト', ko: '트레이딩 전략을 시각적으로 구성하고 테스트하세요' },
+      strategies: { zh: '策略', en: 'Strategies', ja: '戦略', ko: '전략' },
+      newStrategy: { zh: '新建', en: 'New', ja: '新規', ko: '새로 만들기' },
+      strategyType: { zh: '策略类型', en: 'Strategy Type', ja: '戦略タイプ', ko: '전략 유형' },
+      aiTrading: { zh: 'AI 智能交易', en: 'AI Trading', ja: 'AIスマートトレード', ko: 'AI 스마트 트레이딩' },
+      aiTradingDesc: { zh: 'AI 分析市场并自主决策买卖', en: 'AI analyzes market and makes trading decisions', ja: 'AIが市場を分析し自律的に売買を判断', ko: 'AI가 시장을 분석하고 자율적으로 매매를 결정합니다' },
+      gridTrading: { zh: 'AI 网格交易', en: 'AI Grid Trading', ja: 'AIグリッド取引', ko: 'AI 그리드 트레이딩' },
+      gridTradingDesc: { zh: 'AI 控制网格策略，在震荡市场获利', en: 'AI-controlled grid strategy for ranging markets', ja: 'レンジ相場向けのAI制御グリッド戦略', ko: '횡보장에서 수익을 추구하는 AI 제어 그리드 전략' },
+      gridConfig: { zh: '网格配置', en: 'Grid Configuration', ja: 'グリッド設定', ko: '그리드 설정' },
+      coinSource: { zh: '币种来源', en: 'Coin Source', ja: '銘柄ソース', ko: '코인 소스' },
+      indicators: { zh: '技术指标', en: 'Indicators', ja: 'テクニカル指標', ko: '기술적 지표' },
+      riskControl: { zh: '风控参数', en: 'Risk Control', ja: 'リスク管理パラメータ', ko: '리스크 관리 파라미터' },
+      promptSections: { zh: 'Prompt 编辑', en: 'Prompt Editor', ja: 'プロンプト編集', ko: '프롬프트 편집' },
+      customPrompt: { zh: '附加提示', en: 'Extra Prompt', ja: '追加プロンプト', ko: '추가 프롬프트' },
+      save: { zh: '保存', en: 'Save', ja: '保存', ko: '저장' },
+      saving: { zh: '保存中...', en: 'Saving...', ja: '保存中...', ko: '저장 중...' },
+      activate: { zh: '激活', en: 'Activate', ja: '有効化', ko: '활성화' },
+      active: { zh: '激活中', en: 'Active', ja: '有効', ko: '활성' },
+      default: { zh: '默认', en: 'Default', ja: 'デフォルト', ko: '기본' },
+      promptPreview: { zh: 'Prompt 预览', en: 'Prompt Preview', ja: 'プロンプトプレビュー', ko: '프롬프트 미리보기' },
+      aiTestRun: { zh: 'AI 测试', en: 'AI Test', ja: 'AIテスト', ko: 'AI 테스트' },
+      systemPrompt: { zh: 'System Prompt', en: 'System Prompt', ja: 'システムプロンプト', ko: '시스템 프롬프트' },
+      userPrompt: { zh: 'User Prompt', en: 'User Prompt', ja: 'ユーザープロンプト', ko: '사용자 프롬프트' },
+      loadPrompt: { zh: '生成 Prompt', en: 'Generate Prompt', ja: 'プロンプト生成', ko: '프롬프트 생성' },
+      refreshPrompt: { zh: '刷新', en: 'Refresh', ja: '更新', ko: '새로고침' },
+      promptVariant: { zh: '风格', en: 'Style', ja: 'スタイル', ko: '스타일' },
+      balanced: { zh: '平衡', en: 'Balanced', ja: 'バランス', ko: '균형형' },
+      aggressive: { zh: '激进', en: 'Aggressive', ja: 'アグレッシブ', ko: '공격형' },
+      conservative: { zh: '保守', en: 'Conservative', ja: 'コンサバティブ', ko: '보수형' },
+      selectModel: { zh: '选择 AI 模型', en: 'Select AI Model', ja: 'AIモデルを選択', ko: 'AI 모델 선택' },
+      runTest: { zh: '运行 AI 测试', en: 'Run AI Test', ja: 'AIテストを実行', ko: 'AI 테스트 실행' },
+      running: { zh: '运行中...', en: 'Running...', ja: '実行中...', ko: '실행 중...' },
+      aiOutput: { zh: 'AI 输出', en: 'AI Output', ja: 'AI出力', ko: 'AI 출력' },
+      reasoning: { zh: '思维链', en: 'Reasoning', ja: '思考プロセス', ko: '사고 과정' },
+      decisions: { zh: '决策', en: 'Decisions', ja: '判断', ko: '결정' },
+      duration: { zh: '耗时', en: 'Duration', ja: '所要時間', ko: '소요 시간' },
+      noModel: { zh: '请先配置 AI 模型', en: 'Please configure AI model first', ja: '先にAIモデルを設定してください', ko: '먼저 AI 모델을 설정해 주세요' },
+      testNote: { zh: '使用真实 AI 模型测试，不执行交易', en: 'Test with real AI, no trading', ja: '実際のAIモデルでテスト（注文は実行されません）', ko: '실제 AI 모델로 테스트하며 실거래는 실행되지 않습니다' },
+      publishSettings: { zh: '发布设置', en: 'Publish', ja: '公開設定', ko: '공개 설정' },
     }
     const entry = translations[key]
     return entry ? pickLang(language, entry) : key
@@ -616,6 +624,7 @@ export function StrategyStudioPage() {
         zh: 'System Prompt (系统提示词)',
         en: 'System Prompt',
         ja: 'System Prompt (システムプロンプト)',
+        ko: 'System Prompt (시스템 프롬프트)',
       }),
       forStrategyType: 'ai_trading' as const,
       content: editingConfig && (
@@ -660,7 +669,7 @@ export function StrategyStudioPage() {
               <span className="text-xs font-medium text-nofx-text-muted">{t('strategies')}</span>
               <div className="flex items-center gap-1">
                 {/* Import button with hidden file input */}
-                <label className="p-1 rounded hover:bg-slate-200 transition-colors cursor-pointer text-slate-500 hover:text-slate-900" title={pickLang(language, { zh: '导入策略', en: 'Import Strategy', ja: '戦略をインポート' })}>
+                <label className="p-1 rounded hover:bg-slate-200 transition-colors cursor-pointer text-slate-500 hover:text-slate-900" title={pickLang(language, { zh: '导入策略', en: 'Import Strategy', ja: '戦略をインポート', ko: '전략 가져오기' })}>
                   <Upload className="w-4 h-4" />
                   <input
                     type="file"
@@ -672,7 +681,7 @@ export function StrategyStudioPage() {
                 <button
                   onClick={handleCreateStrategy}
                   className="p-1 rounded hover:bg-blue-50 transition-colors text-blue-600"
-                  title={pickLang(language, { zh: '新建策略', en: 'New Strategy', ja: '新規戦略' })}
+                  title={pickLang(language, { zh: '新建策略', en: 'New Strategy', ja: '新規戦略', ko: '새 전략' })}
                 >
                   <Plus className="w-4 h-4" />
                 </button>
@@ -700,7 +709,7 @@ export function StrategyStudioPage() {
                       <button
                         onClick={(e) => { e.stopPropagation(); handleExportStrategy(strategy) }}
                         className="p-1 rounded hover:bg-slate-200 text-slate-500 hover:text-slate-900"
-                        title={pickLang(language, { zh: '导出', en: 'Export', ja: 'エクスポート' })}
+                        title={pickLang(language, { zh: '导出', en: 'Export', ja: 'エクスポート', ko: '내보내기' })}
                       >
                         <Download className="w-3 h-3" />
                       </button>
@@ -709,14 +718,14 @@ export function StrategyStudioPage() {
                           <button
                             onClick={(e) => { e.stopPropagation(); handleDuplicateStrategy(strategy.id) }}
                             className="p-1 rounded hover:bg-slate-200 text-slate-500 hover:text-slate-900"
-                            title={pickLang(language, { zh: '复制', en: 'Duplicate', ja: '複製' })}
+                            title={pickLang(language, { zh: '复制', en: 'Duplicate', ja: '複製', ko: '복제' })}
                           >
                             <Copy className="w-3 h-3" />
                           </button>
                           <button
                             onClick={(e) => { e.stopPropagation(); handleDeleteStrategy(strategy.id) }}
                             className="p-1 rounded hover:bg-nofx-danger/20 text-nofx-danger"
-                            title={pickLang(language, { zh: '删除', en: 'Delete', ja: '削除' })}
+                            title={pickLang(language, { zh: '删除', en: 'Delete', ja: '削除', ko: '삭제' })}
                           >
                             <Trash2 className="w-3 h-3" />
                           </button>
@@ -738,7 +747,7 @@ export function StrategyStudioPage() {
                     {strategy.is_public && (
                       <span className="px-1.5 py-0.5 text-[10px] rounded flex items-center gap-0.5 bg-blue-400/15 text-blue-400">
                         <Globe className="w-2.5 h-2.5" />
-                        {pickLang(language, { zh: '公开', en: 'Public', ja: '公開' })}
+                        {pickLang(language, { zh: '公开', en: 'Public', ja: '公開', ko: '공개' })}
                       </span>
                     )}
                   </div>
@@ -773,11 +782,11 @@ export function StrategyStudioPage() {
                       setHasChanges(true)
                     }}
                     disabled={selectedStrategy.is_default}
-                    placeholder={pickLang(language, { zh: '添加策略简介...', en: 'Add strategy description...', ja: '戦略の概要を追加...' })}
+                    placeholder={pickLang(language, { zh: '添加策略简介...', en: 'Add strategy description...', ja: '戦略の概要を追加...', ko: '전략 설명 추가...' })}
                     className="text-xs bg-transparent border-none outline-none w-full text-nofx-text-muted placeholder-nofx-text-muted/50 mt-1"
                   />
                   {hasChanges && (
-                    <span className="text-xs text-nofx-gold">● {pickLang(language, { zh: '未保存', en: 'Unsaved', ja: '未保存' })}</span>
+                    <span className="text-xs text-nofx-gold">● {pickLang(language, { zh: '未保存', en: 'Unsaved', ja: '未保存', ko: '저장 안 됨' })}</span>
                   )}
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
@@ -881,7 +890,7 @@ export function StrategyStudioPage() {
               <div className="text-center">
                 <Activity className="w-12 h-12 mx-auto mb-2 opacity-30 text-nofx-text-muted" />
                 <p className="text-sm text-nofx-text-muted">
-                  {pickLang(language, { zh: '选择或创建策略', en: 'Select or create a strategy', ja: '戦略を選択または作成してください' })}
+                  {pickLang(language, { zh: '选择或创建策略', en: 'Select or create a strategy', ja: '戦略を選択または作成してください', ko: '전략을 선택하거나 새로 만드세요' })}
                 </p>
               </div>
             </div>
@@ -976,7 +985,7 @@ export function StrategyStudioPage() {
                 ) : (
                   <div className="flex flex-col items-center justify-center py-12 text-nofx-text-muted">
                     <Eye className="w-10 h-10 mb-2 opacity-30" />
-                    <p className="text-sm">{pickLang(language, { zh: '点击生成 Prompt 预览', en: 'Click to generate prompt preview', ja: 'クリックしてプロンプトプレビューを生成' })}</p>
+                    <p className="text-sm">{pickLang(language, { zh: '点击生成 Prompt 预览', en: 'Click to generate prompt preview', ja: 'クリックしてプロンプトプレビューを生成', ko: '클릭하여 프롬프트 미리보기 생성' })}</p>
                   </div>
                 )}
               </div>
@@ -1125,7 +1134,7 @@ export function StrategyStudioPage() {
                 ) : (
                   <div className="flex flex-col items-center justify-center py-12 text-nofx-text-muted">
                     <Play className="w-10 h-10 mb-2 opacity-30" />
-                    <p className="text-sm">{pickLang(language, { zh: '点击运行 AI 测试', en: 'Click to run AI test', ja: 'クリックしてAIテストを実行' })}</p>
+                    <p className="text-sm">{pickLang(language, { zh: '点击运行 AI 测试', en: 'Click to run AI test', ja: 'クリックしてAIテストを実行', ko: '클릭하여 AI 테스트 실행' })}</p>
                   </div>
                 )}
               </div>

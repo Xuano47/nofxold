@@ -58,8 +58,8 @@ export function ConfirmDialogProvider({
   children: React.ReactNode
 }) {
   const { language } = useLanguage()
-  const defaultOkText = pickLang(language, { zh: '确认', en: 'Confirm', ja: '確認' })
-  const defaultCancelText = pickLang(language, { zh: '取消', en: 'Cancel', ja: 'キャンセル' })
+  const defaultOkText = pickLang(language, { zh: '确认', en: 'Confirm', ja: '確認', ko: '확인' })
+  const defaultCancelText = pickLang(language, { zh: '取消', en: 'Cancel', ja: 'キャンセル', ko: '취소' })
 
   const [state, setState] = useState<ConfirmState>({
     isOpen: false,

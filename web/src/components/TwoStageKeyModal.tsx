@@ -110,6 +110,7 @@ export function TwoStageKeyModal({
               zh: '已复制混淆字符串到剪贴板',
               en: 'Obfuscation string copied to clipboard',
               ja: '難読化文字列をクリップボードにコピーしました',
+              ko: '난독화 문자열이 클립보드에 복사되었습니다',
             })
           )
         } catch {
@@ -123,6 +124,7 @@ export function TwoStageKeyModal({
               zh: '复制失败，请手动复制混淆字符串',
               en: 'Copy failed, please copy the obfuscation string manually',
               ja: 'コピーに失敗しました。難読化文字列を手動でコピーしてください',
+              ko: '복사에 실패했습니다. 난독화 문자열을 직접 복사해 주세요',
             })
           )
         }
@@ -137,6 +139,7 @@ export function TwoStageKeyModal({
             zh: '当前浏览器不支持自动复制，请手动复制',
             en: 'Clipboard auto-copy is unsupported in this browser; please copy manually',
             ja: 'お使いのブラウザは自動コピー非対応です。手動でコピーしてください',
+            ko: '이 브라우저는 자동 복사를 지원하지 않습니다. 직접 복사해 주세요',
           })
         )
       }

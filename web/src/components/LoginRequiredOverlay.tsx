@@ -53,6 +53,19 @@ export function LoginRequiredOverlay({ isOpen, onClose, featureName }: LoginRequ
       login: 'ログインを実行',
       register: '新規アカウント登録',
       later: 'キャンセル'
+    },
+    ko: {
+      title: '시스템 접근 제한',
+      subtitle: featureName ? `「${featureName}」 접근에는 권한이 필요합니다` : '이 모듈은 인증이 필요합니다',
+      description: '인증을 완료하면 전체 기능을 이용할 수 있습니다: AI 트레이더 설정, 전략 스튜디오, 디베이트 아레나.',
+      benefits: [
+        'AI 트레이더 제어',
+        '전략 스튜디오',
+        '전체 시스템 데이터 시각화'
+      ],
+      login: '로그인 실행',
+      register: '새 계정 등록',
+      later: '취소'
     }
   }
 
@@ -102,7 +115,7 @@ export function LoginRequiredOverlay({ isOpen, onClose, featureName }: LoginRequ
                   <div className="flex justify-center mb-6">
                     <div className="bg-amber-50 border border-amber-200 text-amber-700 px-4 py-2 rounded-lg flex items-center gap-3">
                       <AlertTriangle size={18} />
-                      <span className="font-bold tracking-widest text-xs uppercase">{pickLang(language, { zh: '需要登录', en: 'AUTHENTICATION REQUIRED', ja: 'ログインが必要です' })}</span>
+                      <span className="font-bold tracking-widest text-xs uppercase">{pickLang(language, { zh: '需要登录', en: 'AUTHENTICATION REQUIRED', ja: 'ログインが必要です', ko: '로그인이 필요합니다' })}</span>
                     </div>
                   </div>
 

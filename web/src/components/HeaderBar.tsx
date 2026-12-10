@@ -200,7 +200,7 @@ export default function HeaderBar({
                 className="flex items-center gap-2 px-3 py-2 rounded-lg transition-colors text-slate-600 hover:bg-slate-100"
               >
                 <span className="text-lg">
-                  {language === 'zh' ? '🇨🇳' : language === 'ja' ? '🇯🇵' : '🇺🇸'}
+                  {language === 'zh' ? '🇨🇳' : language === 'ja' ? '🇯🇵' : language === 'ko' ? '🇰🇷' : '🇺🇸'}
                 </span>
                 <ChevronDown className="w-4 h-4 text-slate-400" />
               </button>
@@ -239,6 +239,17 @@ export default function HeaderBar({
                   >
                     <span className="text-base">🇯🇵</span>
                     <span className="text-sm">日本語</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      onLanguageChange?.('ko')
+                      setLanguageDropdownOpen(false)
+                    }}
+                    className={`w-full flex items-center gap-2 px-3 py-2 transition-colors
+                      ${language === 'ko' ? 'bg-blue-50 text-blue-600 font-bold' : 'text-slate-700 hover:bg-slate-50'}`}
+                  >
+                    <span className="text-base">🇰🇷</span>
+                    <span className="text-sm">한국어</span>
                   </button>
                 </div>
               )}
@@ -355,20 +366,20 @@ export default function HeaderBar({
                 {/* Account / Lang */}
                 <div className="grid grid-cols-2 gap-4">
                   {/* Lang Switcher */}
-                  <div className="flex bg-slate-100 rounded-xl p-1 border border-slate-200">
-                    {(['zh', 'en', 'ja'] as const).map((lang) => (
+                  <div className="grid grid-cols-2 gap-1 bg-slate-100 rounded-xl p-1 border border-slate-200">
+                    {(['zh', 'en', 'ja', 'ko'] as const).map((lang) => (
                       <button
                         key={lang}
                         onClick={() => {
                           onLanguageChange?.(lang as Language)
                           setMobileMenuOpen(false)
                         }}
-                        className={`flex-1 py-3 text-sm font-bold rounded-lg transition-colors ${language === lang
+                        className={`py-2 text-xs font-bold rounded-lg transition-colors ${language === lang
                           ? 'bg-white text-blue-600 shadow-sm'
                           : 'text-slate-600'
                           }`}
                       >
-                        {lang === 'zh' ? '中文' : lang === 'ja' ? '日本語' : 'EN'}
+                        {lang === 'zh' ? '中文' : lang === 'ja' ? '日本語' : lang === 'ko' ? '한국어' : 'EN'}
                       </button>
                     ))}
                   </div>

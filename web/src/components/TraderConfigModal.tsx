@@ -278,6 +278,7 @@ export function TraderConfigModal({
                       zh: '备用模型（可选）',
                       en: 'Fallback Model (optional)',
                       ja: 'フォールバックモデル（任意）',
+                      ko: '대체 모델 (선택)',
                     })}
                   </label>
                   <select
@@ -288,7 +289,7 @@ export function TraderConfigModal({
                     className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none transition-all shadow-sm"
                   >
                     <option value="">
-                      {pickLang(language, { zh: '不启用', en: 'Disabled', ja: '無効' })}
+                      {pickLang(language, { zh: '不启用', en: 'Disabled', ja: '無効', ko: '사용 안 함' })}
                     </option>
                     {availableModels
                       .filter((model) => model.id !== formData.ai_model)
@@ -303,6 +304,7 @@ export function TraderConfigModal({
                       zh: '主模型调用失败时接管（快速失败会先重试一次）',
                       en: 'Takes over when the primary call fails (fast failures retry once first)',
                       ja: 'メインモデル呼び出し失敗時に自動切替（即時エラー時はまず1回リトライ）',
+                      ko: '기본 모델 호출 실패 시 자동 전환 (즉시 오류 시 1회 재시도 후 전환)',
                     })}
                   </p>
                 </div>
@@ -402,18 +404,19 @@ export function TraderConfigModal({
                         zh: '无描述',
                         en: 'No description',
                         ja: '説明なし',
+                        ko: '설명 없음',
                       })}
                   </p>
                   <div className="grid grid-cols-2 gap-2 text-xs text-slate-500">
                     <div>
                       {t('coinSource', language)}:{' '}
                       {selectedStrategy.config.coin_source.source_type === 'static'
-                        ? pickLang(language, { zh: '固定币种', en: 'Custom', ja: '固定銘柄' })
+                        ? pickLang(language, { zh: '固定币种', en: 'Custom', ja: '固定銘柄', ko: '사용자 지정' })
                         : selectedStrategy.config.coin_source.source_type === 'ai500'
                           ? 'AI500'
                           : selectedStrategy.config.coin_source.source_type === 'oi_top'
                             ? 'OI Top'
-                            : pickLang(language, { zh: '混合', en: 'Mixed', ja: '複合' })}
+                            : pickLang(language, { zh: '混合', en: 'Mixed', ja: '複合', ko: '혼합' })}
                     </div>
                     <div>
                       {t('marginLimit', language)}: {((selectedStrategy.config.risk_control?.max_margin_usage || 0.9) * 100).toFixed(0)}%

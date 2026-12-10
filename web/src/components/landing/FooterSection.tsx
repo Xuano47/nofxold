@@ -28,6 +28,7 @@ export default function FooterSection({ language }: FooterSectionProps) {
                 zh: '新一代多模型量化交易与自主策略系统。',
                 en: 'Next-generation multi-model quant trading & autonomous strategy system.',
                 ja: '次世代マルチモデル・クオンツ取引＆自律型戦略システム。',
+                ko: '차세대 멀티 모델 퀀트 트레이딩 및 자율 전략 시스템.',
               })}
             </p>
             <div className="flex items-center gap-2 text-[11px] text-slate-400 font-mono">
@@ -58,20 +59,20 @@ export default function FooterSection({ language }: FooterSectionProps) {
           {/* System Specs */}
           <div>
             <h4 className="text-xs font-semibold uppercase tracking-wider text-nofx-text mb-3">
-              {pickLang(language, { zh: '架构特性', en: 'Architecture', ja: 'アーキテクチャ' })}
+              {pickLang(language, { zh: '架构特性', en: 'Architecture', ja: 'アーキテクチャ', ko: '아키텍처' })}
             </h4>
             <ul className="space-y-2 text-xs text-nofx-text-muted">
               <li className="flex items-center gap-2">
                 <Shield className="w-3.5 h-3.5 text-nofx-gold" />
-                <span>{pickLang(language, { zh: '本地私钥加密存储', en: 'Local Key Vault', ja: 'ローカル秘密鍵暗号化保管' })}</span>
+                <span>{pickLang(language, { zh: '本地私钥加密存储', en: 'Local Key Vault', ja: 'ローカル秘密鍵暗号化保管', ko: '로컬 개인 키 암호화 보관' })}</span>
               </li>
               <li className="flex items-center gap-2">
                 <Activity className="w-3.5 h-3.5 text-nofx-gold" />
-                <span>{pickLang(language, { zh: '低延迟多模型驱动', en: 'Low Latency Execution', ja: '低遅延マルチモデル実行' })}</span>
+                <span>{pickLang(language, { zh: '低延迟多模型驱动', en: 'Low Latency Execution', ja: '低遅延マルチモデル実行', ko: '저지연 멀티 모델 실행' })}</span>
               </li>
               <li className="flex items-center gap-2">
                 <BarChart2 className="w-3.5 h-3.5 text-nofx-gold" />
-                <span>{pickLang(language, { zh: '双向对冲与风险自愈', en: 'Risk Management Guardrails', ja: 'リスク管理ガードレール' })}</span>
+                <span>{pickLang(language, { zh: '双向对冲与风险自愈', en: 'Risk Management Guardrails', ja: 'リスク管理ガードレール', ko: '리스크 관리 가드레일' })}</span>
               </li>
             </ul>
           </div>

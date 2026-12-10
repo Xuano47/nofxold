@@ -7,7 +7,7 @@ import { getSavedLanguage, pickLang } from '../i18n/translations'
 export async function copyWithToast(text: string, successMsg?: string) {
   const lang = getSavedLanguage()
   const resolvedSuccessMsg =
-    successMsg ?? pickLang(lang, { zh: '已复制', en: 'Copied', ja: 'コピーしました' })
+    successMsg ?? pickLang(lang, { zh: '已复制', en: 'Copied', ja: 'コピーしました', ko: '복사되었습니다' })
   try {
     if (navigator?.clipboard?.writeText) {
       await navigator.clipboard.writeText(text)
@@ -26,7 +26,7 @@ export async function copyWithToast(text: string, successMsg?: string) {
     return true
   } catch (err) {
     console.error('Clipboard copy failed:', err)
-    notify.error(pickLang(lang, { zh: '复制失败', en: 'Copy failed', ja: 'コピーに失敗しました' }))
+    notify.error(pickLang(lang, { zh: '复制失败', en: 'Copy failed', ja: 'コピーに失敗しました', ko: '복사에 실패했습니다' }))
     return false
   }
 }

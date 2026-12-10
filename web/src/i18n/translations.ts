@@ -1,6 +1,7 @@
 import { ja } from './ja'
+import { ko } from './ko'
 
-export type Language = 'en' | 'zh' | 'ja'
+export type Language = 'en' | 'zh' | 'ja' | 'ko'
 
 export const translations = {
   en: {
@@ -2412,14 +2413,16 @@ export const translations = {
     },
   },
   ja,
+  ko,
 }
 
 export function pickLang<T>(
   lang: Language | string,
-  map: { zh: T; en: T; ja: T }
+  map: { zh: T; en: T; ja: T; ko: T }
 ): T {
   if (lang === 'zh') return map.zh
   if (lang === 'ja') return map.ja
+  if (lang === 'ko') return map.ko
   return map.en
 }
 
@@ -2427,7 +2430,7 @@ export function getSavedLanguage(): Language {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       const saved = window.localStorage.getItem('language')
-      if (saved === 'en' || saved === 'zh' || saved === 'ja') {
+      if (saved === 'en' || saved === 'zh' || saved === 'ja' || saved === 'ko') {
         return saved
       }
     }
@@ -2440,6 +2443,7 @@ export function getSavedLanguage(): Language {
 export function getDateLocale(lang: Language | string): string {
   if (lang === 'zh') return 'zh-CN'
   if (lang === 'ja') return 'ja-JP'
+  if (lang === 'ko') return 'ko-KR'
   return 'en-US'
 }
 

@@ -137,6 +137,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               zh: '登录响应异常',
               en: 'Unexpected login response',
               ja: 'ログイン応答が異常です',
+              ko: '로그인 응답이 올바르지 않습니다',
             }),
         }
       } else {
@@ -152,6 +153,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           zh: '登录失败，请重试',
           en: 'Login failed, please try again',
           ja: 'ログインに失敗しました。再度お試しください',
+          ko: '로그인에 실패했습니다. 다시 시도해 주세요',
         }),
       }
     }
@@ -199,6 +201,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               zh: '登录失败',
               en: 'Login failed',
               ja: 'ログインに失敗しました',
+              ko: '로그인에 실패했습니다',
             }),
         }
       }
@@ -209,6 +212,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           zh: '登录失败，请重试',
           en: 'Login failed, please try again',
           ja: 'ログインに失敗しました。再度お試しください',
+          ko: '로그인에 실패했습니다. 다시 시도해 주세요',
         }),
       }
     }
@@ -308,6 +312,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           zh: '密码重置失败，请重试',
           en: 'Password reset failed, please try again',
           ja: 'パスワードのリセットに失敗しました。再度お試しください',
+          ko: '비밀번호 재설정에 실패했습니다. 다시 시도해 주세요',
         }),
       }
     }

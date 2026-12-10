@@ -23,16 +23,17 @@ export function CoinSourceEditor({
   const [newExcludedCoin, setNewExcludedCoin] = useState('')
 
   const t = (key: string) => {
-    const translations: Record<string, { zh: string; en: string; ja: string }> = {
-      staticCoins: { zh: '自定义币种', en: 'Custom Coins', ja: 'カスタム銘柄' },
-      addCoin: { zh: '添加币种', en: 'Add Coin', ja: '銘柄を追加' },
-      excludedCoins: { zh: '排除币种', en: 'Excluded Coins', ja: '除外銘柄' },
+    const translations: Record<string, { zh: string; en: string; ja: string; ko: string }> = {
+      staticCoins: { zh: '自定义币种', en: 'Custom Coins', ja: 'カスタム銘柄', ko: '사용자 지정 코인' },
+      addCoin: { zh: '添加币种', en: 'Add Coin', ja: '銘柄を追加', ko: '코인 추가' },
+      excludedCoins: { zh: '排除币种', en: 'Excluded Coins', ja: '除外銘柄', ko: '제외 코인' },
       excludedCoinsDesc: {
         zh: '这些币种将从候选列表中排除，不会被交易',
         en: 'These coins are excluded from the candidate list and will not be traded',
         ja: 'これらの銘柄は候補リストから除外され、取引対象になりません',
+        ko: '이 코인들은 후보 목록에서 제외되어 거래되지 않습니다',
       },
-      addExcludedCoin: { zh: '添加排除', en: 'Add Excluded', ja: '除外に追加' },
+      addExcludedCoin: { zh: '添加排除', en: 'Add Excluded', ja: '除外に追加', ko: '제외 추가' },
     }
     const entry = translations[key]
     return entry ? pickLang(language, entry) : key
@@ -161,7 +162,7 @@ export function CoinSourceEditor({
           ))}
           {(config.excluded_coins || []).length === 0 && (
             <span className="text-xs italic text-nofx-text-muted">
-              {pickLang(language, { zh: '无', en: 'None', ja: 'なし' })}
+              {pickLang(language, { zh: '无', en: 'None', ja: 'なし', ko: '없음' })}
             </span>
           )}
         </div>

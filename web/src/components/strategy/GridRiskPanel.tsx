@@ -20,61 +20,61 @@ export function GridRiskPanel({
   const [expanded, setExpanded] = useState(false)
 
   const t = (key: string) => {
-    const translations: Record<string, { zh: string; en: string; ja: string }> = {
+    const translations: Record<string, { zh: string; en: string; ja: string; ko: string }> = {
       // Section titles
-      gridRisk: { zh: '网格风控', en: 'Grid Risk', ja: 'グリッドリスク管理' },
-      leverageInfo: { zh: '杠杆', en: 'Leverage', ja: 'レバレッジ' },
-      positionInfo: { zh: '仓位', en: 'Position', ja: '建玉' },
-      liquidationInfo: { zh: '清算', en: 'Liquidation', ja: '清算' },
-      marketState: { zh: '市场', en: 'Market', ja: '市場' },
-      boxState: { zh: '箱体', en: 'Box', ja: 'レンジ幅' },
+      gridRisk: { zh: '网格风控', en: 'Grid Risk', ja: 'グリッドリスク管理', ko: '그리드 리스크 관리' },
+      leverageInfo: { zh: '杠杆', en: 'Leverage', ja: 'レバレッジ', ko: '레버리지' },
+      positionInfo: { zh: '仓位', en: 'Position', ja: '建玉', ko: '포지션' },
+      liquidationInfo: { zh: '清算', en: 'Liquidation', ja: '清算', ko: '청산' },
+      marketState: { zh: '市场', en: 'Market', ja: '市場', ko: '시장' },
+      boxState: { zh: '箱体', en: 'Box', ja: 'レンジ幅', ko: '박스권' },
 
       // Leverage
-      currentLeverage: { zh: '当前', en: 'Current', ja: '現在' },
-      effectiveLeverage: { zh: '有效', en: 'Effective', ja: '実効' },
-      recommendedLeverage: { zh: '建议', en: 'Recommend', ja: '推奨' },
+      currentLeverage: { zh: '当前', en: 'Current', ja: '現在', ko: '현재' },
+      effectiveLeverage: { zh: '有效', en: 'Effective', ja: '実効', ko: '실효' },
+      recommendedLeverage: { zh: '建议', en: 'Recommend', ja: '推奨', ko: '권장' },
 
       // Position
-      currentPosition: { zh: '当前', en: 'Current', ja: '現在' },
-      maxPosition: { zh: '最大', en: 'Max', ja: '最大' },
-      positionPercent: { zh: '占比', en: 'Usage', ja: '使用率' },
+      currentPosition: { zh: '当前', en: 'Current', ja: '現在', ko: '현재' },
+      maxPosition: { zh: '最大', en: 'Max', ja: '最大', ko: '최대' },
+      positionPercent: { zh: '占比', en: 'Usage', ja: '使用率', ko: '사용률' },
 
       // Liquidation
-      liquidationPrice: { zh: '清算价', en: 'Liq Price', ja: '清算価格' },
-      liquidationDistance: { zh: '距离', en: 'Distance', ja: '乖離率' },
+      liquidationPrice: { zh: '清算价', en: 'Liq Price', ja: '清算価格', ko: '청산가' },
+      liquidationDistance: { zh: '距离', en: 'Distance', ja: '乖離率', ko: '거리' },
 
       // Market
-      regimeLevel: { zh: '波动', en: 'Regime', ja: '相場状況' },
-      currentPrice: { zh: '价格', en: 'Price', ja: '現在価格' },
-      breakoutLevel: { zh: '突破', en: 'Breakout', ja: 'ブレイク' },
-      breakoutDirection: { zh: '方向', en: 'Direction', ja: '方向' },
+      regimeLevel: { zh: '波动', en: 'Regime', ja: '相場状況', ko: '변동성' },
+      currentPrice: { zh: '价格', en: 'Price', ja: '現在価格', ko: '현재가' },
+      breakoutLevel: { zh: '突破', en: 'Breakout', ja: 'ブレイク', ko: '돌파' },
+      breakoutDirection: { zh: '方向', en: 'Direction', ja: '方向', ko: '방향' },
 
       // Box
-      shortBox: { zh: '短期', en: 'Short', ja: '短期' },
-      midBox: { zh: '中期', en: 'Mid', ja: '中期' },
-      longBox: { zh: '长期', en: 'Long', ja: '長期' },
+      shortBox: { zh: '短期', en: 'Short', ja: '短期', ko: '단기' },
+      midBox: { zh: '中期', en: 'Mid', ja: '中期', ko: '중기' },
+      longBox: { zh: '长期', en: 'Long', ja: '長期', ko: '장기' },
 
       // Regime levels
-      narrow: { zh: '窄幅', en: 'Narrow', ja: '狭幅' },
-      standard: { zh: '标准', en: 'Standard', ja: '標準' },
-      wide: { zh: '宽幅', en: 'Wide', ja: '広幅' },
-      volatile: { zh: '剧烈', en: 'Volatile', ja: '高ボラ' },
-      trending: { zh: '趋势', en: 'Trending', ja: 'トレンド' },
+      narrow: { zh: '窄幅', en: 'Narrow', ja: '狭幅', ko: '좁음' },
+      standard: { zh: '标准', en: 'Standard', ja: '標準', ko: '표준' },
+      wide: { zh: '宽幅', en: 'Wide', ja: '広幅', ko: '넓음' },
+      volatile: { zh: '剧烈', en: 'Volatile', ja: '高ボラ', ko: '급변동' },
+      trending: { zh: '趋势', en: 'Trending', ja: 'トレンド', ko: '추세' },
 
       // Breakout levels
-      none: { zh: '无', en: 'None', ja: 'なし' },
-      short: { zh: '短期', en: 'Short', ja: '短期' },
-      mid: { zh: '中期', en: 'Mid', ja: '中期' },
-      long: { zh: '长期', en: 'Long', ja: '長期' },
+      none: { zh: '无', en: 'None', ja: 'なし', ko: '없음' },
+      short: { zh: '短期', en: 'Short', ja: '短期', ko: '단기' },
+      mid: { zh: '中期', en: 'Mid', ja: '中期', ko: '중기' },
+      long: { zh: '长期', en: 'Long', ja: '長期', ko: '장기' },
 
       // Directions
-      up: { zh: '↑', en: '↑', ja: '↑' },
-      down: { zh: '↓', en: '↓', ja: '↓' },
+      up: { zh: '↑', en: '↑', ja: '↑', ko: '↑' },
+      down: { zh: '↓', en: '↓', ja: '↓', ko: '↓' },
 
       // Status
-      loading: { zh: '加载中...', en: 'Loading...', ja: '読み込み中...' },
-      error: { zh: '加载失败', en: 'Load Failed', ja: '読み込み失敗' },
-      noData: { zh: '暂无数据', en: 'No Data', ja: 'データなし' },
+      loading: { zh: '加载中...', en: 'Loading...', ja: '読み込み中...', ko: '로딩 중...' },
+      error: { zh: '加载失败', en: 'Load Failed', ja: '読み込み失敗', ko: '불러오기 실패' },
+      noData: { zh: '暂无数据', en: 'No Data', ja: 'データなし', ko: '데이터 없음' },
     }
     const entry = translations[key]
     return entry ? pickLang(language, entry) : key

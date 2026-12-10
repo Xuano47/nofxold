@@ -83,7 +83,7 @@ export default function DeploymentHub() {
                             {/* Terminal Content */}
                             <div className="font-mono text-sm md:text-base">
                                 <div className="mb-3 text-slate-400 text-xs font-semibold">
-                                    # {pickLang(language, { zh: '启动 Bunny Trade 节点', en: 'Start Bunny Trade node', ja: 'Bunny Trade ノードを起動' })}
+                                    # {pickLang(language, { zh: '启动 Bunny Trade 节点', en: 'Start Bunny Trade node', ja: 'Bunny Trade ノードを起動', ko: 'Bunny Trade 노드 시작' })}
                                 </div>
                                 <div
                                     className="group relative flex items-center gap-3 p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] hover:border-blue-400 cursor-pointer transition-all"
@@ -103,7 +103,7 @@ export default function DeploymentHub() {
                                                     exit={{ scale: 0.5, opacity: 0 }}
                                                     className="flex items-center gap-1 text-emerald-600 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded text-xs font-bold"
                                                 >
-                                                    <Check className="w-3.5 h-3.5" /> {pickLang(language, { zh: '已复制', en: 'Copied', ja: 'コピー済み' })}
+                                                    <Check className="w-3.5 h-3.5" /> {pickLang(language, { zh: '已复制', en: 'Copied', ja: 'コピー済み', ko: '복사됨' })}
                                                 </motion.div>
                                             ) : (
                                                 <div className="text-slate-500 bg-white border border-[#E2E8F0] p-1.5 rounded-lg shadow-sm hover:text-blue-600 hover:border-blue-400">

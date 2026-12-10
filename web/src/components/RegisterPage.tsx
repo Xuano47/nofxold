@@ -59,6 +59,7 @@ export function RegisterPage() {
         zh: '内测期间，注册需要提供内测码',
         en: 'Beta access code is required during beta testing',
         ja: 'ベータ期間中の登録には招待コードが必要です',
+        ko: '베타 기간 중 가입하려면 초대 코드가 필요합니다',
       }))
       return
     }
@@ -118,7 +119,7 @@ export function RegisterPage() {
             className="flex items-center gap-2 text-slate-600 hover:text-slate-900 transition-colors group px-3.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-white shadow-sm"
           >
             <div className="w-2 h-2 rounded-full bg-slate-400 group-hover:bg-blue-600 transition-colors"></div>
-            <span className="text-xs font-semibold uppercase tracking-wider">&lt; {pickLang(language, { zh: '返回首页', en: 'Back to Home', ja: 'ホームに戻る' })}</span>
+            <span className="text-xs font-semibold uppercase tracking-wider">&lt; {pickLang(language, { zh: '返回首页', en: 'Back to Home', ja: 'ホームに戻る', ko: '홈으로 돌아가기' })}</span>
           </button>
         </div>
 
@@ -129,7 +130,7 @@ export function RegisterPage() {
             </span>
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 mb-1">
-            {pickLang(language, { zh: '注册新账户', en: 'Create Account', ja: '新規アカウント登録' })}
+            {pickLang(language, { zh: '注册新账户', en: 'Create Account', ja: '新規アカウント登録', ko: '새 계정 만들기' })}
           </h1>
           <p className="text-slate-500 text-xs tracking-wider uppercase font-medium">
             Financial Trading Terminal
@@ -142,7 +143,7 @@ export function RegisterPage() {
               <div
                 className="w-2.5 h-2.5 rounded-full bg-slate-300 hover:bg-red-400 cursor-pointer transition-colors"
                 onClick={() => (window.location.href = '/')}
-                title={pickLang(language, { zh: '关闭 / 返回首页', en: 'Close / Back to Home', ja: '閉じる / ホームに戻る' })}
+                title={pickLang(language, { zh: '关闭 / 返回首页', en: 'Close / Back to Home', ja: '閉じる / ホームに戻る', ko: '닫기 / 홈으로 돌아가기' })}
               ></div>
               <div className="w-2.5 h-2.5 rounded-full bg-slate-200"></div>
               <div className="w-2.5 h-2.5 rounded-full bg-slate-200"></div>
@@ -213,7 +214,7 @@ export function RegisterPage() {
               <div className="bg-[#F8FAFC] p-4 rounded-xl border border-[#E2E8F0]">
                 <div className="text-[11px] uppercase tracking-wider text-slate-500 mb-2 font-bold flex items-center gap-2">
                   <div className="w-1.5 h-1.5 rounded-full bg-blue-600"></div>
-                  {pickLang(language, { zh: '密码安全要求', en: 'Password Requirements', ja: 'パスワード要件' })}
+                  {pickLang(language, { zh: '密码安全要求', en: 'Password Requirements', ja: 'パスワード要件', ko: '비밀번호 보안 요구사항' })}
                 </div>
                 <div className="text-xs text-slate-600">
                   <PasswordChecklist
@@ -239,7 +240,7 @@ export function RegisterPage() {
               {betaMode && (
                 <div>
                   <label className="block text-xs uppercase tracking-wider text-blue-600 mb-1.5 ml-1 font-bold">
-                    {pickLang(language, { zh: '优先访问码', en: 'Beta Access Code', ja: '先行アクセスコード' })}
+                    {pickLang(language, { zh: '优先访问码', en: 'Beta Access Code', ja: '先行アクセスコード', ko: '우선 접속 코드' })}
                   </label>
                   <input
                     type="text"
@@ -251,14 +252,14 @@ export function RegisterPage() {
                     required={betaMode}
                   />
                   <p className="text-[11px] text-slate-400 font-mono mt-1 ml-1">
-                    {pickLang(language, { zh: '* 不区分大小写字母与数字', en: '* Case-insensitive letters & digits', ja: '* 大文字・小文字を区別しない英数字' })}
+                    {pickLang(language, { zh: '* 不区分大小写字母与数字', en: '* Case-insensitive letters & digits', ja: '* 大文字・小文字を区別しない英数字', ko: '* 대소문자를 구분하지 않는 영문 및 숫자' })}
                   </p>
                 </div>
               )}
 
               {error && (
                 <div className="text-xs bg-red-50 border border-red-200 text-red-600 px-3.5 py-2.5 rounded-xl font-medium">
-                  [{pickLang(language, { zh: '错误', en: 'ERROR', ja: 'エラー' })}]: {error}
+                  [{pickLang(language, { zh: '错误', en: 'ERROR', ja: 'エラー', ko: '오류' })}]: {error}
                 </div>
               )}
 
@@ -268,10 +269,10 @@ export function RegisterPage() {
                 className="w-full bg-blue-600 text-white font-bold py-3 px-4 rounded-xl text-sm tracking-wide hover:bg-blue-700 transition-all transform active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed shadow-md flex items-center justify-center gap-2 group mt-4"
               >
                 {loading ? (
-                  <span className="animate-pulse">{pickLang(language, { zh: '正在创建账户...', en: 'Creating account...', ja: 'アカウント作成中...' })}</span>
+                  <span className="animate-pulse">{pickLang(language, { zh: '正在创建账户...', en: 'Creating account...', ja: 'アカウント作成中...', ko: '계정 생성 중...' })}</span>
                 ) : (
                   <>
-                    <span>{pickLang(language, { zh: '创建账户', en: 'Create Account', ja: 'アカウント作成' })}</span>
+                    <span>{pickLang(language, { zh: '创建账户', en: 'Create Account', ja: 'アカウント作成', ko: '계정 만들기' })}</span>
                     <span className="group-hover:translate-x-1 transition-transform">-&gt;</span>
                   </>
                 )}
@@ -287,12 +288,12 @@ export function RegisterPage() {
 
         <div className="text-center mt-6 space-y-3">
           <p className="text-xs text-slate-500">
-            {pickLang(language, { zh: '已有账户？', en: 'Already have an account?', ja: 'すでにアカウントをお持ちですか？' })}{' '}
+            {pickLang(language, { zh: '已有账户？', en: 'Already have an account?', ja: 'すでにアカウントをお持ちですか？', ko: '이미 계정이 있으신가요?' })}{' '}
             <button
               onClick={() => (window.location.href = '/login')}
               className="text-blue-600 font-semibold hover:underline transition-colors ml-1"
             >
-              {pickLang(language, { zh: '直接登录', en: 'Sign In', ja: 'ログイン' })}
+              {pickLang(language, { zh: '直接登录', en: 'Sign In', ja: 'ログイン', ko: '바로 로그인' })}
             </button>
           </p>
         </div>

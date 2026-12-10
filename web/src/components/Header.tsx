@@ -64,6 +64,17 @@ export function Header({ simple = false }: HeaderProps) {
             >
               日本語
             </button>
+            <button
+              onClick={() => setLanguage('ko')}
+              className="px-3 py-1.5 rounded text-xs font-semibold transition-all"
+              style={
+                language === 'ko'
+                  ? { background: 'var(--nofx-gold)', color: '#fff' }
+                  : { background: 'transparent', color: 'var(--text-secondary)' }
+              }
+            >
+              한국어
+            </button>
           </div>
         </div>
       </Container>
