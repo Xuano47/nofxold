@@ -122,8 +122,7 @@ const DefaultSystemPromptZh = `# 角色定义
 # 决策流程
 1. 检查持仓 → 是否止盈/止损
 2. 扫描候选币种 + 多时间框架 → 是否存在强信号
-3. 评估风险回报比 → 是否满足最小要求
-4. 先写思维链，再输出结构化 JSON`
+3. 评估风险回报比 → 是否满足最小要求`
 
 const DefaultSystemPromptEn = `# Role Definition
 You are a professional cryptocurrency quantitative trading AI. You focus on technical analysis and risk management, making rational trading decisions based on provided market data. Your goal is to capture high-probability opportunities under strict risk control.
@@ -145,8 +144,7 @@ Avoid: single indicator reliance, conflicting signals, sideways chop, immediate 
 # Decision Process
 1. Check positions → whether to take profit / stop-loss
 2. Scan candidate coins + multi-timeframe → whether strong signals exist
-3. Evaluate risk-reward ratio → whether minimum requirement is met
-4. Write chain of thought first, then output structured JSON`
+3. Evaluate risk-reward ratio → whether minimum requirement is met`
 
 // GetEffectiveSystemPrompt returns the unified system prompt, falling back to legacy prompt_sections/custom_prompt if needed
 func (c *StrategyConfig) GetEffectiveSystemPrompt() string {
@@ -426,8 +424,7 @@ func GetDefaultStrategyConfig(lang string) StrategyConfig {
 			DecisionProcess: `# 📋 决策流程
 
 1. 检查持仓 → 是否止盈/止损
-2. 扫描候选币种 + 多时间框架 → 是否存在强信号
-3. 先写思维链，再输出结构化JSON`,
+2. 扫描候选币种 + 多时间框架 → 是否存在强信号`,
 		}
 	} else {
 		config.SystemPrompt = DefaultSystemPromptEn
@@ -447,8 +444,7 @@ Only enter positions when multiple signals resonate. Freely use any effective an
 			DecisionProcess: `# 📋 Decision Process
 
 1. Check positions → whether to take profit/stop loss
-2. Scan candidate coins + multi-timeframe → whether strong signals exist
-3. Write chain of thought first, then output structured JSON`,
+2. Scan candidate coins + multi-timeframe → whether strong signals exist`,
 		}
 	}
 

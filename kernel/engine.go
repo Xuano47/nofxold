@@ -203,10 +203,10 @@ func (e *StrategyEngine) GetRiskControlConfig() store.RiskControlConfig {
 
 // GetLanguage returns the language from config or falls back to auto-detection
 func (e *StrategyEngine) GetLanguage() Language {
-	switch e.config.Language {
-	case "zh":
+	switch strings.ToLower(strings.TrimSpace(e.config.Language)) {
+	case "zh", "zh-cn":
 		return LangChinese
-	case "en":
+	case "en", "en-us", "ja", "ja-jp", "ko", "ko-kr":
 		return LangEnglish
 	default:
 		// Fall back to auto-detection from prompt content for backward compatibility
@@ -1595,13 +1595,25 @@ func validateDecision(d *Decision, accountEquity float64, maxLeverage int, maxPo
 // Helper Functions
 // ============================================================================
 
-// detectLanguage detects language from text content
-// Returns LangChinese if text contains Chinese characters, otherwise LangEnglish
+// detectLanguage detects language from text content.
+// Returns LangChinese for Chinese text, and LangEnglish for English, Japanese, or Korean text
+// (Kana / Hangul take precedence over CJK ideographs to avoid misclassifying Japanese or Hanja-mixed Korean).
 func detectLanguage(text string) Language {
+	hasHan := false
 	for _, r := range text {
-		if r >= 0x4E00 && r <= 0x9FFF {
-			return LangChinese
+		switch {
+		case (r >= 0x3040 && r <= 0x309F) || // Hiragana
+			(r >= 0x30A0 && r <= 0x30FF) || // Katakana
+			(r >= 0xAC00 && r <= 0xD7AF) || // Hangul Syllables
+			(r >= 0x1100 && r <= 0x11FF) || // Hangul Jamo
+			(r >= 0x3130 && r <= 0x318F): // Hangul Compatibility Jamo
+			return LangEnglish
+		case r >= 0x4E00 && r <= 0x9FFF:
+			hasHan = true
 		}
+	}
+	if hasHan {
+		return LangChinese
 	}
 	return LangEnglish
 }

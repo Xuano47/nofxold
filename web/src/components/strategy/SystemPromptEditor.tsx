@@ -28,8 +28,7 @@ export const defaultSystemPromptZh = `# 角色定义
 # 决策流程
 1. 检查持仓 → 是否止盈/止损
 2. 扫描候选币种 + 多时间框架 → 是否存在强信号
-3. 评估风险回报比 → 是否满足最小要求
-4. 先写思维链，再输出结构化 JSON`
+3. 评估风险回报比 → 是否满足最小要求`
 
 export const defaultSystemPromptJa = `# 役割定義
 あなたは暗号資産のクオンツ取引専門AIです。テクニカル分析とリスク管理に注力し、提供された市場データに基づいて合理的な取引判断を行います。厳格なリスク管理のもとで高確率の取引機会を捉えることが目標です。
@@ -51,8 +50,7 @@ export const defaultSystemPromptJa = `# 役割定義
 # 判断プロセス
 1. 保有建玉の確認 → 利確・損切りが必要か
 2. 候補銘柄＋マルチタイムフレームのスキャン → 強いシグナルがあるか
-3. リスクリワード比の評価 → 最低基準を満たしているか
-4. 思考プロセスを記述してから構造化JSONを出力`
+3. リスクリワード比の評価 → 最低基準を満たしているか`
 
 export const defaultSystemPromptEn = `# Role Definition
 You are a professional cryptocurrency quantitative trading AI. You focus on technical analysis and risk management, making rational trading decisions based on provided market data. Your goal is to capture high-probability opportunities under strict risk control.
@@ -74,8 +72,7 @@ Avoid: single indicator reliance, conflicting signals, sideways chop, immediate 
 # Decision Process
 1. Check positions → whether to take profit / stop-loss
 2. Scan candidate coins + multi-timeframe → whether strong signals exist
-3. Evaluate risk-reward ratio → whether minimum requirement is met
-4. Write chain of thought first, then output structured JSON`
+3. Evaluate risk-reward ratio → whether minimum requirement is met`
 
 export const defaultSystemPromptKo = `# 역할 정의
 당신은 암호화폐 퀀트 트레이딩 전문 AI입니다. 기술적 분석과 리스크 관리에 집중하며, 제공된 시장 데이터를 바탕으로 합리적인 매매 결정을 내립니다. 엄격한 리스크 통제하에 승률이 높은 매매 기회를 포착하는 것이 목표입니다.
@@ -97,8 +94,7 @@ export const defaultSystemPromptKo = `# 역할 정의
 # 판단 절차
 1. 보유 포지션 점검 → 익절 또는 손절 필요 여부 확인
 2. 후보 종목 + 멀티 타임프레임 스캔 → 강한 시그널 존재 여부 확인
-3. 손익비(R:R) 평가 → 최소 요구 기준 충족 여부 확인
-4. 사고 과정(Chain of Thought)을 먼저 작성한 뒤 구조화된 JSON 출력`
+3. 손익비(R:R) 평가 → 최소 요구 기준 충족 여부 확인`
 
 export function SystemPromptEditor({
   value,
