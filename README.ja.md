@@ -1,6 +1,6 @@
 # NOFX セルフホスト改造版
 
-[English](./README.md) | [简体中文](./README.zh-CN.md) | **日本語**
+[English](./README.md) | [简体中文](./README.zh-CN.md) | **日本語** | [한국어](./README.ko.md)
 
 セルフホスト型 AI クオンツトレードシステム：完全ローカル稼働 · クラウド非依存 · 独自 LLM API 対応 · コードレベルのハードリスク管理。
 

@@ -1,6 +1,6 @@
 # NOFX 自托管改造版
 
-[English](./README.md) | **简体中文** | [日本語](./README.ja.md)
+[English](./README.md) | **简体中文** | [日本語](./README.ja.md) | [한국어](./README.ko.md)
 
 自托管 AI 量化交易系统：全本地运行 · 不绑官方云端 · 用自己的大模型 API · 代码级硬风控。
 
