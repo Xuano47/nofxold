@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"nofx/store"
+	"strings"
 	"testing"
 )
 
@@ -86,4 +87,39 @@ func TestStrategyEngineGetLanguage(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestBuildSystemPromptLanguageExamples(t *testing.T) {
+	for _, lang := range []string{"en", "ja", "ko"} {
+		t.Run("non_zh_"+lang, func(t *testing.T) {
+			cfg := store.GetDefaultStrategyConfig("en")
+			cfg.Language = lang
+			engine := NewStrategyEngine(&cfg)
+			prompt := engine.BuildSystemPrompt(1000, "")
+
+			if !strings.Contains(prompt, "4h downtrend, 1h rejected at EMA20") {
+				t.Fatalf("expected English JSON example for language %q", lang)
+			}
+			if !strings.Contains(prompt, "same language as <User_Strategy>") {
+				t.Fatalf("expected user-strategy language guidance for language %q", lang)
+			}
+			if strings.Contains(prompt, "4h空头排列") || strings.Contains(prompt, "当前演化") {
+				t.Fatalf("unexpected Chinese example leaked into %q prompt", lang)
+			}
+		})
+	}
+
+	t.Run("zh", func(t *testing.T) {
+		cfg := store.GetDefaultStrategyConfig("zh")
+		cfg.Language = "zh"
+		engine := NewStrategyEngine(&cfg)
+		prompt := engine.BuildSystemPrompt(1000, "")
+
+		if !strings.Contains(prompt, "4h空头排列，1h反抽EMA20受阻") {
+			t.Fatalf("expected Chinese JSON example for zh prompt")
+		}
+		if !strings.Contains(prompt, "same language as <User_Strategy>") {
+			t.Fatalf("expected user-strategy language guidance for zh prompt")
+		}
+	})
 }

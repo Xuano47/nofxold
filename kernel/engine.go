@@ -627,9 +627,21 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	sb.WriteString("</System_Risk_Constraints>\n\n")
 
 	// 4. Output format (Strictly Follow)
+	exampleThesis := "4h downtrend, 1h rejected at EMA20"
+	exampleHoldNote := "1h EMA20 support intact; watch 70.2 invalidation next"
+	exampleSLNote := "Clear of entry; trailed stop above breakeven"
+	statusNoteHint := "e.g. current PA + next focus / invalidation level"
+	if lang == LangChinese {
+		exampleThesis = "4h空头排列，1h反抽EMA20受阻"
+		exampleHoldNote = "回踩1h EMA20未破；下轮盯防70.2，1h收破则离场"
+		exampleSLNote = "已脱离成本区，止损推至保本上方"
+		statusNoteHint = "e.g. 当前演化 + 下步盯防/失效边界"
+	}
+
 	sb.WriteString("<Output_Protocol>\n")
 	sb.WriteString("# Output Format (Strictly Follow)\n\n")
-	sb.WriteString("**Must use XML tags <reasoning> and <decision> to separate chain of thought and decision JSON, avoiding parsing errors**\n\n")
+	sb.WriteString("**Must use XML tags <reasoning> and <decision> to separate chain of thought and decision JSON, avoiding parsing errors**\n")
+	sb.WriteString("- Write <reasoning>, thesis, and status_note in the same language as <User_Strategy>.\n\n")
 	sb.WriteString("<Format_Requirements>\n")
 	sb.WriteString("## Format Requirements\n\n")
 	sb.WriteString("<reasoning>\n")
@@ -648,12 +660,12 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	}
 	examplePositionSize = math.Round(examplePositionSize)
 	exampleStopDistancePct := 1500.0 / 95500.0
-	sb.WriteString(fmt.Sprintf("  {\"symbol\": \"BTCUSDT\", \"action\": \"open_short\", \"leverage\": %d, \"position_size_usd\": %.0f, \"stop_loss\": 97000, \"take_profit\": 91000, \"confidence\": 85, \"risk_usd\": %.2f, \"thesis\": \"4h空头排列，1h反抽EMA20受阻\"},\n",
-		maxLeverage, examplePositionSize, examplePositionSize*exampleStopDistancePct))
+	sb.WriteString(fmt.Sprintf("  {\"symbol\": \"BTCUSDT\", \"action\": \"open_short\", \"leverage\": %d, \"position_size_usd\": %.0f, \"stop_loss\": 97000, \"take_profit\": 91000, \"confidence\": 85, \"risk_usd\": %.2f, \"thesis\": \"%s\"},\n",
+		maxLeverage, examplePositionSize, examplePositionSize*exampleStopDistancePct, exampleThesis))
 	sb.WriteString("  {\"symbol\": \"ETHUSDT\", \"action\": \"close_long\"},\n")
 	sb.WriteString("  {\"symbol\": \"DOGEUSDT\", \"action\": \"close_short\"},\n")
-	sb.WriteString("  {\"symbol\": \"SOLUSDT\", \"action\": \"hold\", \"status_note\": \"回踩1h EMA20未破；下轮盯防70.2，1h收破则离场\"},\n")
-	sb.WriteString("  {\"symbol\": \"ZECUSDT\", \"action\": \"update_stop_loss\", \"stop_loss\": 792, \"status_note\": \"已脱离成本区，止损推至保本上方\"}\n")
+	sb.WriteString(fmt.Sprintf("  {\"symbol\": \"SOLUSDT\", \"action\": \"hold\", \"status_note\": \"%s\"},\n", exampleHoldNote))
+	sb.WriteString(fmt.Sprintf("  {\"symbol\": \"ZECUSDT\", \"action\": \"update_stop_loss\", \"stop_loss\": 792, \"status_note\": \"%s\"}\n", exampleSLNote))
 	sb.WriteString("]\n```\n")
 	sb.WriteString("</decision>\n")
 	sb.WriteString("</Format_Requirements>\n\n")
@@ -669,7 +681,7 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	sb.WriteString("- Required when opening: leverage, position_size_usd, stop_loss, take_profit, confidence, risk_usd, thesis\n")
 	sb.WriteString("- `update_stop_loss`: move the protective stop (and optionally `take_profit` in the same decision) of an existing held position — long stops may only move UP, short stops only DOWN; always use absolute prices, never percentages. To change only `take_profit`, send `update_stop_loss` with the current `stop_loss` unchanged\n")
 	sb.WriteString("- `thesis` (required when opening): one sentence (≤35 chars) stating the specific entry driver — e.g. the pattern, level or catalyst you are trading. Do NOT repeat the stop-loss price here; that is already in `stop_loss`. Be concrete: avoid vague phrases like \"bullish sentiment\" or \"good setup\".\n")
-	sb.WriteString("- `status_note` (required on hold / update_stop_loss): concise note (≤80 chars) — summarize current PA progress and specify the key focus or invalidation trigger for the next cycle (e.g. 当前演化 + 下步盯防/失效边界)\n")
+	sb.WriteString(fmt.Sprintf("- `status_note` (required on hold / update_stop_loss): concise note (≤80 chars) — summarize current PA progress and specify the key focus or invalidation trigger for the next cycle (%s)\n", statusNoteHint))
 	sb.WriteString("- **IMPORTANT**: All numeric values must be calculated numbers, NOT formulas/expressions (e.g., use `27.76` not `3000 * 0.01`)\n")
 	sb.WriteString("</Field_Descriptions>\n")
 	sb.WriteString("</Output_Protocol>\n\n")
