@@ -13,6 +13,8 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
+	"sync"
 	"syscall"
 
 	"github.com/google/uuid"
@@ -32,21 +34,46 @@ func main() {
 
 	// Load .env environment variables
 	_ = godotenv.Load()
-	if standaloneMode && os.Getenv("API_SERVER_PORT") == "" {
+	if standaloneMode && strings.TrimSpace(os.Getenv("API_SERVER_PORT")) == "" {
 		_ = os.Setenv("API_SERVER_PORT", "3000")
+	}
+
+	if standaloneMode && standaloneInitErr == nil {
+		earlyPort := strings.TrimSpace(os.Getenv("API_SERVER_PORT"))
+		if earlyPort == "" {
+			earlyPort = "3000"
+		}
+		earlyURL := fmt.Sprintf("http://127.0.0.1:%s", earlyPort)
+		releaseLock, alreadyRunning := acquireSingleInstanceLock(earlyURL)
+		if alreadyRunning {
+			return
+		}
+		if releaseLock != nil {
+			defer releaseLock()
+		}
 	}
 
 	// Initialize logger
 	logger.Init(nil)
+	defer logger.Shutdown()
+
+	fatalStartup := func(msg string) {
+		logger.Error(msg)
+		if standaloneMode && isStandaloneTrayMode() {
+			showStandaloneError("nofxold", msg)
+		} else {
+			pauseBeforeExitOnWindows()
+		}
+		logger.Shutdown()
+		os.Exit(1)
+	}
 
 	if standaloneMode {
 		logger.Info("╔════════════════════════════════════════════════════════════╗")
 		logger.Info("║         🚀 nofxold - Standalone AI Trading Terminal        ║")
 		logger.Info("╚════════════════════════════════════════════════════════════╝")
 		if standaloneInitErr != nil {
-			logger.Errorf("❌ Failed to initialize standalone workspace: %v", standaloneInitErr)
-			pauseBeforeExitOnWindows()
-			os.Exit(1)
+			fatalStartup(fmt.Sprintf("❌ Failed to initialize standalone workspace: %v", standaloneInitErr))
 		}
 		if standaloneEnvCreated {
 			logger.Infof("🆕 Generated initial standalone config: %s", standaloneEnvPath)
@@ -69,7 +96,7 @@ func main() {
 	logger.Info("🔐 Initializing encryption service...")
 	cryptoService, err := crypto.NewCryptoService()
 	if err != nil {
-		logger.Fatalf("❌ Failed to initialize encryption service: %v", err)
+		fatalStartup(fmt.Sprintf("❌ Failed to initialize encryption service: %v", err))
 	}
 	crypto.SetGlobalCryptoService(cryptoService)
 	logger.Info("✅ Encryption service initialized successfully")
@@ -104,7 +131,7 @@ func main() {
 		SSLMode:  cfg.DBSSLMode,
 	})
 	if err != nil {
-		logger.Fatalf("❌ Failed to initialize database: %v", err)
+		fatalStartup(fmt.Sprintf("❌ Failed to initialize database: %v", err))
 	}
 	defer st.Close()
 
@@ -132,13 +159,13 @@ func main() {
 
 	// Load all traders from database to memory (may auto-start traders with IsRunning=true)
 	if err := traderManager.LoadTradersFromStore(st); err != nil {
-		logger.Fatalf("❌ Failed to load traders: %v", err)
+		fatalStartup(fmt.Sprintf("❌ Failed to load traders: %v", err))
 	}
 
 	// Display loaded trader information
 	traders, err := st.Trader().List("default")
 	if err != nil {
-		logger.Fatalf("❌ Failed to get trader list: %v", err)
+		fatalStartup(fmt.Sprintf("❌ Failed to get trader list: %v", err))
 	}
 
 	logger.Info("🤖 AI Trader Configurations in Database:")
@@ -161,23 +188,84 @@ func main() {
 		server.MountStaticFS(webFS)
 	}
 
+	standaloneURL := fmt.Sprintf("http://127.0.0.1:%d", cfg.APIServerPort)
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+
+	if standaloneMode && isStandaloneTrayMode() {
+		workDir := standaloneWorkDir
+		if workDir == "" {
+			workDir, _ = os.Getwd()
+		}
+
+		externalQuit := make(chan struct{})
+		var closeQuitOnce sync.Once
+		signalExternalQuit := func() {
+			closeQuitOnce.Do(func() { close(externalQuit) })
+		}
+
+		var startupErrMu sync.Mutex
+		var startupErr error
+
+		go func() {
+			err := server.StartWithReady(func() {
+				logger.Infof("🌐 WebUI ready at %s", standaloneURL)
+				logger.Infof("📁 Config: %s | Database: %s", filepath.Join(workDir, ".env"), filepath.Join(workDir, cfg.DBPath))
+				go openBrowser(standaloneURL)
+			})
+			if err != nil {
+				startupErrMu.Lock()
+				startupErr = err
+				startupErrMu.Unlock()
+				msg := fmt.Sprintf("Failed to start API server (%s): %v", standaloneURL, err)
+				logger.Errorf("❌ %s", msg)
+				showStandaloneError("nofxold", msg)
+				signalExternalQuit()
+			}
+		}()
+
+		go func() {
+			<-quit
+			signalExternalQuit()
+		}()
+
+		logger.Info("✅ System started in tray mode")
+		if trayErr := runStandaloneTray(standaloneTrayOptions{
+			URL:               standaloneURL,
+			WorkDir:           workDir,
+			GetRunningTraders: traderManager.GetRunningTraderNames,
+			ExternalQuitCh:    externalQuit,
+		}); trayErr != nil {
+			logger.Errorf("⚠️ Tray loop exited with error: %v", trayErr)
+		}
+
+		startupErrMu.Lock()
+		failed := startupErr != nil
+		startupErrMu.Unlock()
+		if failed {
+			logger.Shutdown()
+			os.Exit(1)
+		}
+
+		logger.Info("📴 Shutdown signal received, closing system...")
+		_ = server.Shutdown()
+		traderManager.StopAll()
+		logger.Info("✅ System shut down safely")
+		return
+	}
+
 	errCh := make(chan error, 1)
 	go func() {
 		errCh <- server.StartWithReady(func() {
 			if standaloneMode {
-				url := fmt.Sprintf("http://127.0.0.1:%d", cfg.APIServerPort)
-				logger.Infof("🌐 WebUI ready at %s", url)
+				logger.Infof("🌐 WebUI ready at %s", standaloneURL)
 				if wd, wdErr := os.Getwd(); wdErr == nil {
 					logger.Infof("📁 Config: %s | Database: %s", filepath.Join(wd, ".env"), filepath.Join(wd, cfg.DBPath))
 				}
-				go openBrowser(url)
+				go openBrowser(standaloneURL)
 			}
 		})
 	}()
-
-	// Wait for interrupt signal or server startup error
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 
 	logger.Info("✅ System started successfully, waiting for trading commands...")
 	logger.Info("📌 Tip: Use Ctrl+C to stop the system")
@@ -185,9 +273,7 @@ func main() {
 	select {
 	case err := <-errCh:
 		if err != nil {
-			logger.Errorf("❌ Failed to start API server: %v", err)
-			pauseBeforeExitOnWindows()
-			os.Exit(1)
+			fatalStartup(fmt.Sprintf("❌ Failed to start API server: %v", err))
 		}
 	case <-quit:
 		logger.Info("📴 Shutdown signal received, closing system...")

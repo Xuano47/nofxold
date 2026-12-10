@@ -2028,6 +2028,13 @@ func (at *AutoTrader) GetName() string {
 	return at.name
 }
 
+// IsRunning returns true while the trader is marked active or its Run() loop is still executing.
+func (at *AutoTrader) IsRunning() bool {
+	at.isRunningMutex.RLock()
+	defer at.isRunningMutex.RUnlock()
+	return at.isRunning || at.isLoopRunning
+}
+
 // GetAIModel gets AI model
 func (at *AutoTrader) GetAIModel() string {
 	return at.aiModel

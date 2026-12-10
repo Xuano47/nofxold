@@ -39,7 +39,7 @@ jobs:
         run: |
           mkdir -p release
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 \
-            go build -tags embed_web -trimpath -ldflags="-s -w" \
+            go build -tags embed_web -trimpath -ldflags="-H=windowsgui -s -w" \
             -o release/nofxold.exe .
           (cd release && sha256sum nofxold.exe > nofxold.exe.sha256)
           ls -lh release/

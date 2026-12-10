@@ -97,6 +97,13 @@ DB_PATH=data/data.db
 	return true, envPath, nil
 }
 
+type standaloneTrayOptions struct {
+	URL               string
+	WorkDir           string
+	GetRunningTraders func() []string
+	ExternalQuitCh    <-chan struct{}
+}
+
 func openBrowser(url string) {
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("NOFX_NO_BROWSER"))) {
 	case "1", "true", "yes":
@@ -111,6 +118,26 @@ func openBrowser(url string) {
 		cmd = exec.Command("open", url)
 	default:
 		cmd = exec.Command("xdg-open", url)
+	}
+	_ = cmd.Start()
+}
+
+func openPath(path string) {
+	if strings.TrimSpace(path) == "" {
+		return
+	}
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		if info, err := os.Stat(path); err == nil && info.IsDir() {
+			cmd = exec.Command("explorer.exe", path)
+		} else {
+			cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", path)
+		}
+	case "darwin":
+		cmd = exec.Command("open", path)
+	default:
+		cmd = exec.Command("xdg-open", path)
 	}
 	_ = cmd.Start()
 }

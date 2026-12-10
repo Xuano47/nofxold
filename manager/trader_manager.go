@@ -81,6 +81,21 @@ func (tm *TraderManager) GetTraderIDs() []string {
 	return ids
 }
 
+// GetRunningTraderNames returns the sorted display names of traders currently running.
+func (tm *TraderManager) GetRunningTraderNames() []string {
+	tm.mu.RLock()
+	defer tm.mu.RUnlock()
+
+	var names []string
+	for _, t := range tm.traders {
+		if t.IsRunning() {
+			names = append(names, t.GetName())
+		}
+	}
+	sort.Strings(names)
+	return names
+}
+
 // StartAll starts all traders
 func (tm *TraderManager) StartAll() {
 	tm.mu.RLock()

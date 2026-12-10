@@ -17,7 +17,25 @@ var (
 	Log *logrus.Logger
 	// logFile holds the current log file handle
 	logFile *os.File
+	// logFilePath holds the active log file path when file logging is initialized
+	logFilePath string
 )
+
+// bestEffortMultiWriter writes to every writer without letting an earlier write error
+// (for example, os.Stdout under -H=windowsgui) abort subsequent writers such as logFile.
+type bestEffortMultiWriter struct {
+	writers []io.Writer
+}
+
+func (w *bestEffortMultiWriter) Write(p []byte) (int, error) {
+	for _, dst := range w.writers {
+		if dst == nil {
+			continue
+		}
+		_, _ = dst.Write(p)
+	}
+	return len(p), nil
+}
 
 // compactFormatter is a custom formatter for cleaner log output
 type compactFormatter struct {
@@ -84,20 +102,21 @@ func Init(cfg *Config) error {
 	// Set compact formatter
 	Log.SetFormatter(&compactFormatter{})
 
-	// Setup log file output (write to both stdout and file)
+	// Setup log file output (write to file first, stdout best-effort for GUI builds)
 	logDir := "data"
+	logFilePath = ""
 	if err := os.MkdirAll(logDir, 0755); err == nil {
 		logFileName := filepath.Join(logDir, fmt.Sprintf("nofx_%s.log", time.Now().Format("2006-01-02")))
 		f, err := os.OpenFile(logFileName, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
 		if err == nil {
 			logFile = f
-			// Write to both stdout and file
-			Log.SetOutput(io.MultiWriter(os.Stdout, f))
+			logFilePath = logFileName
+			Log.SetOutput(&bestEffortMultiWriter{writers: []io.Writer{f, os.Stdout}})
 		} else {
-			Log.SetOutput(os.Stdout)
+			Log.SetOutput(&bestEffortMultiWriter{writers: []io.Writer{os.Stdout}})
 		}
 	} else {
-		Log.SetOutput(os.Stdout)
+		Log.SetOutput(&bestEffortMultiWriter{writers: []io.Writer{os.Stdout}})
 	}
 
 	Log.SetReportCaller(true)
@@ -109,6 +128,11 @@ func Init(cfg *Config) error {
 // Suitable for scenarios that only need basic functionality
 func InitWithSimpleConfig(level string) error {
 	return Init(&Config{Level: level})
+}
+
+// GetLogFilePath returns the path to the currently active log file, if any.
+func GetLogFilePath() string {
+	return logFilePath
 }
 
 // Shutdown gracefully shuts down the logger
