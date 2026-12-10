@@ -28,8 +28,9 @@ If this codebase helps your live trading, tips to support ongoing maintenance ar
 ### Option A: Windows Portable Executable (`nofxold.exe`) (Recommended for Windows Desktop — Zero Dependencies)
 
 - **Download**: Get the latest `nofxold.exe` from [GitHub Releases](https://github.com/Xuano47/nofxold/releases/latest) (optional integrity check via `nofxold.exe.sha256`).
-- **Run**: Place `nofxold.exe` in any folder and double-click to launch — **no Docker, Git, Node.js, or Go required**.
+- **Run**: Place `nofxold.exe` in a dedicated English-named folder (e.g., `D:\nofxold\`; avoid drive root directories or paths with non-ASCII characters/spaces) and double-click to launch — **no Docker, Git, Node.js, or Go required**.
 - **Auto-Initialization**: First launch automatically generates `.env` (random JWT / AES / RSA keys) and `data/data.db` in the same folder, then opens `http://127.0.0.1:3000` in your browser.
+- **Stop**: Stop any running traders in the WebUI first, then press `Ctrl + C` in the console window (or close the window) to exit cleanly. Stopping the program does not close existing exchange positions, while exchange-side stop-loss orders remain active.
 - **Upgrade**: Close the running console window and overwrite `nofxold.exe` with the new version (your `.env` and `data/data.db` are preserved).
 - **Notes**: If Windows Defender SmartScreen flags an unsigned binary, click **More info → Run anyway**. Exchange APIs still require a network or local proxy that can reach the exchange.
 

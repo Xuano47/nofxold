@@ -28,8 +28,9 @@
 ### 方式 A：Windows 绿色单文件版 `nofxold.exe`（Windows 桌面端推荐，零依赖开箱即用）
 
 - **下载地址**：前往 [GitHub Releases](https://github.com/Xuano47/nofxold/releases/latest) 下载最新的 `nofxold.exe`（可按需对照 `nofxold.exe.sha256` 校验完整性）。
-- **直接运行**：把 `nofxold.exe` 放到任意文件夹，**双击即可启动**——无需安装 Docker、Git、Node.js 或 Go。
+- **直接运行**：把 `nofxold.exe` 放到任意**独立英文文件夹**（如 `D:\nofxold\`，不建议放在硬盘根目录或含中文/空格的路径），**双击即可启动**——无需安装 Docker、Git、Node.js 或 Go。
 - **自动初始化**：首次启动会在同目录自动生成 `.env`（含随机 JWT / AES / RSA 密钥）和 `data/data.db`，并自动拉起浏览器打开 `http://127.0.0.1:3000`。
+- **停止运行**：先在网页端把运行中的交易员点**停止**，再在控制台窗口按 `Ctrl + C`（或关闭窗口）安全退出。停止程序不会平掉交易所已有持仓，已挂好的交易所止损单依然有效。
 - **升级方式**：关闭正在运行的控制台窗口，直接用新版本 `nofxold.exe` 覆盖原文件即可（`.env` 和 `data/data.db` 会自动保留）。
 - **注意事项**：由于未购买商业代码签名，Windows SmartScreen 可能会提示未知发布者，点击 **“更多信息 → 仍要运行”** 即可；访问交易所接口仍需电脑具备可直连交易所的网络或代理环境。
 
