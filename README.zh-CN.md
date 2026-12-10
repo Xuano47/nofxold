@@ -25,7 +25,17 @@
 
 ## 快速部署
 
-### 方式 A：一键脚本部署（推荐，免克隆代码、自动初始化）
+### 方式 A：Windows 绿色单文件版 `nofxold.exe`（Windows 桌面端推荐，零依赖开箱即用）
+
+- **下载地址**：前往 [GitHub Releases](https://github.com/Xuano47/nofxold/releases/latest) 下载最新的 `nofxold.exe`（可按需对照 `nofxold.exe.sha256` 校验完整性）。
+- **直接运行**：把 `nofxold.exe` 放到任意文件夹，**双击即可启动**——无需安装 Docker、Git、Node.js 或 Go。
+- **自动初始化**：首次启动会在同目录自动生成 `.env`（含随机 JWT / AES / RSA 密钥）和 `data/data.db`，并自动拉起浏览器打开 `http://127.0.0.1:3000`。
+- **升级方式**：关闭正在运行的控制台窗口，直接用新版本 `nofxold.exe` 覆盖原文件即可（`.env` 和 `data/data.db` 会自动保留）。
+- **注意事项**：由于未购买商业代码签名，Windows SmartScreen 可能会提示未知发布者，点击 **“更多信息 → 仍要运行”** 即可；访问交易所接口仍需电脑具备可直连交易所的网络或代理环境。
+
+---
+
+### 方式 B：一键脚本部署（Docker 版 — Linux / macOS / 24 小时挂机服务器推荐）
 
 #### 🐧 Linux / macOS
 ```bash
@@ -35,13 +45,15 @@ curl -fsSL https://raw.githubusercontent.com/Xuano47/nofxold/merged/install.sh |
 - **常用管理**：装完可以直接用全局命令 `nofxold [logs|restart|stop|update|status]`（或在安装目录跑 `./nofxold.sh`）。
 - **网络与安全**：大部分交易所的 API 在中国大陆无法直连，请用海外服务器（新加坡/日本节点最稳，香港价格最优）。云服务器（腾讯云/阿里云/AWS 等）记得在安全组放行 `3000` 端口；**强烈建议只对自己的 IP 开白名单**，别向 `0.0.0.0/0` 裸露。
 
-#### 🪟 Windows (PowerShell)
+#### 🪟 Windows (PowerShell — Docker 版)
+> 如果不想装 Docker，在 Windows 上直接用上面的 **方式 A（`nofxold.exe` 绿色版）** 即可。
+
 按 **Win + R** 输入 **powershell** 回车打开，粘贴执行：
 ```powershell
 irm https://raw.githubusercontent.com/Xuano47/nofxold/merged/install.ps1 | iex
 ```
 > 请用系统自带的 **PowerShell**，别用老的 CMD。
-- **前置条件**：提前装好并启动 [Docker Desktop](https://www.docker.com/products/docker-desktop/)（左下角显示绿色 Running）。
+- **前置条件**：仅该 Docker 脚本方式需要提前装好并启动 [Docker Desktop](https://www.docker.com/products/docker-desktop/)（左下角显示绿色 Running）。
 - **使用方式**：自动安装到 `%USERPROFILE%\nofxold` 并拉起浏览器打开页面；后续在安装目录运行 `.\nofxold.bat [logs|restart|stop|update|status]` 管理。
 
 ---
@@ -49,7 +61,7 @@ irm https://raw.githubusercontent.com/Xuano47/nofxold/merged/install.ps1 | iex
 <details>
 <summary>其他部署方式（手动克隆 / 本地源码构建，点击展开）</summary>
 
-### 方式 B：克隆仓库手动部署
+### 方式 C：克隆仓库手动部署
 
 ```bash
 git clone https://github.com/Xuano47/nofxold.git
@@ -58,10 +70,14 @@ cd nofxold
 ```
 > `./start.sh` 会自动补齐 `.env` 密钥、拉取最新镜像并启动容器。
 
-### 方式 C：本地源码构建（开发者自测）
+### 方式 D：本地源码构建（开发者自测）
 
 ```bash
+# Docker Compose 本地构建启动
 docker compose up -d --build
+
+# 本地交叉编译绿色单文件版 nofxold.exe（输出到 dist/nofxold.exe）
+./scripts/build-windows.sh
 ```
 
 </details>
@@ -69,6 +85,10 @@ docker compose up -d --build
 ---
 
 ## 更新日志
+
+### v1.1.0 (2026-12-11)
+- **Windows 绿色单文件版 `nofxold.exe`**：内嵌 WebUI 与纯 Go SQLite（`CGO_ENABLED=0`，零 Docker/零依赖）。放到任意目录双击即可自动初始化 `.env` 与 `data/data.db` 并打开 `http://127.0.0.1:3000`；配套新增本地打包脚本（`scripts/build-windows.sh`）与 GitHub Actions 自动发版工作流，原有 Docker / Nginx 部署方式完全不受影响。
+- **WebUI 与文档 4 语支持**：界面与 README 全面支持英语、简体中文、日语、韩语（默认英文，顶部支持一键切换语言）。
 
 ### v1.04 (2026-11-27)
 - **移除前端 K 线图表，直出资金曲线**：删掉 `AdvancedChart` / `ChartTabs` 及 `lightweight-charts` 依赖，交易员详情页直接展示 `EquityChart` 收益曲线，减少无用代码与第三方 K 线报错源。

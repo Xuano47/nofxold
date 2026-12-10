@@ -25,7 +25,17 @@
 
 ## 빠른 배포
 
-### 방법 A: 원클릭 스크립트 배포 (권장 — 클론 불필요, 자동 초기화)
+### 방법 A: Windows 포터블 단일 실행 파일 `nofxold.exe` (Windows 데스크톱 권장 — 의존성 없음)
+
+- **다운로드**: [GitHub Releases](https://github.com/Xuano47/nofxold/releases/latest)에서 최신 `nofxold.exe`를 다운로드하세요(필요 시 `nofxold.exe.sha256`로 무결성 검증 가능).
+- **바로 실행**: `nofxold.exe`를 원하는 폴더에 넣고 **더블 클릭만 하면 실행**됩니다 — Docker, Git, Node.js, Go 설치가 필요 없습니다.
+- **자동 초기화**: 첫 실행 시 같은 폴더에 `.env`(랜덤 JWT / AES / RSA 키 포함)와 `data/data.db`를 자동으로 생성한 뒤 브라우저에서 `http://127.0.0.1:3000`을 엽니다.
+- **업그레이드**: 실행 중인 콘솔 창을 닫고 새 버전의 `nofxold.exe`로 덮어쓰기만 하면 됩니다(`.env`와 `data/data.db`는 그대로 유지됩니다).
+- **참고 사항**: 코드 서명이 없는 실행 파일이므로 Windows Defender SmartScreen 경고가 뜨면 **“추가 정보 → 실행”** 을 클릭하세요. 거래소 API 연동을 위해 거래소 접속이 가능한 네트워크 또는 로컬 프록시 환경이 필요합니다.
+
+---
+
+### 방법 B: 원클릭 스크립트 배포 (Docker 버전 — Linux / macOS / 24시간 VPS 서버 권장)
 
 #### 🐧 Linux / macOS
 ```bash
@@ -35,13 +45,15 @@ curl -fsSL https://raw.githubusercontent.com/Xuano47/nofxold/merged/install.sh |
 - **관리 명령**: 설치 후 전역 명령어 `nofxold [logs|restart|stop|update|status]`(또는 설치 폴더 내 `./nofxold.sh`)로 바로 제어할 수 있습니다.
 - **네트워크 및 보안**: 대부분의 거래소 API는 중국 본토에서 직접 접속이 불가하므로 해외 VPS(싱가포르 / 일본 리전이 가장 안정적, 홍콩은 가성비 우수)에 배포하세요. 클라우드 방화벽/보안 그룹(Tencent Cloud / Alibaba Cloud / AWS 등)에서 `3000` 포트를 열어야 하며, **`0.0.0.0/0` 전체 개방 대신 본인 IP만 화이트리스트로 허용할 것을 강력히 권장합니다**.
 
-#### 🪟 Windows (PowerShell)
+#### 🪟 Windows (PowerShell — Docker 버전)
+> Docker 없이 Windows에서 간편하게 실행하려면 위의 **방법 A(`nofxold.exe` 포터블 버전)** 를 사용하세요.
+
 **Win + R** 키를 누르고 **powershell** 을 입력한 뒤 Enter로 실행하여 아래 명령을 붙여넣고 실행하세요:
 ```powershell
 irm https://raw.githubusercontent.com/Xuano47/nofxold/merged/install.ps1 | iex
 ```
 > 구형 CMD가 아닌 Windows 기본 **PowerShell**을 사용하세요.
-- **사전 조건**: 미리 [Docker Desktop](https://www.docker.com/products/docker-desktop/)을 설치하고 실행해 두세요(왼쪽 하단 녹색 `Running` 상태 확인).
+- **사전 조건**: 이 Docker / 스크립트 방식을 사용할 때만 미리 [Docker Desktop](https://www.docker.com/products/docker-desktop/)을 설치하고 실행해 두세요(왼쪽 하단 녹색 `Running` 상태 확인).
 - **사용 방법**: `%USERPROFILE%\nofxold`에 자동 설치된 뒤 브라우저에서 웹 콘솔이 열립니다. 이후 관리는 설치 폴더에서 `.\nofxold.bat [logs|restart|stop|update|status]`로 실행합니다.
 
 ---
@@ -49,7 +61,7 @@ irm https://raw.githubusercontent.com/Xuano47/nofxold/merged/install.ps1 | iex
 <details>
 <summary>기타 배포 방식 (수동 클론 / 로컬 소스 빌드 — 클릭하여 펼치기)</summary>
 
-### 방법 B: 저장소 클론 후 수동 배포
+### 방법 C: 저장소 클론 후 수동 배포
 
 ```bash
 git clone https://github.com/Xuano47/nofxold.git
@@ -58,10 +70,14 @@ cd nofxold
 ```
 > `./start.sh`가 `.env` 시크릿을 자동으로 생성하고 최신 이미지를 받아 컨테이너를 시작합니다.
 
-### 방법 C: 로컬 소스 빌드 (개발자 테스트용)
+### 방법 D: 로컬 소스 빌드 (개발자 테스트용)
 
 ```bash
+# Docker Compose 로컬 빌드
 docker compose up -d --build
+
+# Windows 단일 실행 파일(dist/nofxold.exe) 로컬 크로스 빌드
+./scripts/build-windows.sh
 ```
 
 </details>
@@ -69,6 +85,10 @@ docker compose up -d --build
 ---
 
 ## 업데이트 내역
+
+### v1.1.0 (2026-12-11)
+- **Windows 포터블 단일 실행 파일 `nofxold.exe`**: 웹 UI 내장 + 순수 Go SQLite(`CGO_ENABLED=0`, Docker 및 별도 런타임 불필요). 더블 클릭만으로 같은 폴더에 `.env`와 `data/data.db`를 자동 초기화하고 `http://127.0.0.1:3000`을 엽니다. 로컬 빌드 스크립트(`scripts/build-windows.sh`)와 GitHub Actions 자동 릴리스 워크플로를 추가했으며, 기존 Docker / Nginx 배포에는 영향을 주지 않습니다.
+- **WebUI 및 문서 4개 언어 지원**: 웹 UI와 README에서 영어, 중국어 간체, 일본어, 한국어를 모두 지원합니다(기본값 영어, 상단 언어 전환 링크 제공).
 
 ### v1.04 (2026-11-27)
 - **프론트엔드 캔들 차트 제거 및 자산 곡선 직접 표시**: `AdvancedChart` / `ChartTabs` 및 `lightweight-charts` 의존성을 제거하고, 트레이더 상세 화면에 `EquityChart` 수익 곡선을 바로 표시하도록 정리하여 불필요한 코드와 서드파티 차트 오류 원인을 줄였습니다.

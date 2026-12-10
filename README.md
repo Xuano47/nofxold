@@ -25,7 +25,17 @@ If this codebase helps your live trading, tips to support ongoing maintenance ar
 
 ## Quick Deployment
 
-### Option A: One-Click Script (Recommended — No Clone Needed, Auto-Initialized)
+### Option A: Windows Portable Executable (`nofxold.exe`) (Recommended for Windows Desktop — Zero Dependencies)
+
+- **Download**: Get the latest `nofxold.exe` from [GitHub Releases](https://github.com/Xuano47/nofxold/releases/latest) (optional integrity check via `nofxold.exe.sha256`).
+- **Run**: Place `nofxold.exe` in any folder and double-click to launch — **no Docker, Git, Node.js, or Go required**.
+- **Auto-Initialization**: First launch automatically generates `.env` (random JWT / AES / RSA keys) and `data/data.db` in the same folder, then opens `http://127.0.0.1:3000` in your browser.
+- **Upgrade**: Close the running console window and overwrite `nofxold.exe` with the new version (your `.env` and `data/data.db` are preserved).
+- **Notes**: If Windows Defender SmartScreen flags an unsigned binary, click **More info → Run anyway**. Exchange APIs still require a network or local proxy that can reach the exchange.
+
+---
+
+### Option B: One-Click Script (Docker — Recommended for Linux / macOS / 24/7 VPS)
 
 #### 🐧 Linux / macOS
 ```bash
@@ -35,13 +45,15 @@ curl -fsSL https://raw.githubusercontent.com/Xuano47/nofxold/merged/install.sh |
 - **Management**: Use the global command `nofxold [logs|restart|stop|update|status]` (or run `./nofxold.sh` inside the install directory).
 - **Network & Security**: Most exchange APIs are unreachable from Mainland China; deploy on an overseas VPS (Singapore / Tokyo nodes are most stable, Hong Kong offers good pricing). Remember to open port `3000` in your cloud security group (Tencent Cloud / Alibaba Cloud / AWS, etc.). **Strongly recommended to whitelist only your own IP** instead of exposing it to `0.0.0.0/0`.
 
-#### 🪟 Windows (PowerShell)
+#### 🪟 Windows (PowerShell — Docker Edition)
+> If you prefer zero-Docker usage on Windows, use **Option A (`nofxold.exe`)** above instead.
+
 Press **Win + R**, type **powershell**, press Enter, and run:
 ```powershell
 irm https://raw.githubusercontent.com/Xuano47/nofxold/merged/install.ps1 | iex
 ```
 > Use the built-in **PowerShell**, not legacy CMD.
-- **Prerequisites**: Install and start [Docker Desktop](https://www.docker.com/products/docker-desktop/) beforehand (ensure the status shows green `Running` in the bottom-left corner).
+- **Prerequisites**: Required only for this Docker/script method — install and start [Docker Desktop](https://www.docker.com/products/docker-desktop/) beforehand (ensure the status shows green `Running` in the bottom-left corner).
 - **Usage**: Automatically installs to `%USERPROFILE%\nofxold` and opens the WebUI in your browser. Manage later from the install folder with `.\nofxold.bat [logs|restart|stop|update|status]`.
 
 ---
@@ -49,7 +61,7 @@ irm https://raw.githubusercontent.com/Xuano47/nofxold/merged/install.ps1 | iex
 <details>
 <summary>Other Deployment Methods (Manual Clone / Local Source Build — Click to Expand)</summary>
 
-### Option B: Manual Clone Deployment
+### Option C: Manual Clone Deployment
 
 ```bash
 git clone https://github.com/Xuano47/nofxold.git
@@ -58,10 +70,14 @@ cd nofxold
 ```
 > `./start.sh` automatically populates `.env` secrets, pulls the latest images, and starts the containers.
 
-### Option C: Local Source Build (Developer Testing)
+### Option D: Local Source Build (Developer Testing)
 
 ```bash
+# Docker Compose local build
 docker compose up -d --build
+
+# Build standalone Windows portable executable locally (outputs dist/nofxold.exe)
+./scripts/build-windows.sh
 ```
 
 </details>
@@ -69,6 +85,10 @@ docker compose up -d --build
 ---
 
 ## Changelog
+
+### v1.1.0 (2026-12-11)
+- **Windows Portable Single-File Executable (`nofxold.exe`)**: Embedded WebUI + pure-Go SQLite (`CGO_ENABLED=0`, zero Docker or external runtime needed). Double-click `nofxold.exe` to auto-initialize `.env` and `data/data.db` next to the binary and open `http://127.0.0.1:3000`. Added local packaging script (`scripts/build-windows.sh`) and automated GitHub Actions Release workflow; existing Docker / Nginx deployments remain unaffected.
+- **4-Language WebUI & Documentation**: Full localization support for English, Simplified Chinese, Japanese, and Korean across the WebUI and READMEs (English default with top language switcher).
 
 ### v1.04 (2026-11-27)
 - **Removed frontend K-line chart in favor of direct equity curve**: Dropped `AdvancedChart` / `ChartTabs` and the `lightweight-charts` dependency; the trader detail page renders `EquityChart` directly, eliminating dead code and third-party chart error sources.
