@@ -28,10 +28,10 @@
 ### 方式 A：Windows 绿色单文件版 `nofxold.exe`（Windows 桌面端推荐，零依赖开箱即用）
 
 - **下载地址**：前往 [GitHub Releases](https://github.com/Xuano47/nofxold/releases/latest) 下载最新的 `nofxold.exe`（可按需对照 `nofxold.exe.sha256` 校验完整性）。
-- **直接运行**：把 `nofxold.exe` 放到任意**独立英文文件夹**（如 `D:\nofxold\`，不建议放在硬盘根目录或含中文/空格的路径），**双击即可启动**——无需安装 Docker、Git、Node.js 或 Go。
+- **直接运行**：把 `nofxold.exe` 放到任意**独立英文文件夹**（如 `D:\nofxold\`，不建议放在硬盘根目录或含中文/空格的路径），**双击即可启动**——无需安装 Docker、Git、Node.js 或 Go。程序会**无黑框静默常驻在 Windows 右下角系统托盘**（已在运行时再次双击会直接打开控制台网页）。
 - **自动初始化**：首次启动会在同目录自动生成 `.env`（含随机 JWT / AES / RSA 密钥）和 `data/data.db`，并自动拉起浏览器打开 `http://127.0.0.1:3000`。
-- **停止运行**：先在网页端把运行中的交易员点**停止**，再在控制台窗口按 `Ctrl + C`（或关闭窗口）安全退出。停止程序不会平掉交易所已有持仓，已挂好的交易所止损单依然有效。
-- **升级方式**：关闭正在运行的控制台窗口，直接用新版本 `nofxold.exe` 覆盖原文件即可（`.env` 和 `data/data.db` 会自动保留）。
+- **停止运行**：先在网页端把运行中的交易员点**停止**，再**右键点击系统托盘里的 `nofxold` 图标 → 退出**（若仍有交易员在跑会弹出确认框提醒你先停止并自行管理交易所已开仓位；已挂好的交易所止损单依然有效）。
+- **升级方式**：从系统托盘图标退出 `nofxold` 后，直接用新版本 `nofxold.exe` 覆盖原文件即可（`.env` 和 `data/data.db` 会自动保留）。
 - **注意事项**：由于未购买商业代码签名，Windows SmartScreen 可能会提示未知发布者，点击 **“更多信息 → 仍要运行”** 即可；访问交易所接口仍需电脑具备可直连交易所的网络或代理环境。
 
 ---
@@ -86,6 +86,10 @@ docker compose up -d --build
 ---
 
 ## 更新日志
+
+### v1.2.0 (2026-12-11)
+- **Windows 无黑框系统托盘版（`nofxold.exe`）**：采用 `-H=windowsgui` 无控制台构建与纯 Go Win32 原生托盘（`CGO_ENABLED=0`），支持右键打开控制台 / 运行目录 / 今日日志、防重复双击单实例锁、无黑框安全日志（`data/nofx_YYYY-MM-DD.log`）、启动失败原生弹窗提示，以及退出时检测运行中交易员的二次确认提醒。
+- **多语言策略路由与默认示例模板打磨**：修复日/韩语策略系统 Schema 路由，统一让 `<reasoning>`、`thesis`、`status_note` 跟随 `<User_Strategy>` 语言；默认开启 `EMA` + `ATR` 指标并将 4 语默认策略模板与引擎实际输入对齐。
 
 ### v1.1.0 (2026-12-11)
 - **Windows 绿色单文件版 `nofxold.exe`**：内嵌 WebUI 与纯 Go SQLite（`CGO_ENABLED=0`，零 Docker/零依赖）。放到任意目录双击即可自动初始化 `.env` 与 `data/data.db` 并打开 `http://127.0.0.1:3000`；配套新增本地打包脚本（`scripts/build-windows.sh`）与 GitHub Actions 自动发版工作流，原有 Docker / Nginx 部署方式完全不受影响。

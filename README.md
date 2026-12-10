@@ -28,10 +28,10 @@ If this codebase helps your live trading, tips to support ongoing maintenance ar
 ### Option A: Windows Portable Executable (`nofxold.exe`) (Recommended for Windows Desktop — Zero Dependencies)
 
 - **Download**: Get the latest `nofxold.exe` from [GitHub Releases](https://github.com/Xuano47/nofxold/releases/latest) (optional integrity check via `nofxold.exe.sha256`).
-- **Run**: Place `nofxold.exe` in a dedicated English-named folder (e.g., `D:\nofxold\`; avoid drive root directories or paths with non-ASCII characters/spaces) and double-click to launch — **no Docker, Git, Node.js, or Go required**.
+- **Run**: Place `nofxold.exe` in a dedicated English-named folder (e.g., `D:\nofxold\`; avoid drive root directories or paths with non-ASCII characters/spaces) and double-click to launch — **no Docker, Git, Node.js, or Go required**. It runs silently in the **Windows system tray with no CMD/console window** (double-clicking again while already running simply opens the WebUI).
 - **Auto-Initialization**: First launch automatically generates `.env` (random JWT / AES / RSA keys) and `data/data.db` in the same folder, then opens `http://127.0.0.1:3000` in your browser.
-- **Stop**: Stop any running traders in the WebUI first, then press `Ctrl + C` in the console window (or close the window) to exit cleanly. Stopping the program does not close existing exchange positions, while exchange-side stop-loss orders remain active.
-- **Upgrade**: Close the running console window and overwrite `nofxold.exe` with the new version (your `.env` and `data/data.db` are preserved).
+- **Stop**: Stop any running traders in the WebUI first, then **right-click the `nofxold` icon in the Windows system tray → Exit** (if any traders are still running, a confirmation dialog will warn you to stop them and manage open exchange positions manually; existing exchange stop-loss orders remain active).
+- **Upgrade**: Exit `nofxold` from the system tray icon, then overwrite `nofxold.exe` with the new version (your `.env` and `data/data.db` are preserved).
 - **Notes**: If Windows Defender SmartScreen flags an unsigned binary, click **More info → Run anyway**. Exchange APIs still require a network or local proxy that can reach the exchange.
 
 ---
@@ -86,6 +86,10 @@ docker compose up -d --build
 ---
 
 ## Changelog
+
+### v1.2.0 (2026-12-11)
+- **Windowless Windows System Tray App (`nofxold.exe`)**: Built with `-H=windowsgui` (no CMD window) and a pure-Go Win32 system tray (`CGO_ENABLED=0`) featuring quick WebUI / working-folder / daily-log shortcuts, a single-instance guard, GUI-safe daily logging (`data/nofx_YYYY-MM-DD.log`), native startup error popups, and a running-trader exit confirmation dialog.
+- **Multi-Language Strategy & Default Template Polish**: Fixed `ja`/`ko` system-schema routing and prompt JSON examples to follow `<User_Strategy>` language, enabled `EMA` + `ATR` by default, and aligned all 4-language default strategy templates with the live engine inputs.
 
 ### v1.1.0 (2026-12-11)
 - **Windows Portable Single-File Executable (`nofxold.exe`)**: Embedded WebUI + pure-Go SQLite (`CGO_ENABLED=0`, zero Docker or external runtime needed). Double-click `nofxold.exe` to auto-initialize `.env` and `data/data.db` next to the binary and open `http://127.0.0.1:3000`. Added local packaging script (`scripts/build-windows.sh`) and automated GitHub Actions Release workflow; existing Docker / Nginx deployments remain unaffected.
