@@ -30,7 +30,7 @@ If this codebase helps your live trading, tips to support ongoing maintenance ar
 - **Download**: Get the latest `nofxold.exe` from [GitHub Releases](https://github.com/Xuano47/nofxold/releases/latest) (optional integrity check via `nofxold.exe.sha256`).
 - **Run**: Place `nofxold.exe` in a dedicated English-named folder (e.g., `D:\nofxold\`; avoid drive root directories or paths with non-ASCII characters/spaces) and **double-click to launch**.
 - **Auto-Initialization**: First launch automatically generates `.env` (random JWT / AES / RSA keys) and `data/data.db` in the same folder, then opens `http://127.0.0.1:3000` in your browser.
-- **Stop**: Stop any running traders in the WebUI first, then **right-click the `nofxold` icon in the Windows system tray → Exit** (if any traders are still running, a confirmation dialog will warn you to stop them and manage open exchange positions manually; existing exchange stop-loss orders remain active).
+- **Stop**: Stop any running traders in the WebUI first, then **right-click the `nofxold` icon in the Windows system tray → Exit**.
 - **Upgrade**: Exit `nofxold` from the system tray icon, then overwrite `nofxold.exe` with the new version (your `.env` and `data/data.db` are preserved).
 - **Notes**: If Windows Defender SmartScreen flags an unsigned binary, click **More info → Run anyway**. Exchange APIs still require a network or local proxy that can reach the exchange.
 
