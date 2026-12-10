@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { api } from '../lib/api'
 import { useLanguage } from '../contexts/LanguageContext'
-import { t, type Language } from '../i18n/translations'
+import { t, pickLang, getDateLocale, type Language } from '../i18n/translations'
 import { MetricTooltip } from './MetricTooltip'
 import { formatPrice, formatQuantity } from '../utils/format'
 import type {
@@ -35,11 +35,11 @@ function formatDuration(minutes: number): string {
 }
 
 // Format date
-function formatDate(dateStr: string): string {
+function formatDate(dateStr: string, language: Language | string): string {
   if (!dateStr) return '-'
   const date = new Date(dateStr)
   if (isNaN(date.getTime())) return '-'
-  return date.toLocaleDateString('zh-CN', {
+  return date.toLocaleDateString(getDateLocale(language), {
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
@@ -225,6 +225,7 @@ function DirectionStatsCard({ stat, language }: { stat: DirectionStats; language
 
 // Position Row Component
 function PositionRow({ position }: { position: HistoricalPosition }) {
+  const { language } = useLanguage()
   const side = position.side || ''
   const isLong = side.toUpperCase() === 'LONG'
   const realizedPnl = position.realized_pnl || 0
@@ -322,7 +323,7 @@ function PositionRow({ position }: { position: HistoricalPosition }) {
 
       {/* Exit Time */}
       <td className="py-3 px-4 text-right text-xs" style={{ color: '#64748B' }}>
-        {formatDate(position.exit_time)}
+        {formatDate(position.exit_time, language)}
       </td>
     </tr>
   )
@@ -824,7 +825,7 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
             {/* Page size selector */}
             <div className="flex items-center gap-2">
               <span className="text-xs" style={{ color: '#64748B' }}>
-                {language === 'zh' ? '每页' : 'Per page'}:
+                {pickLang(language, { zh: '每页', en: 'Per page', ja: '表示件数' })}:
               </span>
               <select
                 value={pageSize}

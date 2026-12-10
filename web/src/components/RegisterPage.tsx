@@ -4,7 +4,7 @@ import PasswordChecklist from 'react-password-checklist'
 import { toast } from 'sonner'
 import { useAuth } from '../contexts/AuthContext'
 import { useLanguage } from '../contexts/LanguageContext'
-import { t } from '../i18n/translations'
+import { t, pickLang } from '../i18n/translations'
 import { getSystemConfig } from '../lib/config'
 import { DeepVoidBackground } from './DeepVoidBackground'
 import { RegistrationDisabled } from './RegistrationDisabled'
@@ -55,7 +55,11 @@ export function RegisterPage() {
     }
 
     if (betaMode && !betaCode.trim()) {
-      setError('内测期间，注册需要提供内测码')
+      setError(pickLang(language, {
+        zh: '内测期间，注册需要提供内测码',
+        en: 'Beta access code is required during beta testing',
+        ja: 'ベータ期間中の登録には招待コードが必要です',
+      }))
       return
     }
 
@@ -114,7 +118,7 @@ export function RegisterPage() {
             className="flex items-center gap-2 text-slate-600 hover:text-slate-900 transition-colors group px-3.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-white shadow-sm"
           >
             <div className="w-2 h-2 rounded-full bg-slate-400 group-hover:bg-blue-600 transition-colors"></div>
-            <span className="text-xs font-semibold uppercase tracking-wider">&lt; 返回首页</span>
+            <span className="text-xs font-semibold uppercase tracking-wider">&lt; {pickLang(language, { zh: '返回首页', en: 'Back to Home', ja: 'ホームに戻る' })}</span>
           </button>
         </div>
 
@@ -125,7 +129,7 @@ export function RegisterPage() {
             </span>
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 mb-1">
-            注册新账户
+            {pickLang(language, { zh: '注册新账户', en: 'Create Account', ja: '新規アカウント登録' })}
           </h1>
           <p className="text-slate-500 text-xs tracking-wider uppercase font-medium">
             Financial Trading Terminal
@@ -138,7 +142,7 @@ export function RegisterPage() {
               <div
                 className="w-2.5 h-2.5 rounded-full bg-slate-300 hover:bg-red-400 cursor-pointer transition-colors"
                 onClick={() => (window.location.href = '/')}
-                title="关闭 / 返回首页"
+                title={pickLang(language, { zh: '关闭 / 返回首页', en: 'Close / Back to Home', ja: '閉じる / ホームに戻る' })}
               ></div>
               <div className="w-2.5 h-2.5 rounded-full bg-slate-200"></div>
               <div className="w-2.5 h-2.5 rounded-full bg-slate-200"></div>
@@ -209,7 +213,7 @@ export function RegisterPage() {
               <div className="bg-[#F8FAFC] p-4 rounded-xl border border-[#E2E8F0]">
                 <div className="text-[11px] uppercase tracking-wider text-slate-500 mb-2 font-bold flex items-center gap-2">
                   <div className="w-1.5 h-1.5 rounded-full bg-blue-600"></div>
-                  密码安全要求
+                  {pickLang(language, { zh: '密码安全要求', en: 'Password Requirements', ja: 'パスワード要件' })}
                 </div>
                 <div className="text-xs text-slate-600">
                   <PasswordChecklist
@@ -234,7 +238,9 @@ export function RegisterPage() {
 
               {betaMode && (
                 <div>
-                  <label className="block text-xs uppercase tracking-wider text-blue-600 mb-1.5 ml-1 font-bold">优先访问码</label>
+                  <label className="block text-xs uppercase tracking-wider text-blue-600 mb-1.5 ml-1 font-bold">
+                    {pickLang(language, { zh: '优先访问码', en: 'Beta Access Code', ja: '先行アクセスコード' })}
+                  </label>
                   <input
                     type="text"
                     value={betaCode}
@@ -244,13 +250,15 @@ export function RegisterPage() {
                     maxLength={6}
                     required={betaMode}
                   />
-                  <p className="text-[11px] text-slate-400 font-mono mt-1 ml-1">* 不区分大小写字母与数字</p>
+                  <p className="text-[11px] text-slate-400 font-mono mt-1 ml-1">
+                    {pickLang(language, { zh: '* 不区分大小写字母与数字', en: '* Case-insensitive letters & digits', ja: '* 大文字・小文字を区別しない英数字' })}
+                  </p>
                 </div>
               )}
 
               {error && (
                 <div className="text-xs bg-red-50 border border-red-200 text-red-600 px-3.5 py-2.5 rounded-xl font-medium">
-                  [错误]: {error}
+                  [{pickLang(language, { zh: '错误', en: 'ERROR', ja: 'エラー' })}]: {error}
                 </div>
               )}
 
@@ -260,10 +268,10 @@ export function RegisterPage() {
                 className="w-full bg-blue-600 text-white font-bold py-3 px-4 rounded-xl text-sm tracking-wide hover:bg-blue-700 transition-all transform active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed shadow-md flex items-center justify-center gap-2 group mt-4"
               >
                 {loading ? (
-                  <span className="animate-pulse">正在创建账户...</span>
+                  <span className="animate-pulse">{pickLang(language, { zh: '正在创建账户...', en: 'Creating account...', ja: 'アカウント作成中...' })}</span>
                 ) : (
                   <>
-                    <span>创建账户</span>
+                    <span>{pickLang(language, { zh: '创建账户', en: 'Create Account', ja: 'アカウント作成' })}</span>
                     <span className="group-hover:translate-x-1 transition-transform">-&gt;</span>
                   </>
                 )}
@@ -279,12 +287,12 @@ export function RegisterPage() {
 
         <div className="text-center mt-6 space-y-3">
           <p className="text-xs text-slate-500">
-            已有账户？{' '}
+            {pickLang(language, { zh: '已有账户？', en: 'Already have an account?', ja: 'すでにアカウントをお持ちですか？' })}{' '}
             <button
               onClick={() => (window.location.href = '/login')}
               className="text-blue-600 font-semibold hover:underline transition-colors ml-1"
             >
-              直接登录
+              {pickLang(language, { zh: '直接登录', en: 'Sign In', ja: 'ログイン' })}
             </button>
           </p>
         </div>

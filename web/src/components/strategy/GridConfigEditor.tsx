@@ -1,4 +1,5 @@
 import { Grid, DollarSign, TrendingUp, Shield, Compass } from 'lucide-react'
+import { pickLang } from '../../i18n/translations'
 import type { GridStrategyConfig } from '../../types'
 
 interface GridConfigEditorProps {
@@ -34,68 +35,81 @@ export function GridConfigEditor({
   language,
 }: GridConfigEditorProps) {
   const t = (key: string) => {
-    const translations: Record<string, Record<string, string>> = {
+    const translations: Record<string, { zh: string; en: string; ja: string }> = {
       // Section titles
-      tradingPair: { zh: '交易设置', en: 'Trading Setup' },
-      gridParameters: { zh: '网格参数', en: 'Grid Parameters' },
-      priceBounds: { zh: '价格边界', en: 'Price Bounds' },
-      riskControl: { zh: '风险控制', en: 'Risk Control' },
+      tradingPair: { zh: '交易设置', en: 'Trading Setup', ja: '取引設定' },
+      gridParameters: { zh: '网格参数', en: 'Grid Parameters', ja: 'グリッドパラメータ' },
+      priceBounds: { zh: '价格边界', en: 'Price Bounds', ja: '価格レンジ上限・下限' },
+      riskControl: { zh: '风险控制', en: 'Risk Control', ja: 'リスク管理' },
 
       // Trading pair
-      symbol: { zh: '交易对', en: 'Trading Pair' },
-      symbolDesc: { zh: '选择要进行网格交易的交易对', en: 'Select trading pair for grid trading' },
+      symbol: { zh: '交易对', en: 'Trading Pair', ja: '取引ペア' },
+      symbolDesc: { zh: '选择要进行网格交易的交易对', en: 'Select trading pair for grid trading', ja: 'グリッド取引を行うペアを選択' },
 
       // Investment
-      totalInvestment: { zh: '投资金额 (USDT)', en: 'Investment (USDT)' },
-      totalInvestmentDesc: { zh: '网格策略的总投资金额', en: 'Total investment for grid strategy' },
-      leverage: { zh: '杠杆倍数', en: 'Leverage' },
-      leverageDesc: { zh: '交易使用的杠杆倍数 (1-5)', en: 'Leverage for trading (1-5)' },
+      totalInvestment: { zh: '投资金额 (USDT)', en: 'Investment (USDT)', ja: '投資金額 (USDT)' },
+      totalInvestmentDesc: { zh: '网格策略的总投资金额', en: 'Total investment for grid strategy', ja: 'グリッド戦略の総投資額' },
+      leverage: { zh: '杠杆倍数', en: 'Leverage', ja: 'レバレッジ倍率' },
+      leverageDesc: { zh: '交易使用的杠杆倍数 (1-5)', en: 'Leverage for trading (1-5)', ja: '取引に使用するレバレッジ (1-5)' },
 
       // Grid parameters
-      gridCount: { zh: '网格数量', en: 'Grid Count' },
-      gridCountDesc: { zh: '网格层级数量 (5-50)', en: 'Number of grid levels (5-50)' },
-      distribution: { zh: '资金分配方式', en: 'Distribution' },
-      distributionDesc: { zh: '网格层级的资金分配方式', en: 'Fund allocation across grid levels' },
-      uniform: { zh: '均匀分配', en: 'Uniform' },
-      gaussian: { zh: '高斯分配 (推荐)', en: 'Gaussian (Recommended)' },
-      pyramid: { zh: '金字塔分配', en: 'Pyramid' },
+      gridCount: { zh: '网格数量', en: 'Grid Count', ja: 'グリッド本数' },
+      gridCountDesc: { zh: '网格层级数量 (5-50)', en: 'Number of grid levels (5-50)', ja: 'グリッド階層数 (5-50)' },
+      distribution: { zh: '资金分配方式', en: 'Distribution', ja: '資金配分方式' },
+      distributionDesc: { zh: '网格层级的资金分配方式', en: 'Fund allocation across grid levels', ja: '各グリッド階層への資金配分方式' },
+      uniform: { zh: '均匀分配', en: 'Uniform', ja: '均等配分' },
+      gaussian: { zh: '高斯分配 (推荐)', en: 'Gaussian (Recommended)', ja: 'ガウス配分（推奨）' },
+      pyramid: { zh: '金字塔分配', en: 'Pyramid', ja: 'ピラミッド配分' },
 
       // Price bounds
-      useAtrBounds: { zh: '自动计算边界 (ATR)', en: 'Auto-calculate Bounds (ATR)' },
-      useAtrBoundsDesc: { zh: '基于 ATR 自动计算网格上下边界', en: 'Auto-calculate bounds based on ATR' },
-      atrMultiplier: { zh: 'ATR 倍数', en: 'ATR Multiplier' },
-      atrMultiplierDesc: { zh: '边界距离当前价格的 ATR 倍数', en: 'ATR multiplier for bounds distance' },
-      upperPrice: { zh: '上边界价格', en: 'Upper Price' },
-      upperPriceDesc: { zh: '网格上边界价格 (0=自动计算)', en: 'Grid upper bound (0=auto)' },
-      lowerPrice: { zh: '下边界价格', en: 'Lower Price' },
-      lowerPriceDesc: { zh: '网格下边界价格 (0=自动计算)', en: 'Grid lower bound (0=auto)' },
+      useAtrBounds: { zh: '自动计算边界 (ATR)', en: 'Auto-calculate Bounds (ATR)', ja: '境界自動算出 (ATR)' },
+      useAtrBoundsDesc: { zh: '基于 ATR 自动计算网格上下边界', en: 'Auto-calculate bounds based on ATR', ja: 'ATRに基づきグリッド上下限を自動計算' },
+      atrMultiplier: { zh: 'ATR 倍数', en: 'ATR Multiplier', ja: 'ATR 倍率' },
+      atrMultiplierDesc: { zh: '边界距离当前价格的 ATR 倍数', en: 'ATR multiplier for bounds distance', ja: '現在価格からのレンジ幅ATR倍率' },
+      upperPrice: { zh: '上边界价格', en: 'Upper Price', ja: '上限価格' },
+      upperPriceDesc: { zh: '网格上边界价格 (0=自动计算)', en: 'Grid upper bound (0=auto)', ja: 'グリッド上限価格（0=自動算出）' },
+      lowerPrice: { zh: '下边界价格', en: 'Lower Price', ja: '下限価格' },
+      lowerPriceDesc: { zh: '网格下边界价格 (0=自动计算)', en: 'Grid lower bound (0=auto)', ja: 'グリッド下限価格（0=自動算出）' },
 
       // Risk control
-      maxDrawdown: { zh: '最大回撤 (%)', en: 'Max Drawdown (%)' },
-      maxDrawdownDesc: { zh: '触发紧急退出的最大回撤百分比', en: 'Max drawdown before emergency exit' },
-      stopLoss: { zh: '止损 (%)', en: 'Stop Loss (%)' },
-      stopLossDesc: { zh: '单仓位止损百分比', en: 'Stop loss per position' },
-      dailyLossLimit: { zh: '日损失限制 (%)', en: 'Daily Loss Limit (%)' },
-      dailyLossLimitDesc: { zh: '每日最大亏损百分比', en: 'Maximum daily loss percentage' },
-      useMakerOnly: { zh: '仅使用 Maker 订单', en: 'Maker Only Orders' },
-      useMakerOnlyDesc: { zh: '使用限价单以降低手续费', en: 'Use limit orders for lower fees' },
+      maxDrawdown: { zh: '最大回撤 (%)', en: 'Max Drawdown (%)', ja: '最大ドローダウン (%)' },
+      maxDrawdownDesc: { zh: '触发紧急退出的最大回撤百分比', en: 'Max drawdown before emergency exit', ja: '緊急停止を発動する最大ドローダウン率' },
+      stopLoss: { zh: '止损 (%)', en: 'Stop Loss (%)', ja: '損切り (%)' },
+      stopLossDesc: { zh: '单仓位止损百分比', en: 'Stop loss per position', ja: '単一建玉あたりの損切り割合' },
+      dailyLossLimit: { zh: '日损失限制 (%)', en: 'Daily Loss Limit (%)', ja: '1日損失上限 (%)' },
+      dailyLossLimitDesc: { zh: '每日最大亏损百分比', en: 'Maximum daily loss percentage', ja: '1日あたりの最大許容損失率' },
+      useMakerOnly: { zh: '仅使用 Maker 订单', en: 'Maker Only Orders', ja: 'Maker注文のみ使用' },
+      useMakerOnlyDesc: { zh: '使用限价单以降低手续费', en: 'Use limit orders for lower fees', ja: '手数料削減のため指値注文のみを使用' },
 
       // Direction adjustment
-      directionAdjust: { zh: '方向自动调整', en: 'Direction Auto-Adjust' },
-      enableDirectionAdjust: { zh: '启用方向调整', en: 'Enable Direction Adjust' },
-      enableDirectionAdjustDesc: { zh: '根据箱体突破自动调整网格方向', en: 'Auto-adjust grid direction based on box breakouts' },
-      directionBiasRatio: { zh: '偏向强度', en: 'Bias Strength' },
-      directionBiasRatioDesc: { zh: '偏多/偏空模式的强度', en: 'Strength for long_bias/short_bias modes' },
-      directionBiasExplain: { zh: '偏多模式：X%买 + (100-X)%卖 | 偏空模式：(100-X)%买 + X%卖', en: 'Long bias: X% buy + (100-X)% sell | Short bias: (100-X)% buy + X% sell' },
-      directionExplain: { zh: '短期箱体突破 → 偏向，中期箱体突破 → 全仓，价格回归 → 逐步恢复中性', en: 'Short box breakout → bias, Mid box breakout → full, Price return → gradually recover to neutral' },
-      directionModes: { zh: '方向模式说明', en: 'Direction Modes' },
-      modeNeutral: { zh: '中性：50%买 + 50%卖（默认）', en: 'Neutral: 50% buy + 50% sell (default)' },
-      modeLongBias: { zh: '偏多：X%买 + (100-X)%卖', en: 'Long Bias: X% buy + (100-X)% sell' },
-      modeLong: { zh: '全多：100%买 + 0%卖', en: 'Long: 100% buy + 0% sell' },
-      modeShortBias: { zh: '偏空：(100-X)%买 + X%卖', en: 'Short Bias: (100-X)% buy + X% sell' },
-      modeShort: { zh: '全空：0%买 + 100%卖', en: 'Short: 0% buy + 100% sell' },
+      directionAdjust: { zh: '方向自动调整', en: 'Direction Auto-Adjust', ja: '売買方向自動調整' },
+      enableDirectionAdjust: { zh: '启用方向调整', en: 'Enable Direction Adjust', ja: '方向調整を有効化' },
+      enableDirectionAdjustDesc: { zh: '根据箱体突破自动调整网格方向', en: 'Auto-adjust grid direction based on box breakouts', ja: 'ボックスブレイクに応じてグリッド方向を自動調整' },
+      directionBiasRatio: { zh: '偏向强度', en: 'Bias Strength', ja: 'バイアス強度' },
+      directionBiasRatioDesc: { zh: '偏多/偏空模式的强度', en: 'Strength for long_bias/short_bias modes', ja: '強気/弱気バイアスモードの傾き強度' },
+      directionBiasExplain: {
+        zh: '偏多模式：X%买 + (100-X)%卖 | 偏空模式：(100-X)%买 + X%卖',
+        en: 'Long bias: X% buy + (100-X)% sell | Short bias: (100-X)% buy + X% sell',
+        ja: '強気傾き：買 X% + 売 (100-X)% ｜ 弱気傾き：買 (100-X)% + 売 X%',
+      },
+      directionExplain: {
+        zh: '短期箱体突破 → 偏向，中期箱体突破 → 全仓，价格回归 → 逐步恢复中性',
+        en: 'Short box breakout → bias, Mid box breakout → full, Price return → gradually recover to neutral',
+        ja: '短期ブレイク→傾き調整、中期ブレイク→片側集中、レンジ回帰→段階的に中立へ復帰',
+      },
+      directionModes: { zh: '方向模式说明', en: 'Direction Modes', ja: '方向モード説明' },
+      modeNeutral: { zh: '中性：50%买 + 50%卖（默认）', en: 'Neutral: 50% buy + 50% sell (default)', ja: '中立：買50% + 売50%（デフォルト）' },
+      modeLongBias: { zh: '偏多：X%买 + (100-X)%卖', en: 'Long Bias: X% buy + (100-X)% sell', ja: '強気傾き：買X% + 売(100-X)%' },
+      modeLong: { zh: '全多：100%买 + 0%卖', en: 'Long: 100% buy + 0% sell', ja: 'ロング専念：買100% + 売0%' },
+      modeShortBias: { zh: '偏空：(100-X)%买 + X%卖', en: 'Short Bias: (100-X)% buy + X% sell', ja: '弱気傾き：買(100-X)% + 売X%' },
+      modeShort: { zh: '全空：0%买 + 100%卖', en: 'Short: 0% buy + 100% sell', ja: 'ショート専念：買0% + 売100%' },
+      longBiasLabel: { zh: '偏多 / Long Bias: ', en: 'Long Bias: ', ja: '強気バイアス: ' },
+      shortBiasLabel: { zh: '偏空 / Short Bias: ', en: 'Short Bias: ', ja: '弱気バイアス: ' },
+      buyWord: { zh: '买', en: 'Buy', ja: '買' },
+      sellWord: { zh: '卖', en: 'Sell', ja: '売' },
     }
-    return translations[key]?.[language] || key
+    const entry = translations[key]
+    return entry ? pickLang(language, entry) : key
   }
 
   const updateField = <K extends keyof GridStrategyConfig>(
@@ -518,12 +532,18 @@ export function GridConfigEditor({
               </div>
               <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
                 <div className="p-2 rounded bg-emerald-50 border border-emerald-200">
-                  <span className="text-emerald-700 font-medium">偏多/Long Bias: </span>
-                  <span style={{ color: '#0F172A' }}>{Math.round((config.direction_bias_ratio ?? 0.7) * 100)}% 买 + {Math.round((1 - (config.direction_bias_ratio ?? 0.7)) * 100)}% 卖</span>
+                  <span className="text-emerald-700 font-medium">{t('longBiasLabel')}</span>
+                  <span style={{ color: '#0F172A' }}>
+                    {Math.round((config.direction_bias_ratio ?? 0.7) * 100)}% {t('buyWord')} +{' '}
+                    {Math.round((1 - (config.direction_bias_ratio ?? 0.7)) * 100)}% {t('sellWord')}
+                  </span>
                 </div>
                 <div className="p-2 rounded bg-red-50 border border-red-200">
-                  <span className="text-red-700 font-medium">偏空/Short Bias: </span>
-                  <span style={{ color: '#0F172A' }}>{Math.round((1 - (config.direction_bias_ratio ?? 0.7)) * 100)}% 买 + {Math.round((config.direction_bias_ratio ?? 0.7) * 100)}% 卖</span>
+                  <span className="text-red-700 font-medium">{t('shortBiasLabel')}</span>
+                  <span style={{ color: '#0F172A' }}>
+                    {Math.round((1 - (config.direction_bias_ratio ?? 0.7)) * 100)}% {t('buyWord')} +{' '}
+                    {Math.round((config.direction_bias_ratio ?? 0.7) * 100)}% {t('sellWord')}
+                  </span>
                 </div>
               </div>
             </div>

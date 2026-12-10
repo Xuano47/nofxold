@@ -13,7 +13,7 @@ import useSWR from 'swr'
 import { api } from '../lib/api'
 import { useLanguage } from '../contexts/LanguageContext'
 import { useAuth } from '../contexts/AuthContext'
-import { t } from '../i18n/translations'
+import { t, getDateLocale } from '../i18n/translations'
 import {
   AlertTriangle,
   BarChart3,
@@ -146,7 +146,7 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
     const pnl = point.total_equity - initialBalance
     const pnlPct = ((pnl / initialBalance) * 100).toFixed(2)
     return {
-      time: new Date(point.timestamp).toLocaleTimeString('zh-CN', {
+      time: new Date(point.timestamp).toLocaleTimeString(getDateLocale(language), {
         hour: '2-digit',
         minute: '2-digit',
       }),

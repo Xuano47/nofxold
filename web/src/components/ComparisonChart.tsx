@@ -16,16 +16,16 @@ import { api } from '../lib/api'
 import type { CompetitionTraderData } from '../types'
 import { getTraderColor } from '../utils/traderColors'
 import { useLanguage } from '../contexts/LanguageContext'
-import { t } from '../i18n/translations'
+import { t, pickLang, getDateLocale } from '../i18n/translations'
 import { BarChart3, TrendingUp, TrendingDown, Zap } from 'lucide-react'
 
 // Time period options: 1D, 3D, 7D, 30D, All
 const TIME_PERIODS = [
-  { key: '1d', hours: 24, label: { en: '1D', zh: '1天' } },
-  { key: '3d', hours: 72, label: { en: '3D', zh: '3天' } },
-  { key: '7d', hours: 168, label: { en: '7D', zh: '7天' } },
-  { key: '30d', hours: 720, label: { en: '30D', zh: '30天' } },
-  { key: 'all', hours: 0, label: { en: 'All', zh: '全部' } },
+  { key: '1d', hours: 24, label: { en: '1D', zh: '1天', ja: '1日' } },
+  { key: '3d', hours: 72, label: { en: '3D', zh: '3天', ja: '3日' } },
+  { key: '7d', hours: 168, label: { en: '7D', zh: '7天', ja: '7日' } },
+  { key: '30d', hours: 720, label: { en: '30D', zh: '30天', ja: '30日' } },
+  { key: 'all', hours: 0, label: { en: 'All', zh: '全部', ja: '全期間' } },
 ]
 
 interface ComparisonChartProps {
@@ -117,7 +117,7 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
           let time: string
           if (selectedHours <= 24) {
             // 1 day: show HH:mm
-            time = date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+            time = date.toLocaleTimeString(getDateLocale(language), { hour: '2-digit', minute: '2-digit' })
           } else if (selectedHours <= 72) {
             // 3 days: show MM/DD HH:mm
             time = `${date.getMonth() + 1}/${date.getDate()} ${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`
@@ -181,7 +181,7 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
     })
 
     return combined
-  }, [allTraderHistories, traders, selectedHours])
+  }, [allTraderHistories, traders, selectedHours, language])
 
   // Get trader color
   const traderColor = (traderId: string) => getTraderColor(traders, traderId)
@@ -258,7 +258,7 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
     if (active && payload && payload.length) {
       const data = payload[0].payload
       const date = new Date(data.timestamp)
-      const dateStr = date.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' })
+      const dateStr = date.toLocaleDateString(getDateLocale(language), { month: 'short', day: 'numeric' })
 
       return (
         <div
@@ -350,7 +350,7 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
                 border: `1px solid ${selectedPeriod === period.key ? '#2563EB' : '#E2E8F0'}`,
               }}
             >
-              {language === 'zh' ? period.label.zh : period.label.en}
+              {pickLang(language, period.label)}
             </button>
           ))}
         </div>

@@ -1,5 +1,5 @@
 import { Shield, Activity, BarChart2 } from 'lucide-react'
-import { t, Language } from '../../i18n/translations'
+import { t, pickLang, Language } from '../../i18n/translations'
 
 interface FooterSectionProps {
   language: Language
@@ -24,9 +24,11 @@ export default function FooterSection({ language }: FooterSectionProps) {
               </span>
             </div>
             <p className="text-xs leading-relaxed text-nofx-text-muted mb-4">
-              {language === 'zh'
-                ? '新一代多模型量化交易与自主策略系统。'
-                : 'Next-generation multi-model quant trading & autonomous strategy system.'}
+              {pickLang(language, {
+                zh: '新一代多模型量化交易与自主策略系统。',
+                en: 'Next-generation multi-model quant trading & autonomous strategy system.',
+                ja: '次世代マルチモデル・クオンツ取引＆自律型戦略システム。',
+              })}
             </p>
             <div className="flex items-center gap-2 text-[11px] text-slate-400 font-mono">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
@@ -56,20 +58,20 @@ export default function FooterSection({ language }: FooterSectionProps) {
           {/* System Specs */}
           <div>
             <h4 className="text-xs font-semibold uppercase tracking-wider text-nofx-text mb-3">
-              {language === 'zh' ? '架构特性' : 'Architecture'}
+              {pickLang(language, { zh: '架构特性', en: 'Architecture', ja: 'アーキテクチャ' })}
             </h4>
             <ul className="space-y-2 text-xs text-nofx-text-muted">
               <li className="flex items-center gap-2">
                 <Shield className="w-3.5 h-3.5 text-nofx-gold" />
-                <span>{language === 'zh' ? '本地私钥加密存储' : 'Local Key Vault'}</span>
+                <span>{pickLang(language, { zh: '本地私钥加密存储', en: 'Local Key Vault', ja: 'ローカル秘密鍵暗号化保管' })}</span>
               </li>
               <li className="flex items-center gap-2">
                 <Activity className="w-3.5 h-3.5 text-nofx-gold" />
-                <span>{language === 'zh' ? '低延迟多模型驱动' : 'Low Latency Execution'}</span>
+                <span>{pickLang(language, { zh: '低延迟多模型驱动', en: 'Low Latency Execution', ja: '低遅延マルチモデル実行' })}</span>
               </li>
               <li className="flex items-center gap-2">
                 <BarChart2 className="w-3.5 h-3.5 text-nofx-gold" />
-                <span>{language === 'zh' ? '双向对冲与风险自愈' : 'Risk Management Guardrails'}</span>
+                <span>{pickLang(language, { zh: '双向对冲与风险自愈', en: 'Risk Management Guardrails', ja: 'リスク管理ガードレール' })}</span>
               </li>
             </ul>
           </div>

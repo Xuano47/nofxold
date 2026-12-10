@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Shield, TrendingUp, AlertTriangle, Activity, Box, ChevronDown, ChevronUp } from 'lucide-react'
+import { pickLang } from '../../i18n/translations'
 import type { GridRiskInfo } from '../../types'
 
 interface GridRiskPanelProps {
@@ -19,63 +20,64 @@ export function GridRiskPanel({
   const [expanded, setExpanded] = useState(false)
 
   const t = (key: string) => {
-    const translations: Record<string, Record<string, string>> = {
+    const translations: Record<string, { zh: string; en: string; ja: string }> = {
       // Section titles
-      gridRisk: { zh: '网格风控', en: 'Grid Risk' },
-      leverageInfo: { zh: '杠杆', en: 'Leverage' },
-      positionInfo: { zh: '仓位', en: 'Position' },
-      liquidationInfo: { zh: '清算', en: 'Liquidation' },
-      marketState: { zh: '市场', en: 'Market' },
-      boxState: { zh: '箱体', en: 'Box' },
+      gridRisk: { zh: '网格风控', en: 'Grid Risk', ja: 'グリッドリスク管理' },
+      leverageInfo: { zh: '杠杆', en: 'Leverage', ja: 'レバレッジ' },
+      positionInfo: { zh: '仓位', en: 'Position', ja: '建玉' },
+      liquidationInfo: { zh: '清算', en: 'Liquidation', ja: '清算' },
+      marketState: { zh: '市场', en: 'Market', ja: '市場' },
+      boxState: { zh: '箱体', en: 'Box', ja: 'レンジ幅' },
 
       // Leverage
-      currentLeverage: { zh: '当前', en: 'Current' },
-      effectiveLeverage: { zh: '有效', en: 'Effective' },
-      recommendedLeverage: { zh: '建议', en: 'Recommend' },
+      currentLeverage: { zh: '当前', en: 'Current', ja: '現在' },
+      effectiveLeverage: { zh: '有效', en: 'Effective', ja: '実効' },
+      recommendedLeverage: { zh: '建议', en: 'Recommend', ja: '推奨' },
 
       // Position
-      currentPosition: { zh: '当前', en: 'Current' },
-      maxPosition: { zh: '最大', en: 'Max' },
-      positionPercent: { zh: '占比', en: 'Usage' },
+      currentPosition: { zh: '当前', en: 'Current', ja: '現在' },
+      maxPosition: { zh: '最大', en: 'Max', ja: '最大' },
+      positionPercent: { zh: '占比', en: 'Usage', ja: '使用率' },
 
       // Liquidation
-      liquidationPrice: { zh: '清算价', en: 'Liq Price' },
-      liquidationDistance: { zh: '距离', en: 'Distance' },
+      liquidationPrice: { zh: '清算价', en: 'Liq Price', ja: '清算価格' },
+      liquidationDistance: { zh: '距离', en: 'Distance', ja: '乖離率' },
 
       // Market
-      regimeLevel: { zh: '波动', en: 'Regime' },
-      currentPrice: { zh: '价格', en: 'Price' },
-      breakoutLevel: { zh: '突破', en: 'Breakout' },
-      breakoutDirection: { zh: '方向', en: 'Direction' },
+      regimeLevel: { zh: '波动', en: 'Regime', ja: '相場状況' },
+      currentPrice: { zh: '价格', en: 'Price', ja: '現在価格' },
+      breakoutLevel: { zh: '突破', en: 'Breakout', ja: 'ブレイク' },
+      breakoutDirection: { zh: '方向', en: 'Direction', ja: '方向' },
 
       // Box
-      shortBox: { zh: '短期', en: 'Short' },
-      midBox: { zh: '中期', en: 'Mid' },
-      longBox: { zh: '长期', en: 'Long' },
+      shortBox: { zh: '短期', en: 'Short', ja: '短期' },
+      midBox: { zh: '中期', en: 'Mid', ja: '中期' },
+      longBox: { zh: '长期', en: 'Long', ja: '長期' },
 
       // Regime levels
-      narrow: { zh: '窄幅', en: 'Narrow' },
-      standard: { zh: '标准', en: 'Standard' },
-      wide: { zh: '宽幅', en: 'Wide' },
-      volatile: { zh: '剧烈', en: 'Volatile' },
-      trending: { zh: '趋势', en: 'Trending' },
+      narrow: { zh: '窄幅', en: 'Narrow', ja: '狭幅' },
+      standard: { zh: '标准', en: 'Standard', ja: '標準' },
+      wide: { zh: '宽幅', en: 'Wide', ja: '広幅' },
+      volatile: { zh: '剧烈', en: 'Volatile', ja: '高ボラ' },
+      trending: { zh: '趋势', en: 'Trending', ja: 'トレンド' },
 
       // Breakout levels
-      none: { zh: '无', en: 'None' },
-      short: { zh: '短期', en: 'Short' },
-      mid: { zh: '中期', en: 'Mid' },
-      long: { zh: '长期', en: 'Long' },
+      none: { zh: '无', en: 'None', ja: 'なし' },
+      short: { zh: '短期', en: 'Short', ja: '短期' },
+      mid: { zh: '中期', en: 'Mid', ja: '中期' },
+      long: { zh: '长期', en: 'Long', ja: '長期' },
 
       // Directions
-      up: { zh: '↑', en: '↑' },
-      down: { zh: '↓', en: '↓' },
+      up: { zh: '↑', en: '↑', ja: '↑' },
+      down: { zh: '↓', en: '↓', ja: '↓' },
 
       // Status
-      loading: { zh: '加载中...', en: 'Loading...' },
-      error: { zh: '加载失败', en: 'Load Failed' },
-      noData: { zh: '暂无数据', en: 'No Data' },
+      loading: { zh: '加载中...', en: 'Loading...', ja: '読み込み中...' },
+      error: { zh: '加载失败', en: 'Load Failed', ja: '読み込み失敗' },
+      noData: { zh: '暂无数据', en: 'No Data', ja: 'データなし' },
     }
-    return translations[key]?.[language] || key
+    const entry = translations[key]
+    return entry ? pickLang(language, entry) : key
   }
 
   const fetchRiskInfo = useCallback(async () => {

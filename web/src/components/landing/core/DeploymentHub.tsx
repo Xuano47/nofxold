@@ -1,8 +1,11 @@
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Terminal, Copy, Check, ChevronRight, Server, Command, Shield } from 'lucide-react'
+import { useLanguage } from '../../../contexts/LanguageContext'
+import { pickLang } from '../../../i18n/translations'
 
 export default function DeploymentHub() {
+    const { language } = useLanguage()
     const [copied, setCopied] = useState(false)
     const installCmd = "docker compose up -d"
 
@@ -79,7 +82,9 @@ export default function DeploymentHub() {
 
                             {/* Terminal Content */}
                             <div className="font-mono text-sm md:text-base">
-                                <div className="mb-3 text-slate-400 text-xs font-semibold"># 启动 Bunny Trade 节点</div>
+                                <div className="mb-3 text-slate-400 text-xs font-semibold">
+                                    # {pickLang(language, { zh: '启动 Bunny Trade 节点', en: 'Start Bunny Trade node', ja: 'Bunny Trade ノードを起動' })}
+                                </div>
                                 <div
                                     className="group relative flex items-center gap-3 p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] hover:border-blue-400 cursor-pointer transition-all"
                                     onClick={handleCopy}
@@ -98,7 +103,7 @@ export default function DeploymentHub() {
                                                     exit={{ scale: 0.5, opacity: 0 }}
                                                     className="flex items-center gap-1 text-emerald-600 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded text-xs font-bold"
                                                 >
-                                                    <Check className="w-3.5 h-3.5" /> 已复制
+                                                    <Check className="w-3.5 h-3.5" /> {pickLang(language, { zh: '已复制', en: 'Copied', ja: 'コピー済み' })}
                                                 </motion.div>
                                             ) : (
                                                 <div className="text-slate-500 bg-white border border-[#E2E8F0] p-1.5 rounded-lg shadow-sm hover:text-blue-600 hover:border-blue-400">

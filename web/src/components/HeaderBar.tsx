@@ -200,7 +200,7 @@ export default function HeaderBar({
                 className="flex items-center gap-2 px-3 py-2 rounded-lg transition-colors text-slate-600 hover:bg-slate-100"
               >
                 <span className="text-lg">
-                  {language === 'zh' ? '🇨🇳' : '🇺🇸'}
+                  {language === 'zh' ? '🇨🇳' : language === 'ja' ? '🇯🇵' : '🇺🇸'}
                 </span>
                 <ChevronDown className="w-4 h-4 text-slate-400" />
               </button>
@@ -228,6 +228,17 @@ export default function HeaderBar({
                   >
                     <span className="text-base">🇺🇸</span>
                     <span className="text-sm">English</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      onLanguageChange?.('ja')
+                      setLanguageDropdownOpen(false)
+                    }}
+                    className={`w-full flex items-center gap-2 px-3 py-2 transition-colors
+                      ${language === 'ja' ? 'bg-blue-50 text-blue-600 font-bold' : 'text-slate-700 hover:bg-slate-50'}`}
+                  >
+                    <span className="text-base">🇯🇵</span>
+                    <span className="text-sm">日本語</span>
                   </button>
                 </div>
               )}
@@ -345,7 +356,7 @@ export default function HeaderBar({
                 <div className="grid grid-cols-2 gap-4">
                   {/* Lang Switcher */}
                   <div className="flex bg-slate-100 rounded-xl p-1 border border-slate-200">
-                    {['zh', 'en'].map((lang) => (
+                    {(['zh', 'en', 'ja'] as const).map((lang) => (
                       <button
                         key={lang}
                         onClick={() => {
@@ -357,7 +368,7 @@ export default function HeaderBar({
                           : 'text-slate-600'
                           }`}
                       >
-                        {lang === 'zh' ? '中文' : 'EN'}
+                        {lang === 'zh' ? '中文' : lang === 'ja' ? '日本語' : 'EN'}
                       </button>
                     ))}
                   </div>

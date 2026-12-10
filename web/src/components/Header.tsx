@@ -54,15 +54,15 @@ export function Header({ simple = false }: HeaderProps) {
               EN
             </button>
             <button
-              onClick={() => setLanguage('id')}
+              onClick={() => setLanguage('ja')}
               className="px-3 py-1.5 rounded text-xs font-semibold transition-all"
               style={
-                language === 'id'
+                language === 'ja'
                   ? { background: 'var(--nofx-gold)', color: '#fff' }
                   : { background: 'transparent', color: 'var(--text-secondary)' }
               }
             >
-              ID
+              日本語
             </button>
           </div>
         </div>

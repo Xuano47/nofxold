@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Plus, X, Ban } from 'lucide-react'
+import { pickLang } from '../../i18n/translations'
 import type { CoinSourceConfig } from '../../types'
 
 interface CoinSourceEditorProps {
@@ -22,17 +23,19 @@ export function CoinSourceEditor({
   const [newExcludedCoin, setNewExcludedCoin] = useState('')
 
   const t = (key: string) => {
-    const translations: Record<string, Record<string, string>> = {
-      staticCoins: { zh: '自定义币种', en: 'Custom Coins' },
-      addCoin: { zh: '添加币种', en: 'Add Coin' },
-      excludedCoins: { zh: '排除币种', en: 'Excluded Coins' },
+    const translations: Record<string, { zh: string; en: string; ja: string }> = {
+      staticCoins: { zh: '自定义币种', en: 'Custom Coins', ja: 'カスタム銘柄' },
+      addCoin: { zh: '添加币种', en: 'Add Coin', ja: '銘柄を追加' },
+      excludedCoins: { zh: '排除币种', en: 'Excluded Coins', ja: '除外銘柄' },
       excludedCoinsDesc: {
         zh: '这些币种将从候选列表中排除，不会被交易',
         en: 'These coins are excluded from the candidate list and will not be traded',
+        ja: 'これらの銘柄は候補リストから除外され、取引対象になりません',
       },
-      addExcludedCoin: { zh: '添加排除', en: 'Add Excluded' },
+      addExcludedCoin: { zh: '添加排除', en: 'Add Excluded', ja: '除外に追加' },
     }
-    return translations[key]?.[language] || key
+    const entry = translations[key]
+    return entry ? pickLang(language, entry) : key
   }
 
   // 任何编辑都把 source_type 归一化为 static —— 老配置里可能残留 ai500 / oi_top 等类型
@@ -158,7 +161,7 @@ export function CoinSourceEditor({
           ))}
           {(config.excluded_coins || []).length === 0 && (
             <span className="text-xs italic text-nofx-text-muted">
-              {language === 'zh' ? '无' : 'None'}
+              {pickLang(language, { zh: '无', en: 'None', ja: 'なし' })}
             </span>
           )}
         </div>

@@ -15,6 +15,8 @@ import {
   AlertDialogTitle,
 } from './ui/alert-dialog'
 import { setGlobalConfirm } from '../lib/notify'
+import { useLanguage } from '../contexts/LanguageContext'
+import { pickLang } from '../i18n/translations'
 
 interface ConfirmOptions {
   title?: string
@@ -55,25 +57,32 @@ export function ConfirmDialogProvider({
 }: {
   children: React.ReactNode
 }) {
+  const { language } = useLanguage()
+  const defaultOkText = pickLang(language, { zh: '确认', en: 'Confirm', ja: '確認' })
+  const defaultCancelText = pickLang(language, { zh: '取消', en: 'Cancel', ja: 'キャンセル' })
+
   const [state, setState] = useState<ConfirmState>({
     isOpen: false,
     message: '',
-    okText: '确认',
-    cancelText: '取消',
+    okText: defaultOkText,
+    cancelText: defaultCancelText,
   })
 
-  const confirm = useCallback((options: ConfirmOptions): Promise<boolean> => {
-    return new Promise((resolve) => {
-      setState({
-        isOpen: true,
-        title: options.title,
-        message: options.message,
-        okText: options.okText || '确认',
-        cancelText: options.cancelText || '取消',
-        resolve,
+  const confirm = useCallback(
+    (options: ConfirmOptions): Promise<boolean> => {
+      return new Promise((resolve) => {
+        setState({
+          isOpen: true,
+          title: options.title,
+          message: options.message,
+          okText: options.okText || defaultOkText,
+          cancelText: options.cancelText || defaultCancelText,
+          resolve,
+        })
       })
-    })
-  }, [])
+    },
+    [defaultOkText, defaultCancelText]
+  )
 
   // 注册全局 confirm 函数
   useEffect(() => {

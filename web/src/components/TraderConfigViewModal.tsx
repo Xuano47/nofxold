@@ -1,3 +1,5 @@
+import { useLanguage } from '../contexts/LanguageContext'
+import { pickLang } from '../i18n/translations'
 import type { TraderConfigData } from '../types'
 
 // 提取下划线后面的名称部分
@@ -17,7 +19,10 @@ export function TraderConfigViewModal({
   onClose,
   traderData,
 }: TraderConfigViewModalProps) {
+  const { language } = useLanguage()
   if (!isOpen || !traderData) return null
+
+  const p = <T,>(zh: T, en: T, ja: T) => pickLang(language, { zh, en, ja })
 
   const InfoRow = ({
     label,
@@ -29,7 +34,7 @@ export function TraderConfigViewModal({
     <div className="flex justify-between items-start py-2.5 border-b border-slate-100 last:border-b-0">
       <span className="text-sm text-slate-500 font-medium">{label}</span>
       <span className="text-sm text-slate-900 font-mono font-semibold text-right">
-        {typeof value === 'boolean' ? (value ? '是' : '否') : value}
+        {typeof value === 'boolean' ? (value ? p('是', 'Yes', 'はい') : p('否', 'No', 'いいえ')) : value}
       </span>
     </div>
   )
@@ -43,9 +48,15 @@ export function TraderConfigViewModal({
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-slate-200 bg-slate-50/50">
           <div>
-            <h2 className="text-xl font-bold text-slate-900">交易员配置</h2>
+            <h2 className="text-xl font-bold text-slate-900">
+              {p('交易员配置', 'Trader Configuration', 'トレーダー設定')}
+            </h2>
             <p className="text-sm text-slate-500 mt-0.5">
-              {traderData.trader_name} 的配置信息
+              {p(
+                `${traderData.trader_name} 的配置信息`,
+                `Configuration for ${traderData.trader_name}`,
+                `${traderData.trader_name} の設定情報`
+              )}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -58,7 +69,9 @@ export function TraderConfigViewModal({
               }`}
             >
               <span className={`w-2 h-2 rounded-full ${traderData.is_running ? 'bg-emerald-500' : 'bg-red-500'}`}></span>
-              {traderData.is_running ? '运行中' : '已停止'}
+              {traderData.is_running
+                ? p('运行中', 'Running', '稼働中')
+                : p('已停止', 'Stopped', '停止中')}
             </div>
             <button
               onClick={onClose}
@@ -74,32 +87,32 @@ export function TraderConfigViewModal({
           {/* Basic Info */}
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-5">
             <h3 className="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
-              🤖 基础信息
+              🤖 {p('基础信息', 'Basic Information', '基本情報')}
             </h3>
             <div className="space-y-1">
               <InfoRow
-                label="交易员名称"
+                label={p('交易员名称', 'Trader Name', 'トレーダー名')}
                 value={traderData.trader_name}
               />
               <InfoRow
-                label="AI模型"
+                label={p('AI模型', 'AI Model', 'AIモデル')}
                 value={getShortName(traderData.ai_model).toUpperCase()}
               />
               <InfoRow
-                label="交易所"
+                label={p('交易所', 'Exchange', '取引所')}
                 value={getShortName(traderData.exchange_id).toUpperCase()}
               />
               <InfoRow
-                label="初始余额"
+                label={p('初始余额', 'Initial Balance', '初期残高')}
                 value={`$${traderData.initial_balance.toLocaleString()}`}
               />
               <InfoRow
-                label="保证金模式"
-                value={traderData.is_cross_margin ? '全仓' : '逐仓'}
+                label={p('保证金模式', 'Margin Mode', 'マージンモード')}
+                value={traderData.is_cross_margin ? p('全仓', 'Cross', 'クロス') : p('逐仓', 'Isolated', '分離')}
               />
               <InfoRow
-                label="扫描间隔"
-                value={`${traderData.scan_interval_minutes || 3} 分钟`}
+                label={p('扫描间隔', 'Scan Interval', 'スキャン間隔')}
+                value={`${traderData.scan_interval_minutes || 3} ${p('分钟', 'min', '分')}`}
               />
             </div>
           </div>
@@ -108,11 +121,11 @@ export function TraderConfigViewModal({
           {traderData.strategy_id && (
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-5">
               <h3 className="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
-                📋 使用策略
+                📋 {p('使用策略', 'Active Strategy', '使用ストラテジー')}
               </h3>
               <div className="space-y-1">
                 <InfoRow
-                  label="策略名称"
+                  label={p('策略名称', 'Strategy Name', 'ストラテジー名')}
                   value={traderData.strategy_name || traderData.strategy_id}
                 />
               </div>
@@ -126,7 +139,7 @@ export function TraderConfigViewModal({
             onClick={onClose}
             className="px-6 py-2.5 bg-white text-slate-700 rounded-lg hover:bg-slate-100 transition-all font-semibold border border-slate-300 shadow-sm"
           >
-            关闭
+            {p('关闭', 'Close', '閉じる')}
           </button>
         </div>
       </div>

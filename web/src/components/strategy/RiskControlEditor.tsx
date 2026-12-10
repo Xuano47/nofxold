@@ -1,4 +1,5 @@
 import { Shield, AlertTriangle } from 'lucide-react'
+import { pickLang } from '../../i18n/translations'
 import type { RiskControlConfig } from '../../types'
 
 interface RiskControlEditorProps {
@@ -15,33 +16,92 @@ export function RiskControlEditor({
   language,
 }: RiskControlEditorProps) {
   const t = (key: string) => {
-    const translations: Record<string, Record<string, string>> = {
-      positionLimits: { zh: '仓位限制', en: 'Position Limits' },
-      maxPositions: { zh: '最大持仓数量', en: 'Max Positions' },
-      maxPositionsDesc: { zh: '同时持有的最大币种数量', en: 'Maximum coins held simultaneously' },
-      // Trading leverage (exchange leverage)
-      tradingLeverage: { zh: '交易杠杆（交易所杠杆）', en: 'Trading Leverage (Exchange)' },
-      maxLeverage: { zh: '交易杠杆（交易所杠杆）', en: 'Trading Leverage (Exchange)' },
-      maxLeverageDesc: { zh: '交易所开仓使用的最大杠杆倍数', en: 'Max exchange leverage for opening positions' },
-      // Position value ratio (risk control) - CODE ENFORCED
-      positionValueRatio: { zh: '单币最大持仓倍数（倍净值）', en: 'Max Position Multiplier (x Equity)' },
-      positionValueRatioDesc: { zh: '单币最大名义价值 = 账户净值 × 该倍数，由代码强制执行上限', en: 'Single position notional value = equity × multiplier, enforced by code' },
-      maxPositionValueRatio: { zh: '单币最大持仓倍数（倍净值）', en: 'Max Position Multiplier (x Equity)' },
-      maxPositionValueRatioDesc: { zh: '单币最大名义价值 = 账户净值 × 该倍数', en: 'Max notional value = equity × this multiplier' },
-      riskParameters: { zh: '风险参数', en: 'Risk Parameters' },
-      minRiskReward: { zh: '最小风险回报比', en: 'Min Risk/Reward Ratio' },
-      minRiskRewardDesc: { zh: '开仓要求的最低盈亏比', en: 'Minimum profit ratio for opening' },
-      maxMarginUsage: { zh: '最大保证金使用率（代码强制）', en: 'Max Margin Usage (CODE ENFORCED)' },
-      maxMarginUsageDesc: { zh: '保证金使用率上限，由代码强制执行', en: 'Maximum margin utilization, enforced by code' },
-      reentryCooldown: { zh: '同向复入冷静期（代码强制）', en: 'Re-entry Cooldown (CODE ENFORCED)' },
-      reentryCooldownDesc: { zh: '平仓后同一币种同向再次开仓的冷却分钟数（默认 15，填 0 禁用）', en: 'Minutes before reopening same coin & side (default 15, 0 to disable)' },
-      entryRequirements: { zh: '开仓要求', en: 'Entry Requirements' },
-      minPositionSize: { zh: '最小开仓金额', en: 'Min Position Size' },
-      minPositionSizeDesc: { zh: 'USDT 最小名义价值', en: 'Minimum notional value in USDT' },
-      minConfidence: { zh: '最小信心度', en: 'Min Confidence' },
-      minConfidenceDesc: { zh: 'AI 开仓信心度阈值', en: 'AI confidence threshold for entry' },
+    const translations: Record<string, { zh: string; en: string; ja: string }> = {
+      positionLimits: { zh: '仓位限制', en: 'Position Limits', ja: '建玉制限' },
+      maxPositions: { zh: '最大持仓数量', en: 'Max Positions', ja: '最大保有ポジション数' },
+      maxPositionsDesc: {
+        zh: '同时持有的最大币种数量',
+        en: 'Maximum coins held simultaneously',
+        ja: '同時に保有できる最大銘柄数',
+      },
+      tradingLeverage: {
+        zh: '交易杠杆（交易所杠杆）',
+        en: 'Trading Leverage (Exchange)',
+        ja: '取引レバレッジ（取引所設定）',
+      },
+      maxLeverage: {
+        zh: '交易杠杆（交易所杠杆）',
+        en: 'Trading Leverage (Exchange)',
+        ja: '取引レバレッジ（取引所設定）',
+      },
+      maxLeverageDesc: {
+        zh: '交易所开仓使用的最大杠杆倍数',
+        en: 'Max exchange leverage for opening positions',
+        ja: '取引所での新規建玉に適用する最大レバレッジ倍率',
+      },
+      positionValueRatio: {
+        zh: '单币最大持仓倍数（倍净值）',
+        en: 'Max Position Multiplier (x Equity)',
+        ja: '単一銘柄の最大建玉倍率（資産比）',
+      },
+      positionValueRatioDesc: {
+        zh: '单币最大名义价值 = 账户净值 × 该倍数，由代码强制执行上限',
+        en: 'Single position notional value = equity × multiplier, enforced by code',
+        ja: '単一銘柄の最大名目価値 = 口座純資産 × 倍率（コード強制上限）',
+      },
+      maxPositionValueRatio: {
+        zh: '单币最大持仓倍数（倍净值）',
+        en: 'Max Position Multiplier (x Equity)',
+        ja: '単一銘柄の最大建玉倍率（資産比）',
+      },
+      maxPositionValueRatioDesc: {
+        zh: '单币最大名义价值 = 账户净值 × 该倍数',
+        en: 'Max notional value = equity × this multiplier',
+        ja: '最大名目価値 = 口座純資産 × この倍率',
+      },
+      riskParameters: { zh: '风险参数', en: 'Risk Parameters', ja: 'リスクパラメータ' },
+      minRiskReward: { zh: '最小风险回报比', en: 'Min Risk/Reward Ratio', ja: '最小リスクリワード比' },
+      minRiskRewardDesc: {
+        zh: '开仓要求的最低盈亏比',
+        en: 'Minimum profit ratio for opening',
+        ja: '新規エントリーに求められる最小損益比',
+      },
+      maxMarginUsage: {
+        zh: '最大保证金使用率（代码强制）',
+        en: 'Max Margin Usage (CODE ENFORCED)',
+        ja: '最大証拠金使用率（コード強制）',
+      },
+      maxMarginUsageDesc: {
+        zh: '保证金使用率上限，由代码强制执行',
+        en: 'Maximum margin utilization, enforced by code',
+        ja: '証拠金使用率の上限（コードで強制執行）',
+      },
+      reentryCooldown: {
+        zh: '同向复入冷静期（代码强制）',
+        en: 'Re-entry Cooldown (CODE ENFORCED)',
+        ja: '同方向再エントリー冷却時間（コード強制）',
+      },
+      reentryCooldownDesc: {
+        zh: '平仓后同一币种同向再次开仓的冷却分钟数（默认 15，填 0 禁用）',
+        en: 'Minutes before reopening same coin & side (default 15, 0 to disable)',
+        ja: '決済後に同銘柄・同方向へ再エントリーするまでの待機分数（既定15、0で無効）',
+      },
+      entryRequirements: { zh: '开仓要求', en: 'Entry Requirements', ja: 'エントリー要件' },
+      minPositionSize: { zh: '最小开仓金额', en: 'Min Position Size', ja: '最小建玉金額' },
+      minPositionSizeDesc: {
+        zh: 'USDT 最小名义价值',
+        en: 'Minimum notional value in USDT',
+        ja: 'USDT建て最小名目価値',
+      },
+      minConfidence: { zh: '最小信心度', en: 'Min Confidence', ja: '最小確信度' },
+      minConfidenceDesc: {
+        zh: 'AI 开仓信心度阈值',
+        en: 'AI confidence threshold for entry',
+        ja: 'AIエントリー確信度のしきい値',
+      },
     }
-    return translations[key]?.[language] || key
+    const entry = translations[key]
+    return entry ? pickLang(language, entry) : key
   }
 
   const updateField = <K extends keyof RiskControlConfig>(
@@ -153,17 +213,28 @@ export function RiskControlEditor({
                   {t('maxPositionValueRatio')}
                 </label>
                 <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">
-                  {language === 'zh' ? '代码强制' : 'CODE ENFORCED'}
+                  {pickLang(language, {
+                    zh: '代码强制',
+                    en: 'CODE ENFORCED',
+                    ja: 'コード強制',
+                  })}
                 </span>
               </div>
               <span className="font-mono font-bold text-emerald-600 text-sm">
-                {Math.min(currentPosRatio, currentLeverage).toFixed(1)}× {language === 'zh' ? '净值' : 'Equity'}
+                {Math.min(currentPosRatio, currentLeverage).toFixed(1)}×{' '}
+                {pickLang(language, { zh: '净值', en: 'Equity', ja: '純資産' })}
               </span>
             </div>
             <p className="text-xs mb-2.5 text-slate-500">
               {t('maxPositionValueRatioDesc')}
               <span className="text-slate-400 ml-1">
-                ({language === 'zh' ? `受限于当前 ${currentLeverage}x 交易杠杆，上限为 ${currentLeverage}× 净值` : `Capped at current ${currentLeverage}x leverage`})
+                (
+                {pickLang(language, {
+                  zh: `受限于当前 ${currentLeverage}x 交易杠杆，上限为 ${currentLeverage}× 净值`,
+                  en: `Capped at current ${currentLeverage}x leverage`,
+                  ja: `現在の ${currentLeverage}倍 レバレッジにより上限 ${currentLeverage}× 純資産に制限`,
+                })}
+                )
               </span>
             </p>
             <div className="flex items-center gap-2">
@@ -263,7 +334,11 @@ export function RiskControlEditor({
                 className="w-20 px-3 py-2 rounded-lg bg-white border border-[#E2E8F0] text-slate-900 focus:border-blue-500 focus:outline-none text-sm"
               />
               <span className="ml-2 text-slate-500 text-xs font-semibold">
-                {language === 'zh' ? '分钟 (0=关闭)' : 'min (0=off)'}
+                {pickLang(language, {
+                  zh: '分钟 (0=关闭)',
+                  en: 'min (0=off)',
+                  ja: '分 (0=無効)',
+                })}
               </span>
             </div>
           </div>

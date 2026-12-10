@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { t, type Language } from '../i18n/translations'
+import { t, pickLang, type Language } from '../i18n/translations'
 import { toast } from 'sonner'
 import { WebCryptoEnvironmentCheck } from './WebCryptoEnvironmentCheck'
 
@@ -105,14 +105,26 @@ export function TwoStageKeyModal({
             ...obfuscationLog,
             `Stage 1: ${new Date().toISOString()} - Auto copied obfuscation`,
           ])
-          toast.success('已复制混淆字符串到剪贴板')
+          toast.success(
+            pickLang(language, {
+              zh: '已复制混淆字符串到剪贴板',
+              en: 'Obfuscation string copied to clipboard',
+              ja: '難読化文字列をクリップボードにコピーしました',
+            })
+          )
         } catch {
           setClipboardStatus('failed')
           setObfuscationLog([
             ...obfuscationLog,
             `Stage 1: ${new Date().toISOString()} - Auto copy failed, manual required`,
           ])
-          toast.error('复制失败，请手动复制混淆字符串')
+          toast.error(
+            pickLang(language, {
+              zh: '复制失败，请手动复制混淆字符串',
+              en: 'Copy failed, please copy the obfuscation string manually',
+              ja: 'コピーに失敗しました。難読化文字列を手動でコピーしてください',
+            })
+          )
         }
       } else {
         setClipboardStatus('failed')
@@ -120,7 +132,13 @@ export function TwoStageKeyModal({
           ...obfuscationLog,
           `Stage 1: ${new Date().toISOString()} - Clipboard API not available`,
         ])
-        toast('当前浏览器不支持自动复制，请手动复制')
+        toast(
+          pickLang(language, {
+            zh: '当前浏览器不支持自动复制，请手动复制',
+            en: 'Clipboard auto-copy is unsupported in this browser; please copy manually',
+            ja: 'お使いのブラウザは自動コピー非対応です。手動でコピーしてください',
+          })
+        )
       }
 
       setTimeout(() => {

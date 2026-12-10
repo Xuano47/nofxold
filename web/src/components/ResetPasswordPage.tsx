@@ -38,7 +38,7 @@ export function ResetPasswordPage() {
 
     if (result.success) {
       setSuccess(true)
-      toast.success(t('resetPasswordSuccess', language) || '重置成功')
+      toast.success(t('resetPasswordSuccess', language))
       // 3秒后跳转到登录页面
       setTimeout(() => {
         window.history.pushState({}, '', '/login')
@@ -85,7 +85,7 @@ export function ResetPasswordPage() {
               {t('resetPasswordTitle', language)}
             </h1>
             <p className="text-sm mt-2 text-slate-500">
-              使用邮箱和新密码重置账户密码
+              {t('resetPasswordSubtitle', language)}
             </p>
           </div>
 
@@ -102,7 +102,7 @@ export function ResetPasswordPage() {
                   {t('resetPasswordSuccess', language)}
                 </p>
                 <p className="text-sm text-slate-500">
-                  3秒后将自动跳转到登录页面...
+                  {t('redirectingToLogin', language)}
                 </p>
               </div>
             ) : (

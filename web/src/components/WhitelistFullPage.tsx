@@ -1,11 +1,14 @@
 import { motion } from 'framer-motion'
 import { ShieldAlert, ArrowLeft, Lock } from 'lucide-react'
+import { useLanguage } from '../contexts/LanguageContext'
+import { pickLang } from '../i18n/translations'
 
 interface WhitelistFullPageProps {
   onBack?: () => void
 }
 
 export function WhitelistFullPage({ onBack }: WhitelistFullPageProps) {
+  const { language } = useLanguage()
   const handleBackToLogin = () => {
     if (onBack) {
       onBack()
@@ -46,12 +49,16 @@ export function WhitelistFullPage({ onBack }: WhitelistFullPageProps) {
 
             {/* Title */}
             <h1 className="text-2xl font-bold mb-2 tracking-wide text-slate-900">
-              访问受限
+              {pickLang(language, { zh: '访问受限', en: 'Access Restricted', ja: 'アクセス制限' })}
             </h1>
 
             {/* Description */}
             <p className="text-sm text-slate-600 mb-6 leading-relaxed px-4">
-              当前账户不在允许的白名单列表中。如需访问，请联系管理员开通权限。
+              {pickLang(language, {
+                zh: '当前账户不在允许的白名单列表中。如需访问，请联系管理员开通权限。',
+                en: 'Your account is not on the allowlist. Please contact an administrator for access.',
+                ja: '現在のアカウントは許可リストに含まれていません。アクセスするには管理者にお問い合わせください。',
+              })}
             </p>
 
             {/* Info Box */}
@@ -59,9 +66,15 @@ export function WhitelistFullPage({ onBack }: WhitelistFullPageProps) {
               <div className="flex items-start gap-3">
                 <Lock className="w-4 h-4 text-red-600 mt-0.5" />
                 <div>
-                  <h3 className="text-xs font-bold text-slate-800 uppercase mb-1">权限说明</h3>
+                  <h3 className="text-xs font-bold text-slate-800 uppercase mb-1">
+                    {pickLang(language, { zh: '权限说明', en: 'Access Policy', ja: 'アクセス権限について' })}
+                  </h3>
                   <p className="text-xs text-slate-500 leading-normal">
-                    系统目前处于内测阶段，名额分批开放。如果您已获得授权，请核对登录凭据或重新尝试。
+                    {pickLang(language, {
+                      zh: '系统目前处于内测阶段，名额分批开放。如果您已获得授权，请核对登录凭据或重新尝试。',
+                      en: 'The system is currently in closed beta with staged invitations. If you have been authorized, verify your credentials and try again.',
+                      ja: '現在クローズドベータ運用中のため段階的に開放しています。承認済みの場合は認証情報をご確認のうえ再度お試しください。',
+                    })}
                   </p>
                 </div>
               </div>
@@ -74,7 +87,7 @@ export function WhitelistFullPage({ onBack }: WhitelistFullPageProps) {
                 className="w-full flex items-center justify-center gap-2 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl transition-all text-sm font-semibold shadow-md group"
               >
                 <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
-                返回登录页面
+                {pickLang(language, { zh: '返回登录页面', en: 'Back to Login', ja: 'ログイン画面に戻る' })}
               </button>
             </div>
 

@@ -1,9 +1,13 @@
 import { notify } from './notify'
+import { getSavedLanguage, pickLang } from '../i18n/translations'
 
 /**
  * 复制文本到剪贴板，并显示轻量提示。
  */
-export async function copyWithToast(text: string, successMsg = '已复制') {
+export async function copyWithToast(text: string, successMsg?: string) {
+  const lang = getSavedLanguage()
+  const resolvedSuccessMsg =
+    successMsg ?? pickLang(lang, { zh: '已复制', en: 'Copied', ja: 'コピーしました' })
   try {
     if (navigator?.clipboard?.writeText) {
       await navigator.clipboard.writeText(text)
@@ -18,11 +22,11 @@ export async function copyWithToast(text: string, successMsg = '已复制') {
       document.execCommand('copy')
       document.body.removeChild(el)
     }
-    notify.success(successMsg)
+    notify.success(resolvedSuccessMsg)
     return true
   } catch (err) {
     console.error('Clipboard copy failed:', err)
-    notify.error('复制失败')
+    notify.error(pickLang(lang, { zh: '复制失败', en: 'Copy failed', ja: 'コピーに失敗しました' }))
     return false
   }
 }

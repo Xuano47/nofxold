@@ -304,9 +304,9 @@ export interface PromptSectionsConfig {
 export interface StrategyConfig {
   // Strategy type: "ai_trading" (default) or "grid_trading"
   strategy_type?: 'ai_trading' | 'grid_trading';
-  // Language setting: "zh" for Chinese, "en" for English
+  // Language setting: "zh" for Chinese, "en" for English, "ja" for Japanese
   // Determines the language used for data formatting and prompt generation
-  language?: 'zh' | 'en';
+  language?: 'zh' | 'en' | 'ja';
   coin_source: CoinSourceConfig;
   indicators: IndicatorConfig;
   system_prompt?: string;

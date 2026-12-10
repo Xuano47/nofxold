@@ -1,4 +1,5 @@
 import { Clock, Activity, TrendingUp, BarChart2, Info, Lock } from 'lucide-react'
+import { pickLang } from '../../i18n/translations'
 import type { IndicatorConfig } from '../../types'
 
 interface IndicatorEditorProps {
@@ -33,66 +34,83 @@ export function IndicatorEditor({
   language,
 }: IndicatorEditorProps) {
   const t = (key: string) => {
-    const translations: Record<string, Record<string, string>> = {
+    const translations: Record<string, { zh: string; en: string; ja: string }> = {
       // Section titles
-      marketData: { zh: '市场数据', en: 'Market Data' },
-      marketDataDesc: { zh: 'AI 分析所需的核心价格数据', en: 'Core price data for AI analysis' },
-      technicalIndicators: { zh: '技术指标', en: 'Technical Indicators' },
-      technicalIndicatorsDesc: { zh: '可选的技术分析指标，AI 可自行计算', en: 'Optional indicators, AI can calculate them' },
-      marketSentiment: { zh: '市场情绪', en: 'Market Sentiment' },
-      marketSentimentDesc: { zh: '持仓量、资金费率等市场情绪数据', en: 'OI, funding rate and market sentiment data' },
+      marketData: { zh: '市场数据', en: 'Market Data', ja: 'マーケットデータ' },
+      marketDataDesc: { zh: 'AI 分析所需的核心价格数据', en: 'Core price data for AI analysis', ja: 'AI分析に必要なコア価格データ' },
+      technicalIndicators: { zh: '技术指标', en: 'Technical Indicators', ja: 'テクニカル指標' },
+      technicalIndicatorsDesc: { zh: '可选的技术分析指标，AI 可自行计算', en: 'Optional indicators, AI can calculate them', ja: '任意のテクニカル指標（AIが自動計算可）' },
+      marketSentiment: { zh: '市场情绪', en: 'Market Sentiment', ja: '市場センチメント' },
+      marketSentimentDesc: { zh: '持仓量、资金费率等市场情绪数据', en: 'OI, funding rate and market sentiment data', ja: '建玉残高・資金調達率などのセンチメント指標' },
 
       // Timeframes
-      timeframes: { zh: '时间周期', en: 'Timeframes' },
-      timeframesDesc: { zh: '选择 K 线分析周期，★ 为主周期（双击设置）', en: 'Select K-line timeframes, ★ = primary (double-click)' },
-      klineCount: { zh: 'K 线数量', en: 'K-line Count' },
-      perTimeframeCount: { zh: '每周期数量', en: 'Per-timeframe Count' },
-      perTimeframeCountDesc: { zh: '留空则使用上方默认值', en: 'Empty = use the default above' },
-      scalp: { zh: '超短', en: 'Scalp' },
-      intraday: { zh: '日内', en: 'Intraday' },
-      swing: { zh: '波段', en: 'Swing' },
-      position: { zh: '趋势', en: 'Position' },
+      timeframes: { zh: '时间周期', en: 'Timeframes', ja: '時間足' },
+      timeframesDesc: { zh: '选择 K 线分析周期，★ 为主周期（双击设置）', en: 'Select K-line timeframes, ★ = primary (double-click)', ja: '分析するローソク足を選択、★=メイン時間足（ダブルクリックで設定）' },
+      klineCount: { zh: 'K 线数量', en: 'K-line Count', ja: 'ローソク足本数' },
+      perTimeframeCount: { zh: '每周期数量', en: 'Per-timeframe Count', ja: '時間足ごとの本数' },
+      perTimeframeCountDesc: { zh: '留空则使用上方默认值', en: 'Empty = use the default above', ja: '空欄の場合は上の既定値を使用' },
+      scalp: { zh: '超短', en: 'Scalp', ja: 'スキャル' },
+      intraday: { zh: '日内', en: 'Intraday', ja: 'デイトレ' },
+      swing: { zh: '波段', en: 'Swing', ja: 'スイング' },
+      position: { zh: '趋势', en: 'Position', ja: 'トレンド' },
 
       // Data types
-      rawKlines: { zh: 'OHLCV 原始 K 线', en: 'Raw OHLCV K-lines' },
-      rawKlinesDesc: { zh: '必须 - 开高低收量原始数据，AI 核心分析依据', en: 'Required - Open/High/Low/Close/Volume data for AI' },
-      required: { zh: '必须', en: 'Required' },
-      klineMode: { zh: 'K 线呈现模式', en: 'K-line Presentation Mode' },
-      klineModeDesc: { zh: '控制注入 Prompt 的 K 线数据精细度', en: 'Control K-line granularity injected into prompt' },
-      compactMode: { zh: '精简模式 (推荐)', en: 'Compact Mode (Recommended)' },
-      compactModeDesc: { zh: '提炼价格区间与数学分位，仅输出最新 5 根微观 K 线，缩减 ~75% Token 并保留极值', en: 'Extracts range & quantile, outputs last 5 bars, saves ~75% tokens' },
-      fullMode: { zh: '完整模式', en: 'Full Mode' },
-      fullModeDesc: { zh: '输出所选周期的全量 K 线矩阵 (30~100 根)，适合需要长序列原始历史做全局推演', en: 'Outputs full K-line matrix (30~100 bars) for long-sequence global reasoning' },
-      fullData: { zh: '全量矩阵', en: 'Full Matrix' },
+      rawKlines: { zh: 'OHLCV 原始 K 线', en: 'Raw OHLCV K-lines', ja: 'OHLCV 生ローソク足' },
+      rawKlinesDesc: { zh: '必须 - 开高低收量原始数据，AI 核心分析依据', en: 'Required - Open/High/Low/Close/Volume data for AI', ja: '必須 - 四本値・出来高の基本データ（AI分析の根拠）' },
+      required: { zh: '必须', en: 'Required', ja: '必須' },
+      klineMode: { zh: 'K 线呈现模式', en: 'K-line Presentation Mode', ja: 'ローソク足表示モード' },
+      klineModeDesc: { zh: '控制注入 Prompt 的 K 线数据精细度', en: 'Control K-line granularity injected into prompt', ja: 'プロンプトへ注入するローソク足データの粒度を調整' },
+      compactMode: { zh: '精简模式 (推荐)', en: 'Compact Mode (Recommended)', ja: 'コンパクトモード（推奨）' },
+      compactModeDesc: {
+        zh: '提炼价格区间与数学分位，仅输出最新 5 根微观 K 线，缩减 ~75% Token 并保留极值',
+        en: 'Extracts range & quantile, outputs last 5 bars, saves ~75% tokens',
+        ja: '価格レンジと分位点を抽出し直近5本のみ出力（トークン約75%削減）',
+      },
+      fullMode: { zh: '完整模式', en: 'Full Mode', ja: 'フルモード' },
+      fullModeDesc: {
+        zh: '输出所选周期的全量 K 线矩阵 (30~100 根)，适合需要长序列原始历史做全局推演',
+        en: 'Outputs full K-line matrix (30~100 bars) for long-sequence global reasoning',
+        ja: '選択した時間足の全量マトリクス (30〜100本) を出力（長系列の全体推論向け）',
+      },
+      fullData: { zh: '全量矩阵', en: 'Full Matrix', ja: '全量マトリクス' },
 
       // Indicators
-      ema: { zh: 'EMA 均线', en: 'EMA' },
-      emaDesc: { zh: '指数移动平均线', en: 'Exponential Moving Average' },
-      macd: { zh: 'MACD', en: 'MACD' },
-      macdDesc: { zh: '异同移动平均线', en: 'Moving Average Convergence Divergence' },
-      rsi: { zh: 'RSI', en: 'RSI' },
-      rsiDesc: { zh: '相对强弱指标', en: 'Relative Strength Index' },
-      atr: { zh: 'ATR', en: 'ATR' },
-      atrDesc: { zh: '真实波幅均值', en: 'Average True Range' },
-      boll: { zh: 'BOLL 布林带', en: 'Bollinger Bands' },
-      bollDesc: { zh: '布林带指标（上中下轨）', en: 'Upper/Middle/Lower Bands' },
-      orderFlow: { zh: '订单流 (Order Flow)', en: 'Order Flow' },
-      orderFlowDesc: { zh: '1h/15m 主动买卖差 (Bar Delta，订单流数据基于币安)', en: '1h/15m taker buy/sell delta (Order flow data based on Binance)' },
-      volume: { zh: '成交量', en: 'Volume' },
-      volumeDesc: { zh: '交易量分析', en: 'Trading volume analysis' },
-      oi: { zh: '持仓量', en: 'Open Interest' },
-      oiDesc: { zh: '合约未平仓量', en: 'Futures open interest' },
-      fundingRate: { zh: '资金费率', en: 'Funding Rate' },
-      fundingRateDesc: { zh: '永续合约资金费率', en: 'Perpetual funding rate' },
+      ema: { zh: 'EMA 均线', en: 'EMA', ja: 'EMA 指数平滑移動平均' },
+      emaDesc: { zh: '指数移动平均线', en: 'Exponential Moving Average', ja: '指数平滑移動平均線' },
+      macd: { zh: 'MACD', en: 'MACD', ja: 'MACD' },
+      macdDesc: { zh: '异同移动平均线', en: 'Moving Average Convergence Divergence', ja: '移動平均収束拡散手法' },
+      rsi: { zh: 'RSI', en: 'RSI', ja: 'RSI' },
+      rsiDesc: { zh: '相对强弱指标', en: 'Relative Strength Index', ja: '相対力指数' },
+      atr: { zh: 'ATR', en: 'ATR', ja: 'ATR' },
+      atrDesc: { zh: '真实波幅均值', en: 'Average True Range', ja: '真の値幅平均（ボラティリティ）' },
+      boll: { zh: 'BOLL 布林带', en: 'Bollinger Bands', ja: 'ボリンジャーバンド' },
+      bollDesc: { zh: '布林带指标（上中下轨）', en: 'Upper/Middle/Lower Bands', ja: '上限・中央・下限バンド指標' },
+      orderFlow: { zh: '订单流 (Order Flow)', en: 'Order Flow', ja: 'オーダーフロー' },
+      orderFlowDesc: {
+        zh: '1h/15m 主动买卖差 (Bar Delta，订单流数据基于币安)',
+        en: '1h/15m taker buy/sell delta (Order flow data based on Binance)',
+        ja: '1h/15m 成行売買デルタ（Binance板データ基準）',
+      },
+      volume: { zh: '成交量', en: 'Volume', ja: '出来高' },
+      volumeDesc: { zh: '交易量分析', en: 'Trading volume analysis', ja: '出来高分析' },
+      oi: { zh: '持仓量', en: 'Open Interest', ja: '建玉残高 (OI)' },
+      oiDesc: { zh: '合约未平仓量', en: 'Futures open interest', ja: '先物未決済建玉残高' },
+      fundingRate: { zh: '资金费率', en: 'Funding Rate', ja: '資金調達率 (FR)' },
+      fundingRateDesc: { zh: '永续合约资金费率', en: 'Perpetual funding rate', ja: '無期限先物の資金調達率' },
 
       // Common settings
-      duration: { zh: '周期', en: 'Duration' },
-      limit: { zh: '数量', en: 'Limit' },
+      duration: { zh: '周期', en: 'Duration', ja: '期間' },
+      limit: { zh: '数量', en: 'Limit', ja: '本数' },
 
       // Tips
-      aiCanCalculate: { zh: '💡 提示：指标采用行业标准参数预计算，开启后直接注入上下文供 AI 决策', en: '💡 Tip: Indicators are pre-calculated with industry-standard parameters and injected into context for AI' },
+      aiCanCalculate: {
+        zh: '💡 提示：指标采用行业标准参数预计算，开启后直接注入上下文供 AI 决策',
+        en: '💡 Tip: Indicators are pre-calculated with industry-standard parameters and injected into context for AI',
+        ja: '💡 ヒント：各指標は標準パラメータで事前計算され、AIの判断コンテキストへ直接注入されます',
+      },
     }
-    return translations[key]?.[language] || key
+    const entry = translations[key]
+    return entry ? pickLang(language, entry) : key
   }
 
   // 获取当前选中的时间周期

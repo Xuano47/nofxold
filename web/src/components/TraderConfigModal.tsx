@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import type { AIModel, Exchange, CreateTraderRequest, Strategy } from '../types'
 import { useLanguage } from '../contexts/LanguageContext'
-import { t } from '../i18n/translations'
+import { t, pickLang } from '../i18n/translations'
 import { toast } from 'sonner'
 import { Pencil, Plus, X as IconX, Sparkles, ExternalLink, UserPlus } from 'lucide-react'
 import { httpClient } from '../lib/httpClient'
@@ -274,7 +274,11 @@ export function TraderConfigModal({
 
                   {/* 备用模型（可选）：主模型调用失败时接管 */}
                   <label className="text-sm font-medium text-slate-700 block mt-3 mb-1.5">
-                    {language === 'zh' ? '备用模型（可选）' : 'Fallback Model (optional)'}
+                    {pickLang(language, {
+                      zh: '备用模型（可选）',
+                      en: 'Fallback Model (optional)',
+                      ja: 'フォールバックモデル（任意）',
+                    })}
                   </label>
                   <select
                     value={formData.fallback_ai_model}
@@ -283,7 +287,9 @@ export function TraderConfigModal({
                     }
                     className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none transition-all shadow-sm"
                   >
-                    <option value="">{language === 'zh' ? '不启用' : 'Disabled'}</option>
+                    <option value="">
+                      {pickLang(language, { zh: '不启用', en: 'Disabled', ja: '無効' })}
+                    </option>
                     {availableModels
                       .filter((model) => model.id !== formData.ai_model)
                       .map((model) => (
@@ -293,9 +299,11 @@ export function TraderConfigModal({
                       ))}
                   </select>
                   <p className="text-xs text-slate-500 mt-1">
-                    {language === 'zh'
-                      ? '主模型调用失败时接管（快速失败会先重试一次）'
-                      : 'Takes over when the primary call fails (fast failures retry once first)'}
+                    {pickLang(language, {
+                      zh: '主模型调用失败时接管（快速失败会先重试一次）',
+                      en: 'Takes over when the primary call fails (fast failures retry once first)',
+                      ja: 'メインモデル呼び出し失敗時に自動切替（即時エラー時はまず1回リトライ）',
+                    })}
                   </p>
                 </div>
                 <div>
@@ -389,13 +397,23 @@ export function TraderConfigModal({
                     )}
                   </div>
                   <p className="text-sm text-slate-600 mb-2">
-                    {selectedStrategy.description || (language === 'zh' ? '无描述' : 'No description')}
+                    {selectedStrategy.description ||
+                      pickLang(language, {
+                        zh: '无描述',
+                        en: 'No description',
+                        ja: '説明なし',
+                      })}
                   </p>
                   <div className="grid grid-cols-2 gap-2 text-xs text-slate-500">
                     <div>
-                      {t('coinSource', language)}: {selectedStrategy.config.coin_source.source_type === 'static' ? '固定币种' :
-                        selectedStrategy.config.coin_source.source_type === 'ai500' ? 'AI500' :
-                        selectedStrategy.config.coin_source.source_type === 'oi_top' ? 'OI Top' : '混合'}
+                      {t('coinSource', language)}:{' '}
+                      {selectedStrategy.config.coin_source.source_type === 'static'
+                        ? pickLang(language, { zh: '固定币种', en: 'Custom', ja: '固定銘柄' })
+                        : selectedStrategy.config.coin_source.source_type === 'ai500'
+                          ? 'AI500'
+                          : selectedStrategy.config.coin_source.source_type === 'oi_top'
+                            ? 'OI Top'
+                            : pickLang(language, { zh: '混合', en: 'Mixed', ja: '複合' })}
                     </div>
                     <div>
                       {t('marginLimit', language)}: {((selectedStrategy.config.risk_control?.max_margin_usage || 0.9) * 100).toFixed(0)}%

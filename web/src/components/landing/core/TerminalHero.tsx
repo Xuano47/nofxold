@@ -2,6 +2,7 @@ import { motion } from 'framer-motion'
 import { ArrowRight, Bot, ShieldCheck, Zap } from 'lucide-react'
 import { useAuth } from '../../../contexts/AuthContext'
 import { useLanguage } from '../../../contexts/LanguageContext'
+import { pickLang } from '../../../i18n/translations'
 
 interface TerminalHeroProps {
     onLoginClick?: () => void
@@ -22,39 +23,59 @@ export default function TerminalHero({ onLoginClick }: TerminalHeroProps) {
         }
     }
 
-    const features = language === 'zh' ? [
-        {
-            icon: Bot,
-            title: '多模型智能驱动',
-            desc: '支持 DeepSeek、Claude、OpenAI 多模型协同研判与自主策略决策'
-        },
-        {
-            icon: Zap,
-            title: '统一交易所接入',
-            desc: '标准化统一调度，支持主流交易所全自动执行与资产同步'
-        },
-        {
-            icon: ShieldCheck,
-            title: '严密风控防护',
-            desc: '实时账户净敞口监控、仓位限制与动态止损熔断保护'
-        }
-    ] : [
-        {
-            icon: Bot,
-            title: 'Multi-Model Intelligence',
-            desc: 'DeepSeek, Claude, and OpenAI collaborative strategy reasoning'
-        },
-        {
-            icon: Zap,
-            title: 'Unified Exchange Hub',
-            desc: 'High-speed automated order execution across major exchanges'
-        },
-        {
-            icon: ShieldCheck,
-            title: 'Autonomous Risk Shield',
-            desc: 'Real-time exposure tracking, position limits & circuit breakers'
-        }
-    ]
+    const features = pickLang(language, {
+        zh: [
+            {
+                icon: Bot,
+                title: '多模型智能驱动',
+                desc: '支持 DeepSeek、Claude、OpenAI 多模型协同研判与自主策略决策'
+            },
+            {
+                icon: Zap,
+                title: '统一交易所接入',
+                desc: '标准化统一调度，支持主流交易所全自动执行与资产同步'
+            },
+            {
+                icon: ShieldCheck,
+                title: '严密风控防护',
+                desc: '实时账户净敞口监控、仓位限制与动态止损熔断保护'
+            }
+        ],
+        en: [
+            {
+                icon: Bot,
+                title: 'Multi-Model Intelligence',
+                desc: 'DeepSeek, Claude, and OpenAI collaborative strategy reasoning'
+            },
+            {
+                icon: Zap,
+                title: 'Unified Exchange Hub',
+                desc: 'High-speed automated order execution across major exchanges'
+            },
+            {
+                icon: ShieldCheck,
+                title: 'Autonomous Risk Shield',
+                desc: 'Real-time exposure tracking, position limits & circuit breakers'
+            }
+        ],
+        ja: [
+            {
+                icon: Bot,
+                title: 'マルチモデルAI駆動',
+                desc: 'DeepSeek・Claude・OpenAIの協調推論による自律的な戦略判断'
+            },
+            {
+                icon: Zap,
+                title: '統合取引所ハブ',
+                desc: '主要取引所に対応した高速自動注文執行と資産同期'
+            },
+            {
+                icon: ShieldCheck,
+                title: '自律リスク保護',
+                desc: 'リアルタイムのエクスポージャー監視、建玉制限、サーキットブレーカー'
+            }
+        ]
+    })
 
     return (
         <section className="relative w-full min-h-[calc(100vh-4rem)] bg-nofx-bg text-nofx-text overflow-hidden flex flex-col justify-center items-center py-16 md:py-24">
@@ -93,9 +114,11 @@ export default function TerminalHero({ onLoginClick }: TerminalHeroProps) {
                     transition={{ duration: 0.5, delay: 0.2 }}
                     className="max-w-2xl mx-auto text-base sm:text-lg md:text-xl text-slate-600 mb-10 leading-relaxed font-normal"
                 >
-                    {language === 'zh'
-                        ? '自主多模型AI交易系统。'
-                        : 'Autonomous Multi-Model AI Trading System.'}
+                    {pickLang(language, {
+                        zh: '自主多模型AI交易系统。',
+                        en: 'Autonomous Multi-Model AI Trading System.',
+                        ja: '自律型マルチモデルAIトレードシステム。',
+                    })}
                 </motion.p>
 
                 {/* Action Buttons */}
@@ -109,7 +132,7 @@ export default function TerminalHero({ onLoginClick }: TerminalHeroProps) {
                         onClick={handlePrimaryClick}
                         className="w-full sm:w-auto flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-8 py-3.5 font-bold font-mono text-sm tracking-wider rounded-xl shadow-md transition-all duration-200"
                     >
-                        <span>{language === 'zh' ? '进入交易控制台' : 'ENTER DASHBOARD'}</span>
+                        <span>{pickLang(language, { zh: '进入交易控制台', en: 'ENTER DASHBOARD', ja: 'ダッシュボードへ' })}</span>
                         <ArrowRight className="w-4 h-4" />
                     </button>
                 </motion.div>

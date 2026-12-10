@@ -3,14 +3,17 @@ import { createPortal } from 'react-dom'
 import { HelpCircle } from 'lucide-react'
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
+import { pickLang } from '../i18n/translations'
 
 export interface MetricDefinition {
   key: string
   nameEn: string
   nameZh: string
+  nameJa: string
   formula: string // LaTeX formula
   descriptionEn: string
   descriptionZh: string
+  descriptionJa: string
 }
 
 // Metric definitions with formulas
@@ -19,121 +22,151 @@ export const METRIC_DEFINITIONS: Record<string, MetricDefinition> = {
     key: 'total_return',
     nameEn: 'Total Return',
     nameZh: '总收益率',
+    nameJa: '総収益率',
     formula: 'R_{total} = \\frac{V_{end} - V_{start}}{V_{start}} \\times 100\\%',
     descriptionEn: 'Measures overall portfolio performance from start to end',
     descriptionZh: '衡量投资组合从开始到结束的整体收益表现',
+    descriptionJa: '開始から終了までのポートフォリオ全体の収益パフォーマンスを測定',
   },
   annualized_return: {
     key: 'annualized_return',
     nameEn: 'Annualized Return',
     nameZh: '年化收益率',
+    nameJa: '年率収益率',
     formula: 'R_{ann} = \\left(1 + R_{total}\\right)^{\\frac{252}{n}} - 1',
     descriptionEn: 'Standardized yearly return rate (252 trading days)',
     descriptionZh: '标准化年度收益率（按252个交易日计算）',
+    descriptionJa: '年換算の標準化リターン率（252営業日基準）',
   },
   max_drawdown: {
     key: 'max_drawdown',
     nameEn: 'Maximum Drawdown',
     nameZh: '最大回撤',
+    nameJa: '最大ドローダウン',
     formula: 'MDD = \\max_{t} \\left( \\frac{Peak_t - Trough_t}{Peak_t} \\right)',
     descriptionEn: 'Largest peak-to-trough decline during the period',
     descriptionZh: '期间内从峰值到谷底的最大跌幅',
+    descriptionJa: '期間内の最高値から最安値までの最大下落率',
   },
   sharpe_ratio: {
     key: 'sharpe_ratio',
     nameEn: 'Sharpe Ratio',
     nameZh: '夏普比率',
+    nameJa: 'シャープレシオ',
     formula: 'SR = \\frac{\\bar{r} - r_f}{\\sigma}',
     descriptionEn: 'Risk-adjusted return per unit of volatility (r̄=avg return, rf=risk-free rate, σ=std dev)',
     descriptionZh: '单位波动风险下的超额收益（r̄=平均收益，rf=无风险利率，σ=标准差）',
+    descriptionJa: 'ボラティリティ1単位あたりの超過リターン（r̄=平均収益、rf=無リスク金利、σ=標準偏差）',
   },
   sortino_ratio: {
     key: 'sortino_ratio',
     nameEn: 'Sortino Ratio',
     nameZh: '索提诺比率',
+    nameJa: 'ソルティノレシオ',
     formula: 'Sortino = \\frac{\\bar{r} - r_f}{\\sigma_d}',
     descriptionEn: 'Return per unit of downside risk (σd=downside deviation)',
     descriptionZh: '单位下行风险的收益（σd=下行标准差）',
+    descriptionJa: '下方リスク1単位あたりのリターン（σd=下方偏差）',
   },
   calmar_ratio: {
     key: 'calmar_ratio',
     nameEn: 'Calmar Ratio',
     nameZh: '卡玛比率',
+    nameJa: 'カルマーレシオ',
     formula: 'Calmar = \\frac{R_{ann}}{|MDD|}',
     descriptionEn: 'Annualized return divided by maximum drawdown',
     descriptionZh: '年化收益率与最大回撤的比值',
+    descriptionJa: '年率収益率を最大ドローダウンで割った指標',
   },
   win_rate: {
     key: 'win_rate',
     nameEn: 'Win Rate',
     nameZh: '胜率',
+    nameJa: '勝率',
     formula: 'WinRate = \\frac{N_{win}}{N_{total}} \\times 100\\%',
     descriptionEn: 'Percentage of profitable trades',
     descriptionZh: '盈利交易占总交易数的百分比',
+    descriptionJa: '全取引に占める利益確定取引の割合',
   },
   profit_factor: {
     key: 'profit_factor',
     nameEn: 'Profit Factor',
     nameZh: '盈亏比',
+    nameJa: 'プロフィットファクター',
     formula: 'PF = \\frac{\\sum Profits}{|\\sum Losses|}',
     descriptionEn: 'Ratio of gross profit to gross loss',
     descriptionZh: '总盈利与总亏损的比值',
+    descriptionJa: '総利益と総損失の比率',
   },
   volatility: {
     key: 'volatility',
     nameEn: 'Volatility',
     nameZh: '波动率',
+    nameJa: 'ボラティリティ',
     formula: '\\sigma = \\sqrt{\\frac{1}{n}\\sum_{i=1}^{n}(r_i - \\bar{r})^2}',
     descriptionEn: 'Standard deviation of returns',
     descriptionZh: '收益率的标准差',
+    descriptionJa: '収益率の標準偏差',
   },
   var_95: {
     key: 'var_95',
     nameEn: 'VaR (95%)',
     nameZh: '风险价值',
+    nameJa: 'VaR (95%)',
     formula: 'P(R < VaR_{95\\%}) = 5\\%',
     descriptionEn: '95% confidence level maximum expected loss',
     descriptionZh: '95%置信水平下的最大预期损失',
+    descriptionJa: '95%信頼水準における最大予想損失',
   },
   alpha: {
     key: 'alpha',
     nameEn: 'Alpha',
     nameZh: '超额收益',
+    nameJa: 'アルファ (超過収益)',
     formula: '\\alpha = R_{portfolio} - R_{benchmark}',
     descriptionEn: 'Excess return over benchmark',
     descriptionZh: '相对于基准的超额收益',
+    descriptionJa: 'ベンチマークに対する超過収益率',
   },
   beta: {
     key: 'beta',
     nameEn: 'Beta',
     nameZh: '贝塔系数',
+    nameJa: 'ベータ値',
     formula: '\\beta = \\frac{Cov(R_p, R_m)}{Var(R_m)}',
     descriptionEn: 'Portfolio sensitivity to market movements',
     descriptionZh: '投资组合对市场波动的敏感度',
+    descriptionJa: '市場全体の値動きに対するポートフォリオの感応度',
   },
   information_ratio: {
     key: 'information_ratio',
     nameEn: 'Information Ratio',
     nameZh: '信息比率',
+    nameJa: 'インフォメーションレシオ',
     formula: 'IR = \\frac{\\alpha}{\\sigma_{tracking}}',
     descriptionEn: 'Alpha per unit of tracking error',
     descriptionZh: '单位跟踪误差的超额收益',
+    descriptionJa: 'トラッキングエラー1単位あたりの超過収益',
   },
   avg_trade_pnl: {
     key: 'avg_trade_pnl',
     nameEn: 'Avg Trade PnL',
     nameZh: '平均盈亏',
+    nameJa: '平均損益',
     formula: '\\bar{PnL} = \\frac{\\sum PnL_i}{N}',
     descriptionEn: 'Average profit/loss per trade',
     descriptionZh: '每笔交易的平均盈亏',
+    descriptionJa: '1取引あたりの平均損益',
   },
   expectancy: {
     key: 'expectancy',
     nameEn: 'Expectancy',
     nameZh: '期望收益',
+    nameJa: '期待値',
     formula: 'E = (WinRate \\times \\bar{W}) - (LossRate \\times \\bar{L})',
     descriptionEn: 'Expected return per trade',
     descriptionZh: '每笔交易的期望收益',
+    descriptionJa: '1取引あたりの期待収益',
   },
 }
 
@@ -239,8 +272,16 @@ export function MetricTooltip({
     return null
   }
 
-  const name = language === 'zh' ? metric.nameZh : metric.nameEn
-  const description = language === 'zh' ? metric.descriptionZh : metric.descriptionEn
+  const name = pickLang(language, {
+    zh: metric.nameZh,
+    en: metric.nameEn,
+    ja: metric.nameJa,
+  })
+  const description = pickLang(language, {
+    zh: metric.descriptionZh,
+    en: metric.descriptionEn,
+    ja: metric.descriptionJa,
+  })
 
   const tooltipContent = (
     <div
@@ -293,7 +334,7 @@ export function MetricTooltip({
           marginBottom: '12px'
         }}>
           <div style={{ fontSize: '12px', color: '#64748B', marginBottom: '8px', fontWeight: 500 }}>
-            {language === 'zh' ? '计算公式' : 'Formula'}
+            {pickLang(language, { zh: '计算公式', en: 'Formula', ja: '計算式' })}
           </div>
           <div style={{
             display: 'flex',
@@ -354,7 +395,15 @@ interface MetricLabelProps {
 
 export function MetricLabel({ metricKey, label, language = 'en', className = '' }: MetricLabelProps) {
   const metric = METRIC_DEFINITIONS[metricKey]
-  const displayLabel = label || (language === 'zh' ? metric?.nameZh : metric?.nameEn) || metricKey
+  const displayLabel =
+    label ||
+    (metric
+      ? pickLang(language, {
+          zh: metric.nameZh,
+          en: metric.nameEn,
+          ja: metric.nameJa,
+        })
+      : metricKey)
 
   return (
     <span className={`inline-flex items-center gap-1 ${className}`}>

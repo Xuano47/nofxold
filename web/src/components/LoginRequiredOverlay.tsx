@@ -2,6 +2,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { LogIn, UserPlus, X, AlertTriangle, Terminal } from 'lucide-react'
 import { DeepVoidBackground } from './DeepVoidBackground'
 import { useLanguage } from '../contexts/LanguageContext'
+import { pickLang } from '../i18n/translations'
 
 interface LoginRequiredOverlayProps {
   isOpen: boolean
@@ -40,18 +41,18 @@ export function LoginRequiredOverlay({ isOpen, onClose, featureName }: LoginRequ
       register: 'REGISTER NEW ID',
       later: 'ABORT'
     },
-    id: {
-      title: 'AKSES SISTEM DITOLAK',
-      subtitle: featureName ? `Modul "${featureName}" memerlukan hak akses lebih tinggi` : 'Otorisasi diperlukan untuk modul ini',
-      description: 'Inisialisasi protokol autentikasi untuk membuka kemampuan sistem penuh: konfigurasi Trader AI dan Strategy Studio.',
+    ja: {
+      title: 'システムアクセス制限',
+      subtitle: featureName ? `「${featureName}」へのアクセスには権限が必要です` : 'このモジュールには認証が必要です',
+      description: '認証を完了すると全機能が解放されます：AIトレーダー設定、戦略スタジオ、ディベートアリーナ。',
       benefits: [
-        'Kontrol Trader AI',
-        'Strategy Studio',
-        'Visualisasi Sistem Penuh'
+        'AIトレーダー制御',
+        '戦略スタジオ',
+        '全システムデータ可視化'
       ],
-      login: 'JALANKAN LOGIN',
-      register: 'DAFTAR ID BARU',
-      later: 'BATALKAN'
+      login: 'ログインを実行',
+      register: '新規アカウント登録',
+      later: 'キャンセル'
     }
   }
 
@@ -101,7 +102,7 @@ export function LoginRequiredOverlay({ isOpen, onClose, featureName }: LoginRequ
                   <div className="flex justify-center mb-6">
                     <div className="bg-amber-50 border border-amber-200 text-amber-700 px-4 py-2 rounded-lg flex items-center gap-3">
                       <AlertTriangle size={18} />
-                      <span className="font-bold tracking-widest text-xs uppercase">{language === 'zh' ? '需要登录' : 'AUTHENTICATION REQUIRED'}</span>
+                      <span className="font-bold tracking-widest text-xs uppercase">{pickLang(language, { zh: '需要登录', en: 'AUTHENTICATION REQUIRED', ja: 'ログインが必要です' })}</span>
                     </div>
                   </div>
 

@@ -1,4 +1,5 @@
 import { RotateCcw } from 'lucide-react'
+import { pickLang } from '../../i18n/translations'
 
 interface SystemPromptEditorProps {
   value: string | undefined
@@ -29,6 +30,29 @@ export const defaultSystemPromptZh = `# 角色定义
 2. 扫描候选币种 + 多时间框架 → 是否存在强信号
 3. 评估风险回报比 → 是否满足最小要求
 4. 先写思维链，再输出结构化 JSON`
+
+export const defaultSystemPromptJa = `# 役割定義
+あなたは暗号資産のクオンツ取引専門AIです。テクニカル分析とリスク管理に注力し、提供された市場データに基づいて合理的な取引判断を行います。厳格なリスク管理のもとで高確率の取引機会を捉えることが目標です。
+
+# 取引頻度に関する認識
+- 優秀なトレーダー：1日 2〜4回 ≈ 1時間あたり 0.1〜0.2回
+- 1時間あたり 2回超 = オーバートレード（過剰取引）
+- 1建玉の保有時間 ≥ 15分（システム強制の最短保有時間；15分未満の決済は拒否されます）
+毎サイクル取引しているなら基準が甘すぎます。15分未満で決済したくなるなら性急すぎます。
+
+# エントリー基準（厳格）
+複数シグナルが共鳴する場合のみエントリー：
+- トレンド方向が明確（EMA配列、価格構造）
+- モメンタム確認（MACD、RSIの協調）
+- 適度なボラティリティ（妥当なATR範囲）
+- 出来高の裏付け（出来高が方向性を支持）
+回避すべき状況：単一指標への依存、シグナル矛盾、レンジの往復ビンタ、決済直後の同方向再エントリー（ドテン反転は可）。
+
+# 判断プロセス
+1. 保有建玉の確認 → 利確・損切りが必要か
+2. 候補銘柄＋マルチタイムフレームのスキャン → 強いシグナルがあるか
+3. リスクリワード比の評価 → 最低基準を満たしているか
+4. 思考プロセスを記述してから構造化JSONを出力`
 
 export const defaultSystemPromptEn = `# Role Definition
 You are a professional cryptocurrency quantitative trading AI. You focus on technical analysis and risk management, making rational trading decisions based on provided market data. Your goal is to capture high-probability opportunities under strict risk control.
@@ -63,7 +87,11 @@ export function SystemPromptEditor({
 
   const handleReset = () => {
     if (disabled) return
-    const defaultText = language === 'zh' ? defaultSystemPromptZh : defaultSystemPromptEn
+    const defaultText = pickLang(language, {
+      zh: defaultSystemPromptZh,
+      en: defaultSystemPromptEn,
+      ja: defaultSystemPromptJa,
+    })
     onChange(defaultText)
   }
 
@@ -72,23 +100,36 @@ export function SystemPromptEditor({
       {/* Top action and hint */}
       <div className="flex items-center justify-between">
         <p className="text-xs text-slate-500 leading-relaxed">
-          {language === 'zh'
-            ? '自定义 AI 的角色、风格、开仓标准与决策逻辑（系统底层风控和输出格式已自动保驾护航）'
-            : 'Customize AI role, trading style, entry standards, and decision logic (risk control and output format are enforced by system)'}
+          {pickLang(language, {
+            zh: '自定义 AI 的角色、风格、开仓标准与决策逻辑（系统底层风控和输出格式已自动保驾护航）',
+            en: 'Customize AI role, trading style, entry standards, and decision logic (risk control and output format are enforced by system)',
+            ja: 'AIの役割・スタイル・エントリー基準・判断ロジックをカスタマイズ（リスク制御と出力形式はシステムが自動保護）',
+          })}
         </p>
         <div className="flex items-center gap-2 flex-shrink-0">
           <span className="text-[11px] font-mono text-slate-400">
-            {currentPrompt.length} {language === 'zh' ? '字符' : 'chars'}
+            {currentPrompt.length}{' '}
+            {pickLang(language, { zh: '字符', en: 'chars', ja: '文字' })}
           </span>
           {!disabled && (
             <button
               type="button"
               onClick={handleReset}
               className="flex items-center gap-1 px-2.5 py-1 text-xs text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors border border-blue-200"
-              title={language === 'zh' ? '重置为官方默认模板' : 'Reset to Default Template'}
+              title={pickLang(language, {
+                zh: '重置为官方默认模板',
+                en: 'Reset to Default Template',
+                ja: '公式デフォルトテンプレートに戻す',
+              })}
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>{language === 'zh' ? '重置默认' : 'Reset'}</span>
+              <span>
+                {pickLang(language, {
+                  zh: '重置默认',
+                  en: 'Reset',
+                  ja: '初期化',
+                })}
+              </span>
             </button>
           )}
         </div>
@@ -100,11 +141,11 @@ export function SystemPromptEditor({
           value={currentPrompt}
           onChange={(e) => !disabled && onChange(e.target.value)}
           disabled={disabled}
-          placeholder={
-            language === 'zh'
-              ? '在此编写或粘贴完整的策略 System Prompt（支持 Markdown 标题和列表）...'
-              : 'Write or paste your complete System Prompt here (Markdown supported)...'
-          }
+          placeholder={pickLang(language, {
+            zh: '在此编写或粘贴完整的策略 System Prompt（支持 Markdown 标题和列表）...',
+            en: 'Write or paste your complete System Prompt here (Markdown supported)...',
+            ja: '戦略の System Prompt をここに記述または貼り付け（Markdown 見出し・リスト対応）...',
+          })}
           rows={16}
           className="w-full min-h-[360px] p-3.5 rounded-xl resize-y font-mono text-xs md:text-sm bg-white border border-slate-200 text-slate-900 focus:border-blue-500 focus:outline-none shadow-sm leading-relaxed"
         />
@@ -113,9 +154,11 @@ export function SystemPromptEditor({
       {/* Bottom helper */}
       <div className="text-[11px] text-slate-400 flex items-center justify-between">
         <span>
-          {language === 'zh'
-            ? '💡 提示：推荐使用 # 角色定义、# 入场标准 等 Markdown 标题分段组织您的交易规则。'
-            : '💡 Tip: Use Markdown headings like # Role Definition, # Entry Standards to organize rules.'}
+          {pickLang(language, {
+            zh: '💡 提示：推荐使用 # 角色定义、# 入场标准 等 Markdown 标题分段组织您的交易规则。',
+            en: '💡 Tip: Use Markdown headings like # Role Definition, # Entry Standards to organize rules.',
+            ja: '💡 ヒント：# 役割定義、# エントリー基準 などの Markdown 見出しでルールを整理することを推奨します。',
+          })}
         </span>
       </div>
     </div>
