@@ -85,6 +85,66 @@ docker compose up -d --build
 
 ---
 
+## Core Features
+
+### 1. AI Decision Engine
+
+1. **Bring Your Own LLM API (8 Custom Slots)**:
+   - Standard OpenAI-compatible `/chat/completions` interface supporting DeepSeek, OpenAI, Claude, Qwen, local Ollama / vLLM, or custom relays.
+2. **Position Memory (`thesis` + `status_note`) ⭐ Core Highlight**:
+   - Every entry requires a concise entry thesis (`thesis`, ≤ 35 chars) pinned for the life of the position and injected into every scan cycle;
+   - During holds or SL updates, the model updates `status_note` to maintain logical continuity across cycles.
+3. **Bias-Free Prompting (Historical PnL Isolation)**:
+   - Deliberately omits historical win rate and recent closed-trade PnL stats from prompts so decisions reflect current market structure, account equity, and live positions without tilt from prior losses.
+4. **Primary / Fallback Model Failover**:
+   - Each trader can specify a backup model that automatically takes over if the primary model times out or errors out.
+5. **Hot Strategy Reload**:
+   - Save prompt edits or risk parameters in the WebUI and they take effect on the very next cycle without restarting containers.
+6. **Dual K-Line Rendering Modes (Compact Mode Saves ~75% Tokens)**:
+   - **Compact Mode (Default)**: Still fetches 30–100 bars locally to compute exact EMA/RSI/MACD/ATR values, while rendering only `Range` high/low, `Position in Range`, interval return, and the last 5 bars—sharply cutting noise and API costs.
+   - **Full Mode**: Switch anytime in Strategy Studio when you want the model to inspect the full 30–100 bar table.
+
+---
+
+### 2. Order Flow Analysis
+
+Derived directly from Binance K-line taker-buy volume (also used as a deep-liquidity reference when trading non-Binance venues), requiring no expensive third-party tick feeds:
+
+* **`1h_closed_delta`**: Net taker buy minus taker sell volume and ratio on the last closed 1h candle.
+* **`15m_closed_delta_3bar`**: Net delta sequence across the last 3 closed 15m candles to gauge sustained accumulation vs. exhaustion.
+* **`1h_forming_delta` / `15m_forming_delta`**: Live delta for the currently open candle (with `elapsed` progress %), strictly separated from closed-candle metrics.
+
+---
+
+### 3. Data Sync & Isolation
+
+1. **Watermark Incremental Sync**:
+   - Resumes cleanly from the latest trade timestamp stored in `trader_fills`, preventing missed fills across restarts and avoiding backfilling pre-creation account history; trade pairing and realized PnL are settled uniformly by `PositionBuilder`.
+2. **Per-Trader Data Isolation**:
+   - Each trader carries a unique ID; deleting a trader purges its orders, fills, snapshots, and grid records together, with automatic orphan cleanup at startup.
+
+---
+
+### 4. Code-Enforced Hard Risk Controls (Never Relies on LLM "Discipline")
+
+1. **Trade Throttle**:
+   - **Anti-hedging**: Rejects opening a new position when a position already exists on the same symbol.
+   - **Cooldown**: Defaults to a 15-minute same-direction cooldown after closing (configurable duration, or `0` to disable) to prevent churn; reverse entries are unrestricted.
+   - **Anti-whipsaw lock**: Prohibits voluntary closes within 15 minutes of entry (except when unrealized price move hits loss `≤ -3%` or gain `≥ +8%`).
+2. **Mandatory Stop-Loss on Entry**:
+   - Rejects any open order missing a valid stop-loss price.
+   - **Naked-position fallback**: If placing the exchange stop-loss order fails, the engine immediately market-closes the newly opened position and cancels residual orders—never leaving an unprotected position.
+3. **Dynamic Trailing Stop-Loss**:
+   - Supports `update_stop_loss`: only allows raising stop-loss on longs or lowering stop-loss on shorts (strictly risk-reducing).
+   - Modifications cancel the old SL order before placing the new one, automatically restoring the previous SL if placement fails.
+4. **Price-Based Drawdown Take-Profit**:
+   - Once price gain reaches `≥ +5%` from entry and pulls back `≥ 40%` from peak profit, code automatically closes to lock gains—computed on underlying price change so high leverage doesn't trigger false exits.
+5. **Leverage & Position-Cap Interlock**:
+   - Supports 1–125x leverage with automatic exchange leverage sync prior to entry.
+   - Maximum per-symbol notional value is dynamically converted to USDT from total account equity, passed to the model, and hard-validated in code before order submission.
+
+---
+
 ## Changelog
 
 ### v1.2.0 (2026-12-11)
@@ -116,66 +176,6 @@ docker compose up -d --build
 
 ### v1.0
 - **Self-hosted refactored release**: 100% local execution, zero cloud lock-in, 8 custom LLM API slots, code-enforced hard risk controls, and a compact K-line mode saving ~75% tokens.
-
----
-
-## Core Features
-
-### 1. Code-Enforced Hard Risk Controls (Never Relies on LLM "Discipline")
-
-1. **Trade Throttle**:
-   - **Anti-hedging**: Rejects opening a new position when a position already exists on the same symbol.
-   - **Cooldown**: Defaults to a 15-minute same-direction cooldown after closing (configurable duration, or `0` to disable) to prevent churn; reverse entries are unrestricted.
-   - **Anti-whipsaw lock**: Prohibits voluntary closes within 15 minutes of entry (except when unrealized price move hits loss `≤ -3%` or gain `≥ +8%`).
-2. **Mandatory Stop-Loss on Entry**:
-   - Rejects any open order missing a valid stop-loss price.
-   - **Naked-position fallback**: If placing the exchange stop-loss order fails, the engine immediately market-closes the newly opened position and cancels residual orders—never leaving an unprotected position.
-3. **Dynamic Trailing Stop-Loss**:
-   - Supports `update_stop_loss`: only allows raising stop-loss on longs or lowering stop-loss on shorts (strictly risk-reducing).
-   - Modifications cancel the old SL order before placing the new one, automatically restoring the previous SL if placement fails.
-4. **Price-Based Drawdown Take-Profit**:
-   - Once price gain reaches `≥ +5%` from entry and pulls back `≥ 40%` from peak profit, code automatically closes to lock gains—computed on underlying price change so high leverage doesn't trigger false exits.
-5. **Leverage & Position-Cap Interlock**:
-   - Supports 1–125x leverage with automatic exchange leverage sync prior to entry.
-   - Maximum per-symbol notional value is dynamically converted to USDT from total account equity, passed to the model, and hard-validated in code before order submission.
-
----
-
-### 2. AI Decision Engine
-
-1. **Bring Your Own LLM API (8 Custom Slots)**:
-   - Standard OpenAI-compatible `/chat/completions` interface supporting DeepSeek, OpenAI, Claude, Qwen, local Ollama / vLLM, or custom relays.
-2. **Position Memory (`thesis` + `status_note`)**:
-   - Every entry requires a concise entry thesis (`thesis`, ≤ 35 chars) pinned for the life of the position and injected into every scan cycle;
-   - During holds or SL updates, the model updates `status_note` to maintain logical continuity across cycles.
-3. **Bias-Free Prompting (Historical PnL Isolation)**:
-   - Deliberately omits historical win rate and recent closed-trade PnL stats from prompts so decisions reflect current market structure, account equity, and live positions without tilt from prior losses.
-4. **Primary / Fallback Model Failover**:
-   - Each trader can specify a backup model that automatically takes over if the primary model times out or errors out.
-5. **Hot Strategy Reload**:
-   - Save prompt edits or risk parameters in the WebUI and they take effect on the very next cycle without restarting containers.
-6. **Dual K-Line Rendering Modes (Compact Mode Saves ~75% Tokens)**:
-   - **Compact Mode (Default)**: Still fetches 30–100 bars locally to compute exact EMA/RSI/MACD/ATR values, while rendering only `Range` high/low, `Position in Range`, interval return, and the last 5 bars—sharply cutting noise and API costs.
-   - **Full Mode**: Switch anytime in Strategy Studio when you want the model to inspect the full 30–100 bar table.
-
----
-
-### 3. Order Flow Analysis
-
-Derived directly from Binance K-line taker-buy volume (also used as a deep-liquidity reference when trading non-Binance venues), requiring no expensive third-party tick feeds:
-
-* **`1h_closed_delta`**: Net taker buy minus taker sell volume and ratio on the last closed 1h candle.
-* **`15m_closed_delta_3bar`**: Net delta sequence across the last 3 closed 15m candles to gauge sustained accumulation vs. exhaustion.
-* **`1h_forming_delta` / `15m_forming_delta`**: Live delta for the currently open candle (with `elapsed` progress %), strictly separated from closed-candle metrics.
-
----
-
-### 4. Data Sync & Isolation
-
-1. **Watermark Incremental Sync**:
-   - Resumes cleanly from the latest trade timestamp stored in `trader_fills`, preventing missed fills across restarts and avoiding backfilling pre-creation account history; trade pairing and realized PnL are settled uniformly by `PositionBuilder`.
-2. **Per-Trader Data Isolation**:
-   - Each trader carries a unique ID; deleting a trader purges its orders, fills, snapshots, and grid records together, with automatic orphan cleanup at startup.
 
 ---
 
