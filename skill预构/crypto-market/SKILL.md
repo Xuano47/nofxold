@@ -50,6 +50,9 @@ description: 加密货币实时行情与盘面分析工具（独立于 Bunny-Tra
 | `--primary` | `1h` | 顶部实时指标主周期 |
 | `--count` | `0`（智能默认） | 各周期回看已收盘根数；默认按周期自动取值（`15m:30 / 1h:48 / 4h:60 / 1d:30`，其余 `30`），传正整数时统一覆盖所有周期 |
 | `--style` | `quant` | `quant`（3-bar 特征+影线+量比）/ `compact`（5 根精简）/ `full`（完整序列） |
+| `--macd` | `false` | 开启 MACD 指标输出（默认关闭） |
+| `--rsi` | `false` | 开启 RSI7 / RSI14 指标输出（默认关闭） |
+| `--boll` | `false` | 开启布林带（BOLL）指标输出（默认关闭） |
 | `--no-macro` | `false` | 跳过 ByKaranteli 全局 ETF 净流入与宏观日历 |
 | `--no-risk` | `false` | 跳过 Yahoo 全球 `QQQ` / `DXY` 风险偏好行 |
 | `--no-liq` | `false` | 跳过单币 ByKaranteli 24H 清算图 |
@@ -81,4 +84,4 @@ description: 加密货币实时行情与盘面分析工具（独立于 Bunny-Tra
 - **持仓量 (`OI`)**：数值为**标的代币枚数**（不是 USDT 名义价值）。
 - **资金费率 (`Funding`)**：每 8h 结算一次；`pct` 为当前费率在其自身 7d/30d 历史中的百分位分位（`0~100%`）。
 - **清算图 (`Liquidation Map`)**：`Short Liquidation Pool` 与 `Long Liquidation Pool` 分别为现价上方/下方估算名义金额（Notional USD）最大的强平集中池；`Nearest Bands` 为上游 API 直接返回的距现价最近上下清算带（不含资金量字段，随上游快照刷新实时变动）；`Total Volume` 为 24H 全网多空清算量估算。
-- **大盘环境 (`Market Context`)**：`BTC Benchmark` 优先展示 4H MACD/RSI；`Macro Risk` 为 `QQQ` 与 `DXY`（美股/汇市休市或过时自动隐藏，看不到说明处于休市期，不是报错）。
+- **大盘环境 (`Market Context`)**：`BTC Benchmark` 为 BTC 现价及 1h/4h 涨跌幅（开启 `--macd` / `--rsi` 时附带 4H 对应值）；`Macro Risk` 为 `QQQ` 与 `DXY`（美股/汇市休市或过时自动隐藏，看不到说明处于休市期，不是报错）。

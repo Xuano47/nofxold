@@ -815,3 +815,91 @@ func TestStrategyEngine_TraditionalRiskPrompt(t *testing.T) {
 	}
 }
 
+func TestBuildMarketSnapshot_IndicatorGating(t *testing.T) {
+	now := time.Now().UTC().UnixMilli()
+	tfData := &market.TimeframeSeriesData{
+		Timeframe: "4h",
+		Klines: []market.KlineBar{
+			{Time: now - 3*4*3600*1000, Open: 89000, High: 89500, Low: 88800, Close: 89200, Volume: 100},
+			{Time: now - 2*4*3600*1000, Open: 89200, High: 89800, Low: 89100, Close: 89600, Volume: 110},
+			{Time: now - 4*3600*1000, Open: 89600, High: 90200, Low: 89500, Close: 90000, Volume: 120},
+		},
+		EMA20Values: []float64{89100, 89300, 89500},
+		MACDValues:  []float64{100.0, 222.5},
+		RSI7Values:  []float64{50.0, 58.25},
+		RSI14Values: []float64{48.0, 54.5},
+		ATR14:       450.0,
+		BOLLUpper:   []float64{91000},
+		BOLLMiddle:  []float64{89500},
+		BOLLLower:   []float64{88000},
+	}
+
+	btc := &market.Data{
+		Symbol:        "BTCUSDT",
+		CurrentPrice:  90000,
+		PriceChange1h: 0.4,
+		PriceChange4h: 1.1,
+		CurrentEMA20:  89500,
+		CurrentMACD:   222.5,
+		CurrentRSI7:   58.25,
+		TimeframeData: map[string]*market.TimeframeSeriesData{"4h": tfData},
+	}
+
+	ctx := &Context{
+		CurrentTime:    "2026-12-14 00:00:00 UTC",
+		CandidateCoins: []CandidateCoin{{Symbol: "BTCUSDT"}},
+		MarketDataMap:  map[string]*market.Data{"BTCUSDT": btc},
+		TraditionalRisk: &market.TraditionalRiskContext{
+			QQQ: &market.TraditionalRiskQuote{Price: 640.57, Change1d: 1.26, IsActive: true},
+		},
+	}
+
+	// 1. Default slim mode: MACD, RSI, BOLL off; EMA20, ATR14, Range kept
+	cfgOff := store.GetDefaultStrategyConfig("zh")
+	cfgOff.Indicators.Klines.KlineStyle = "quant"
+	cfgOff.Indicators.Klines.SelectedTimeframes = []string{"4h"}
+	cfgOff.Indicators.Klines.PrimaryTimeframe = "4h"
+	cfgOff.Indicators.EnableEMA = true
+	cfgOff.Indicators.EnableATR = true
+	cfgOff.Indicators.EnableMACD = false
+	cfgOff.Indicators.EnableRSI = false
+	cfgOff.Indicators.EnableBOLL = false
+
+	outOff := NewStrategyEngine(&cfgOff).BuildMarketSnapshot(ctx)
+	for _, forbidden := range []string{"MACD", "RSI", "BOLL", "current_macd", "current_rsi7"} {
+		if strings.Contains(outOff, forbidden) {
+			t.Errorf("Expected no %q when MACD/RSI/BOLL disabled, got:\n%s", forbidden, outOff)
+		}
+	}
+	for _, required := range []string{"BTC Benchmark: 90000.00", "current_ema20", "ATR14:", "Range (3 bars):"} {
+		if !strings.Contains(outOff, required) {
+			t.Errorf("Expected %q in slim snapshot, got:\n%s", required, outOff)
+		}
+	}
+
+	// 2. Opt-in mode: MACD, RSI, BOLL enabled
+	cfgOn := cfgOff
+	cfgOn.Indicators.EnableMACD = true
+	cfgOn.Indicators.EnableRSI = true
+	cfgOn.Indicators.EnableBOLL = true
+
+	outOn := NewStrategyEngine(&cfgOn).BuildMarketSnapshot(ctx)
+	for _, required := range []string{"MACD (4h): 222.5000", "RSI (4h): 58.25", "MACD (last 2):", "RSI7 (last 2):", "RSI14 (last 2):", "BOLL (current):"} {
+		if !strings.Contains(outOn, required) {
+			t.Errorf("Expected %q when MACD/RSI/BOLL enabled, got:\n%s", required, outOn)
+		}
+	}
+
+	// 3. --no-btc in snapshot mode hides BTC Benchmark but keeps Macro Risk
+	bFalse := false
+	cfgNoBTC := cfgOff
+	cfgNoBTC.Indicators.EnableBTCBenchmark = &bFalse
+	outNoBTC := NewStrategyEngine(&cfgNoBTC).BuildMarketSnapshot(ctx)
+	if strings.Contains(outNoBTC, "BTC Benchmark:") {
+		t.Errorf("Expected BTC Benchmark hidden when EnableBTCBenchmark=false, got:\n%s", outNoBTC)
+	}
+	if !strings.Contains(outNoBTC, "Macro Risk: QQQ 640.57") {
+		t.Errorf("Expected Macro Risk preserved in snapshot mode when BTC Benchmark disabled, got:\n%s", outNoBTC)
+	}
+}
+

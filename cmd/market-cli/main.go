@@ -23,6 +23,9 @@ func main() {
 		primary  = fs.String("primary", "1h", "Primary timeframe for top-level indicators")
 		count    = fs.Int("count", 0, "Override K-line lookback count for all timeframes (0 = per-TF defaults: 15m:30, 1h:48, 4h:60, 1d:30; fallback 30)")
 		style    = fs.String("style", "quant", "K-line display style: quant, compact, full")
+		withMACD = fs.Bool("macd", false, "Include MACD indicator")
+		withRSI  = fs.Bool("rsi", false, "Include RSI7/RSI14 indicators")
+		withBOLL = fs.Bool("boll", false, "Include Bollinger Bands (BOLL) indicator")
 		noLiq    = fs.Bool("no-liq", false, "Skip per-coin ByKaranteli 24H Liquidation Map")
 		noMacro  = fs.Bool("no-macro", false, "Skip ByKaranteli global Spot ETF & Macro Calendar")
 		noRisk   = fs.Bool("no-risk", false, "Skip global QQQ/DXY Yahoo macro risk line")
@@ -90,8 +93,9 @@ func main() {
 	cfg.Indicators.EnableOrderFlow = true
 	cfg.Indicators.EnableEMA = true
 	cfg.Indicators.EnableATR = true
-	cfg.Indicators.EnableMACD = true
-	cfg.Indicators.EnableRSI = true
+	cfg.Indicators.EnableMACD = *withMACD
+	cfg.Indicators.EnableRSI = *withRSI
+	cfg.Indicators.EnableBOLL = *withBOLL
 	if *noBTC {
 		bFalse := false
 		cfg.Indicators.EnableBTCBenchmark = &bFalse

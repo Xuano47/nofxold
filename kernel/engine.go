@@ -849,7 +849,7 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 		ctx.CurrentTime, ctx.CallCount, ctx.RuntimeMinutes))
 
 	// Market Context: BTC benchmark + Macro & ETF (omit entire section if nothing enabled)
-	e.writeMarketContext(&sb, ctx)
+	e.writeMarketContext(&sb, ctx, false)
 
 	// Account information
 	sb.WriteString(fmt.Sprintf("Account: Equity %.2f | Balance %.2f (%.1f%%) | PnL %+.2f%% | Margin %.1f%% | Positions %d\n\n",
@@ -1001,9 +1001,10 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 	return sb.String()
 }
 
-func (e *StrategyEngine) writeMarketContext(sb *strings.Builder, ctx *Context) {
+func (e *StrategyEngine) writeMarketContext(sb *strings.Builder, ctx *Context, snapshotMode bool) {
 	var marketCtx strings.Builder
-	if e.config == nil || e.config.Indicators.IsBTCBenchmarkEnabled() {
+	btcEnabled := e.config == nil || e.config.Indicators.IsBTCBenchmarkEnabled()
+	if btcEnabled {
 		btcData, hasBTC := ctx.MarketDataMap["BTCUSDT"]
 		if !hasBTC {
 			btcData, hasBTC = ctx.MarketDataMap["BTC"]
@@ -1019,10 +1020,18 @@ func (e *StrategyEngine) writeMarketContext(sb *strings.Builder, ctx *Context) {
 				btcMACD = tf4h.MACDValues[len(tf4h.MACDValues)-1]
 				btcRSI = tf4h.RSI7Values[len(tf4h.RSI7Values)-1]
 			}
-			marketCtx.WriteString(fmt.Sprintf("  - BTC Benchmark: %.2f (1h: %+.2f%%, 4h: %+.2f%%) | MACD (%s): %.4f | RSI (%s): %.2f\n",
-				btcData.CurrentPrice, btcData.PriceChange1h, btcData.PriceChange4h,
-				btcTF, btcMACD, btcTF, btcRSI))
+			marketCtx.WriteString(fmt.Sprintf("  - BTC Benchmark: %.2f (1h: %+.2f%%, 4h: %+.2f%%)",
+				btcData.CurrentPrice, btcData.PriceChange1h, btcData.PriceChange4h))
+			if !snapshotMode || e.config == nil || e.config.Indicators.EnableMACD {
+				marketCtx.WriteString(fmt.Sprintf(" | MACD (%s): %.4f", btcTF, btcMACD))
+			}
+			if !snapshotMode || e.config == nil || e.config.Indicators.EnableRSI {
+				marketCtx.WriteString(fmt.Sprintf(" | RSI (%s): %.2f", btcTF, btcRSI))
+			}
+			marketCtx.WriteString("\n")
 		}
+	}
+	if snapshotMode || btcEnabled {
 		if riskLine := market.FormatTraditionalRiskContext(ctx.TraditionalRisk); riskLine != "" {
 			marketCtx.WriteString(riskLine)
 		}
@@ -1042,7 +1051,7 @@ func (e *StrategyEngine) writeMarketContext(sb *strings.Builder, ctx *Context) {
 func (e *StrategyEngine) BuildMarketSnapshot(ctx *Context) string {
 	var sb strings.Builder
 	sb.WriteString(fmt.Sprintf("Time: %s\n\n", ctx.CurrentTime))
-	e.writeMarketContext(&sb, ctx)
+	e.writeMarketContext(&sb, ctx, true)
 
 	for i, coin := range ctx.CandidateCoins {
 		marketData, ok := ctx.MarketDataMap[coin.Symbol]
