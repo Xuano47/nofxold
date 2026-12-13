@@ -25,6 +25,8 @@ description: 加密货币合约交易执行助手（带硬风控底线，支持 
 | **macOS (Apple Silicon)** | `<SKILL_DIR>/bin/bunny-trade-darwin-arm64` |
 | **Linux (ARM64 / 当前服务器)** | `<SKILL_DIR>/bin/bunny-trade-linux-arm64` |
 
+> macOS / Linux 若从压缩包解压后报无执行权限，先执行一次 `chmod +x <BIN>`。
+
 ### API Key 环境变量（强烈建议绑定 IP 白名单 + 严禁勾选提币权限）
 
 - **Binance**: `BINANCE_API_KEY`, `BINANCE_SECRET_KEY`
@@ -85,10 +87,11 @@ description: 加密货币合约交易执行助手（带硬风控底线，支持 
 <BIN> open --symbol BTCUSDT --side short --risk-usd 15 --leverage 5 --sl 48750 --tp 46200 --confirm
 
 # 移动止损 / 止盈（默认只紧不松；先预演，确认后再加 --confirm）
-<BIN> update-sl --symbol BTCUSDT --sl 47900
-<BIN> update-sl --symbol BTCUSDT --sl 47900 --confirm
+# 注意：严禁 AI 擅自传 --allow-widen，仅在用户明确要求放宽止损时才允许使用
+<BIN> update-sl --symbol BTCUSDT --sl 47900 --tp 45500
+<BIN> update-sl --symbol BTCUSDT --sl 47900 --tp 45500 --confirm
 
-# 平仓（不传 --qty 默认全平；先预演，确认后再加 --confirm）
+# 平仓（--qty 单位为标的代币枚数，不是 USDT；不传 --qty 默认全平；先预演，确认后再加 --confirm）
 <BIN> close --symbol BTCUSDT
 <BIN> close --symbol BTCUSDT --confirm
 ```

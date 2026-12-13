@@ -20,6 +20,7 @@ description: 加密货币实时行情与盘面分析工具（独立于 Bunny-Tra
 | **Linux (ARM64 / 当前服务器)** | `<SKILL_DIR>/bin/bunny-market-linux-arm64` |
 
 > 若使用 PowerShell 并希望带上 ByKaranteli 清算图与 ETF/宏观日历，可先设置环境变量 `$env:BYKARANTELI_API_KEY="你的Key"` 或直接传 `--api-key`。
+> macOS / Linux 若从压缩包解压后报无执行权限，先执行一次 `chmod +x <BIN>`。
 
 ---
 

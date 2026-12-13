@@ -153,7 +153,7 @@ func main() {
 		}()
 	}
 
-	if !*noRisk && !*noBTC {
+	if !*noRisk {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
