@@ -497,7 +497,7 @@ func GetSchemaPrompt(lang Language) string {
 func getSchemaPromptZH() string {
 	prompt := "# 📖 数据字段约定\n\n"
 	prompt += "- **订单流 (Order Flow)**: 主动买卖净成交额 (Taker Delta = 主动买 - 主动卖, USDT)；`delta_ratio` 为净主动成交额占该 K 线总成交额的百分比；趋势数组顺序为 [最旧 → 最新]\n"
-	prompt += "- **清算图 (Liquidation Map)**: `Short Liquidation Pool` 位于现价上方，为空头强平集中区；`Long Liquidation Pool` 位于现价下方，为多头强平集中区；`Nearest Bands` 为距现价最近的上下强平带；`Total Volume` 为 24H 内多/空强平量估算\n"
+	prompt += "- **清算图 (Liquidation Map)**: `Short Liquidation Pool` 位于现价上方，为空头强平集中区；`Long Liquidation Pool` 位于现价下方，为多头强平集中区；`Nearest Bands` 为上游直出的无体量近端薄带、换手快易漂移，仅作短线插针参考（主要磁吸位看带体量的 `Short/Long Liquidation Pool`）；`Total Volume` 为 24H 内多/空强平量估算\n"
 	prompt += "- **量比 (Volume x)**: 相对最近 20 根已收盘 K 线平均成交量的倍数\n"
 	prompt += "- **实时均值 (current_ema20)**: 为包含未收盘 K 线的实时值（已收盘 `EMA20`/`EMA50` 序列仅包含已收盘 K 线）\n"
 	prompt += "- **已收盘 / 未收盘 (closed / forming)**: `closed` 字段与 `bar[t-3]~bar[t-1]` 仅包含已收盘 K 线；`forming` 为当前正在走的 K 线，`elapsed` 表示该 K 线已走时间占本周期的百分比\n"
@@ -517,7 +517,7 @@ func getSchemaPromptZH() string {
 func getSchemaPromptEN() string {
 	prompt := "# 📖 Key Data Conventions\n\n"
 	prompt += "- **Order Flow**: Net taker volume (taker buy - taker sell in USDT); `delta_ratio` is net delta as a % of that bar's total quote volume; trend array is ordered [oldest → latest]\n"
-	prompt += "- **Liquidation Map**: `Short Liquidation Pool` sits above spot (short squeeze concentration); `Long Liquidation Pool` sits below spot (long liquidation concentration); `Nearest Bands` are closest above/below bands; `Total Volume` is estimated 24H long/short liquidation volume\n"
+	prompt += "- **Liquidation Map**: `Short Liquidation Pool` sits above spot (short squeeze concentration); `Long Liquidation Pool` sits below spot (long liquidation concentration); `Nearest Bands` are upstream un-weighted near-spot thin bands that churn and shift quickly (reference only; anchor on volume-backed `Short/Long Liquidation Pool` for major magnets); `Total Volume` is estimated 24H long/short liquidation volume\n"
 	prompt += "- **Volume Ratio (Volume x)**: Multiple relative to the trailing 20-bar closed average volume\n"
 	prompt += "- **Live EMA (current_ema20)**: Real-time value including the currently forming bar (whereas `EMA20`/`EMA50` series cover closed bars only)\n"
 	prompt += "- **Closed vs Forming Bars (closed / forming)**: `closed` fields and `bar[t-3]~bar[t-1]` include closed bars only; `forming` is the currently in-progress bar, and `elapsed` is the percentage of its bar duration elapsed so far\n"

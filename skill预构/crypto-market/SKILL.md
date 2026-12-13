@@ -80,7 +80,7 @@ description: 加密货币实时行情与盘面分析工具（独立于 Bunny-Tra
 - **日线背景 (`1D Context`)**：默认提供且**刻意不含 1D ATR**；`Range(30d)` 基于已收盘日线，`pos %` 为实时价格位置（`<0%` 或 `>100%` 会直接标出 `new 30d low/high`），`±%` 为现价相对日线 `EMA20`/`EMA50` 偏离度，`slope↑/→/↓` 分别为 EMA20 3 日 / EMA50 5 日斜率（`<0.3%` 视为走平）。
 - **持仓量 (`OI`)**：数值为**标的代币枚数**（不是 USDT 名义价值）。
 - **资金费率 (`Funding`)**：每 8h 结算一次；`pct` 为当前费率在其自身 7d/30d 历史中的百分位分位（`0~100%`）。
-- **清算图 (`Liquidation Map`)**：`Short Liquidation Pool` 在现价上方（空头强平密集区），`Long Liquidation Pool` 在现价下方（多头强平密集区），`Nearest Bands` 为最近插针敏感带，`Total Volume` 为 24H 全网多空清算量估算。
+- **清算图 (`Liquidation Map`)**：`Short Liquidation Pool` 在现价上方（空头强平密集区），`Long Liquidation Pool` 在现价下方（多头强平密集区），`Nearest Bands` 为上游直出的无体量近端薄带、换手快易漂移，仅作短线参考（主要磁吸位看带资金量的 `Short/Long Liquidation Pool`），`Total Volume` 为 24H 全网多空清算量估算。
 - **大盘环境 (`Market Context`)**：`BTC Benchmark` 优先展示 4H MACD/RSI；`Macro Risk` 为 `QQQ` 与 `DXY`（美股/汇市休市或过时自动隐藏，看不到说明处于休市期，不是报错）。
 
 ---
