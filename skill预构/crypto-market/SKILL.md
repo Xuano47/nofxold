@@ -66,28 +66,19 @@ description: 加密货币实时行情与盘面分析工具（独立于 Bunny-Tra
 
 1. **全局数据无需每轮重拉**：若你在**当前对话过去 15~30 分钟内**已经拉过一次 `Market Context:`（`Spot ETF Net Flow`、`Macro Calendar`、`QQQ / DXY`、`BTC Benchmark`），同一对话后续追问其他币种时，**务必加上 `--no-macro --no-risk`**（若大盘也没必要重查可再加 `--no-btc`）。
 2. **多币合并单次请求**：用户同时问 2~3 个币时，用空格拼在一起一次执行（`bunny-market BTC ETH SOL`），不要拆成三次命令分别跑。
-3. **非必要不拉清算图**：仅在需要判断插针边界、强平磁吸池或分析关键支撑阻力时保留清算图；纯看 K 线和资金流趋势时可加 `--no-liq`（未配置 `BYKARANTELI_API_KEY` 时会自动静默跳过）。
+3. **按需拉取清算图**：不需要单币清算图数据时可加 `--no-liq` 减少 API 请求（未配置 `BYKARANTELI_API_KEY` 时自动跳过）。
 
 ---
 
-## 4. 关键字段口径（防误读）
+## 4. 字段口径说明
 
-分析输出时必须严格遵守以下字段口径，禁止脑补：
+以下为输出各字段的数据来源与计算口径：
 
-- **已收盘 vs 正在走 (`closed` / `forming`)**：`bar[t-3] ~ bar[t-1]`、`1h_closed_delta`、`15m_closed_delta_3bar`、量比（相对过去 20 根已收盘均值）、`EMA20`/`EMA50` 序列**全部仅含已收盘 K 线**；`forming bar` / `forming_delta` 为当前未收盘 K 线，`elapsed X%` 表示当前 K 线已走完的时间占比（`elapsed` 较低时不要误判缩量或反转定型）。
+- **已收盘 vs 正在走 (`closed` / `forming`)**：`bar[t-3] ~ bar[t-1]`、`1h_closed_delta`、`15m_closed_delta_3bar`、量比（相对过去 20 根已收盘均值）、`EMA20`/`EMA50` 序列**全部仅含已收盘 K 线**；`forming bar` / `forming_delta` 为当前未收盘 K 线，`elapsed X%` 表示当前 K 线已走完的时间占比。
 - **订单流 (`Order Flow`)**：`Taker Delta = 主动买 - 主动卖`（单位 `USDT`）；`delta_ratio` 为净主动成交额占该 K 线总成交额的百分比；数组顺序 `[最旧 → 最新]`。
-- **区间与分位 (`Range (N bars)` / `Position in Range`)**：严格基于最近 `N` 根**已收盘** K 线含影线高低极值计算（因此 `--tfs ...1d` 下的 `1d` 块与 `1D Context: Range(30d)` 口径完全一致）；`Position in Range` 为实时现价相对该区间的位置（盘中突破会显示 `<0%` 或 `>100%`）。注意：这只是固定回看窗口的统计尺子，**切勿把 50% 中点当成结构支撑/阻力或回抽目标位**。
+- **区间与分位 (`Range (N bars)` / `Position in Range`)**：最近 `N` 根**已收盘** K 线滚动窗口的含影线高低极值 `[Low ~ High]`（随新 K 线收盘滚动更新，`--tfs ...1d` 下与 `1D Context: Range(30d)` 同口径）；`Position in Range` 为实时现价相对该窗口的百分比位置（超出窗口极值时直接显示 `<0%` 或 `>100%`）。
 - **日线背景 (`1D Context`)**：默认提供且**刻意不含 1D ATR**；`Range(30d)` 基于已收盘日线，`pos %` 为实时价格位置（`<0%` 或 `>100%` 会直接标出 `new 30d low/high`），`±%` 为现价相对日线 `EMA20`/`EMA50` 偏离度，`slope↑/→/↓` 分别为 EMA20 3 日 / EMA50 5 日斜率（`<0.3%` 视为走平）。
 - **持仓量 (`OI`)**：数值为**标的代币枚数**（不是 USDT 名义价值）。
 - **资金费率 (`Funding`)**：每 8h 结算一次；`pct` 为当前费率在其自身 7d/30d 历史中的百分位分位（`0~100%`）。
-- **清算图 (`Liquidation Map`)**：`Short Liquidation Pool` 在现价上方（空头强平密集区），`Long Liquidation Pool` 在现价下方（多头强平密集区），`Nearest Bands` 为上游直出的无体量近端薄带、换手快易漂移，仅作短线参考（主要磁吸位看带资金量的 `Short/Long Liquidation Pool`），`Total Volume` 为 24H 全网多空清算量估算。
+- **清算图 (`Liquidation Map`)**：`Short Liquidation Pool` 与 `Long Liquidation Pool` 分别为现价上方/下方估算名义金额（Notional USD）最大的强平集中池；`Nearest Bands` 为上游 API 直接返回的距现价最近上下清算带（不含资金量字段，随上游快照刷新实时变动）；`Total Volume` 为 24H 全网多空清算量估算。
 - **大盘环境 (`Market Context`)**：`BTC Benchmark` 优先展示 4H MACD/RSI；`Macro Risk` 为 `QQQ` 与 `DXY`（美股/汇市休市或过时自动隐藏，看不到说明处于休市期，不是报错）。
-
----
-
-## 5. 分析输出风格要求
-
-拿到 `bunny-market` 快照后直接给出干脆、明确的多周期研判：
-1. **明确表态**：多头 / 空头 / 震荡观望，不给模棱两可的废话；
-2. **结构先大后小**：`1D` 定宏观位置与顺逆势 → `4H` 定波段主结构 → `1H/15m + Order Flow + OI/Funding` 找当下动量与关键防线；
-3. **关键点位落地**：直接引用快照中的现价、EMA、区间边界或清算密集区作为关键观察位/失效位。
