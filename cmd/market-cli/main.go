@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"nofx/cmd/internal/dotenv"
 	"nofx/kernel"
 	"nofx/logger"
 	"nofx/market"
@@ -31,6 +32,7 @@ func main() {
 		noRisk   = fs.Bool("no-risk", false, "Skip global QQQ/DXY Yahoo macro risk line")
 		noBTC    = fs.Bool("no-btc", false, "Skip top BTC Benchmark when BTCUSDT is not requested")
 		apiKey   = fs.String("api-key", "", "ByKaranteli API key (defaults to BYKARANTELI_API_KEY)")
+		envFile  = fs.String("env", "", "Path to .env file (default ./.env or BUNNY_ENV_FILE)")
 		asJSON   = fs.Bool("json", false, "Output raw structured JSON instead of prompt snapshot")
 		verbose  = fs.Bool("verbose", false, "Send internal diagnostic logs to stderr")
 	)
@@ -51,6 +53,11 @@ func main() {
 		} else {
 			logger.Log.SetOutput(io.Discard)
 		}
+	}
+
+	if err := dotenv.Load(*envFile); err != nil {
+		fmt.Fprintf(os.Stderr, "Error loading env file: %v\n", err)
+		os.Exit(1)
 	}
 
 	symbols := make([]string, 0, len(rawArgs))

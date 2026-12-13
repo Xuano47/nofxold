@@ -198,3 +198,30 @@ func TestExecuteUpdateSL_TightenOnlyGuard(t *testing.T) {
 		t.Fatalf("expected placedSL 49200, got %.2f", tr.placedSL)
 	}
 }
+
+func TestDefaultRiskFilePath_CurrentDirAndOverride(t *testing.T) {
+	t.Setenv("BUNNY_RISK_FILE", "")
+	if got := defaultRiskFilePath(); got != "risk.json" {
+		t.Fatalf("expected defaultRiskFilePath() = %q, got %q", "risk.json", got)
+	}
+	t.Setenv("BUNNY_RISK_FILE", "custom/risk.json")
+	if got := defaultRiskFilePath(); got != "custom/risk.json" {
+		t.Fatalf("expected BUNNY_RISK_FILE override %q, got %q", "custom/risk.json", got)
+	}
+	if got := resolveRiskPath("explicit.json"); got != "explicit.json" {
+		t.Fatalf("expected resolveRiskPath explicit override %q, got %q", "explicit.json", got)
+	}
+}
+
+func TestParseAllowedSymbols_SkipsEmptyEntries(t *testing.T) {
+	if got := parseAllowedSymbols(""); len(got) != 0 {
+		t.Fatalf("expected empty allowed symbols for blank input, got %v", got)
+	}
+	if got := parseAllowedSymbols(" , "); len(got) != 0 {
+		t.Fatalf("expected empty allowed symbols for comma-only input, got %v", got)
+	}
+	got := parseAllowedSymbols("btc, eth ")
+	if len(got) != 2 || got[0] != "BTCUSDT" || got[1] != "ETHUSDT" {
+		t.Fatalf("unexpected normalized symbols: %v", got)
+	}
+}

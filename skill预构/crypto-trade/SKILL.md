@@ -27,17 +27,30 @@ description: 加密货币合约交易执行助手（带硬风控底线，支持 
 
 > macOS / Linux 若从压缩包解压后报无执行权限，先执行一次 `chmod +x <BIN>`。
 
-### API Key 环境变量（强烈建议绑定 IP 白名单 + 严禁勾选提币权限）
+### API Key 配置（强烈建议绑定 IP 白名单 + 严禁勾选提币权限）
 
-- **Binance**: `BINANCE_API_KEY`, `BINANCE_SECRET_KEY`
-- **OKX**: `OKX_API_KEY`, `OKX_SECRET_KEY`, `OKX_PASSPHRASE`
-- **Gate**: `GATE_API_KEY`, `GATE_SECRET_KEY`
+二进制自动从**当前交易工作目录 `./.env`** 读取密钥（加载优先级：进程环境变量 > `--env` / `BUNNY_ENV_FILE` > `./.env`）。可直接复制本 Skill 目录下的 `.env.example` 到交易文件夹并重命名为 `.env` 填写（切勿把真实密钥留在 Skill 目录内）：
+
+```env
+# 按实际使用的交易所选填其一
+BINANCE_API_KEY=
+BINANCE_SECRET_KEY=
+
+# OKX_API_KEY=
+# OKX_SECRET_KEY=
+# OKX_PASSPHRASE=
+
+# GATE_API_KEY=
+# GATE_SECRET_KEY=
+```
+
+> **安全铁律：`.env` 仅由用户手动创建和维护，严禁 AI 读取、修改或打印 `.env` 文件内容。** 若报错提示缺少 Key，只提示用户自行检查 `.env`。
 
 ---
 
 ## 2. 首次使用铁律：先问用户拍板风控参数，再生成 `risk.json`
 
-默认风控文件路径为 `~/.bunny-trade/risk.json`（可用环境变量 `BUNNY_RISK_FILE` 或 `--risk` 覆盖）。
+默认风控文件路径为当前工作目录 `./risk.json`（可用环境变量 `BUNNY_RISK_FILE` 或 `--risk` 覆盖；支持配合 `--env` 指定 `.env` 路径）。
 
 如果发现用户尚未配置 `risk.json`（执行 `account` 时会提示 missing），**AI 绝对不能替用户擅自填默认值！必须先问清楚以下每一项并等用户拍板**：
 

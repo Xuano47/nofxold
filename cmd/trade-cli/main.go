@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"nofx/cmd/internal/dotenv"
 	"nofx/logger"
 	"nofx/market"
 	"nofx/trader/binance"
@@ -58,11 +59,33 @@ Subcommands:
   update-sl   Update stop-loss / take-profit of an open position (defaults to DRY-RUN; requires --confirm)
 
 Environment:
-  BUNNY_RISK_FILE   Override path to risk.json (default ~/.bunny-trade/risk.json)
+  BUNNY_ENV_FILE    Override path to .env file (default ./.env)
+  BUNNY_RISK_FILE   Override path to risk.json (default ./risk.json)
   BINANCE_API_KEY / BINANCE_SECRET_KEY
   OKX_API_KEY / OKX_SECRET_KEY / OKX_PASSPHRASE
   GATE_API_KEY / GATE_SECRET_KEY
 `)
+}
+
+func parseAllowedSymbols(raw string) []string {
+	var allowed []string
+	for _, s := range strings.Split(raw, ",") {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			continue
+		}
+		if norm := market.Normalize(s); norm != "" {
+			allowed = append(allowed, norm)
+		}
+	}
+	return allowed
+}
+
+func resolveRiskPath(flagVal string) string {
+	if p := strings.TrimSpace(flagVal); p != "" {
+		return p
+	}
+	return defaultRiskFilePath()
 }
 
 func initLogger(verbose bool) {
@@ -108,7 +131,8 @@ func buildTrader(exchange string) (tradertypes.Trader, error) {
 func runInitRisk(args []string) {
 	fs := flag.NewFlagSet("init-risk", flag.ExitOnError)
 	var (
-		riskPath       = fs.String("risk", defaultRiskFilePath(), "Path to risk.json")
+		riskPath       = fs.String("risk", "", "Path to risk.json (default ./risk.json or BUNNY_RISK_FILE)")
+		envFile        = fs.String("env", "", "Path to .env file (default ./.env or BUNNY_ENV_FILE)")
 		exchange       = fs.String("exchange", "", "Exchange: binance, okx, or gate (required)")
 		crossMargin    = fs.Bool("cross", true, "Use cross margin (false = isolated)")
 		maxLeverage    = fs.Int("max-leverage", 0, "Maximum allowed leverage (required, >=1)")
@@ -123,13 +147,12 @@ func runInitRisk(args []string) {
 	)
 	_ = parseFlagsAnywhere(fs, args)
 	initLogger(*verbose)
-
-	var allowed []string
-	for _, s := range strings.Split(*allowedRaw, ",") {
-		if norm := market.Normalize(s); norm != "" {
-			allowed = append(allowed, norm)
-		}
+	if err := dotenv.Load(*envFile); err != nil {
+		fatal(err)
 	}
+	resolvedRisk := resolveRiskPath(*riskPath)
+
+	allowed := parseAllowedSymbols(*allowedRaw)
 
 	cfg := &RiskConfig{
 		Exchange:             *exchange,
@@ -142,15 +165,15 @@ func runInitRisk(args []string) {
 		AllowDuplicateSymbol: *allowDuplicate,
 		AllowedSymbols:       allowed,
 	}
-	if err := writeRiskConfig(*riskPath, cfg); err != nil {
+	if err := writeRiskConfig(resolvedRisk, cfg); err != nil {
 		fatal(err)
 	}
 
 	if *asJSON {
-		printJSON(map[string]any{"risk_file": *riskPath, "config": cfg})
+		printJSON(map[string]any{"risk_file": resolvedRisk, "config": cfg})
 		return
 	}
-	fmt.Printf("Saved risk config to %s:\n", *riskPath)
+	fmt.Printf("Saved risk config to %s:\n", resolvedRisk)
 	fmt.Printf("  Exchange: %s | CrossMargin: %v | MaxLeverage: %dx\n", cfg.Exchange, cfg.CrossMargin, cfg.MaxLeverage)
 	fmt.Printf("  Position Notional: [%.2f ~ %.2f] USDT | MaxRiskPerTrade: %.2f USDT\n", cfg.MinPositionUSD, cfg.MaxPositionUSD, cfg.MaxRiskPerTradeUSD)
 	fmt.Printf("  MaxPositions: %d | AllowDuplicate: %v | AllowedSymbols: %v\n", cfg.MaxPositions, cfg.AllowDuplicateSymbol, cfg.AllowedSymbols)
@@ -159,15 +182,20 @@ func runInitRisk(args []string) {
 func runAccount(args []string) {
 	fs := flag.NewFlagSet("account", flag.ExitOnError)
 	var (
-		riskPath = fs.String("risk", defaultRiskFilePath(), "Path to risk.json")
+		riskPath = fs.String("risk", "", "Path to risk.json (default ./risk.json or BUNNY_RISK_FILE)")
+		envFile  = fs.String("env", "", "Path to .env file (default ./.env or BUNNY_ENV_FILE)")
 		exchange = fs.String("exchange", "", "Override exchange (defaults to risk.json)")
 		asJSON   = fs.Bool("json", false, "Output JSON")
 		verbose  = fs.Bool("verbose", false, "Verbose logs to stderr")
 	)
 	_ = parseFlagsAnywhere(fs, args)
 	initLogger(*verbose)
+	if err := dotenv.Load(*envFile); err != nil {
+		fatal(err)
+	}
+	resolvedRisk := resolveRiskPath(*riskPath)
 
-	cfg, cfgErr := loadRiskConfig(*riskPath)
+	cfg, cfgErr := loadRiskConfig(resolvedRisk)
 	exch := strings.TrimSpace(*exchange)
 	if exch == "" && cfg != nil {
 		exch = cfg.Exchange
@@ -223,7 +251,7 @@ func runAccount(args []string) {
 	fmt.Printf("Exchange: %s\n", exch)
 	if cfg != nil {
 		fmt.Printf("Risk Limits (%s): MaxLev %dx | Size [%.0f~%.0f] USDT | MaxRisk %.0f USDT | MaxPos %d\n",
-			*riskPath, cfg.MaxLeverage, cfg.MinPositionUSD, cfg.MaxPositionUSD, cfg.MaxRiskPerTradeUSD, cfg.MaxPositions)
+			resolvedRisk, cfg.MaxLeverage, cfg.MinPositionUSD, cfg.MaxPositionUSD, cfg.MaxRiskPerTradeUSD, cfg.MaxPositions)
 	} else if cfgErr != nil {
 		fmt.Printf("⚠️  %v\n", cfgErr)
 	}
@@ -244,7 +272,8 @@ func runAccount(args []string) {
 func runOpen(args []string) {
 	fs := flag.NewFlagSet("open", flag.ExitOnError)
 	var (
-		riskPath = fs.String("risk", defaultRiskFilePath(), "Path to risk.json")
+		riskPath = fs.String("risk", "", "Path to risk.json (default ./risk.json or BUNNY_RISK_FILE)")
+		envFile  = fs.String("env", "", "Path to .env file (default ./.env or BUNNY_ENV_FILE)")
 		symbol   = fs.String("symbol", "", "Symbol (e.g. BTC or BTCUSDT)")
 		side     = fs.String("side", "", "Direction: long or short")
 		usd      = fs.Float64("usd", 0, "Position notional size in USDT")
@@ -258,13 +287,17 @@ func runOpen(args []string) {
 	)
 	posArgs := parseFlagsAnywhere(fs, args)
 	initLogger(*verbose)
+	if err := dotenv.Load(*envFile); err != nil {
+		fatal(err)
+	}
+	resolvedRisk := resolveRiskPath(*riskPath)
 
 	sym := strings.TrimSpace(*symbol)
 	if sym == "" && len(posArgs) > 0 {
 		sym = posArgs[0]
 	}
 
-	cfg, err := loadRiskConfig(*riskPath)
+	cfg, err := loadRiskConfig(resolvedRisk)
 	if err != nil {
 		fatal(err)
 	}
@@ -333,7 +366,8 @@ func runOpen(args []string) {
 func runClose(args []string) {
 	fs := flag.NewFlagSet("close", flag.ExitOnError)
 	var (
-		riskPath = fs.String("risk", defaultRiskFilePath(), "Path to risk.json")
+		riskPath = fs.String("risk", "", "Path to risk.json (default ./risk.json or BUNNY_RISK_FILE)")
+		envFile  = fs.String("env", "", "Path to .env file (default ./.env or BUNNY_ENV_FILE)")
 		symbol   = fs.String("symbol", "", "Symbol (e.g. BTCUSDT)")
 		sideFlag = fs.String("side", "", "Optional side override: long or short")
 		qty      = fs.Float64("qty", 0, "Quantity to close (0 = close entire position)")
@@ -343,6 +377,10 @@ func runClose(args []string) {
 	)
 	posArgs := parseFlagsAnywhere(fs, args)
 	initLogger(*verbose)
+	if err := dotenv.Load(*envFile); err != nil {
+		fatal(err)
+	}
+	resolvedRisk := resolveRiskPath(*riskPath)
 
 	sym := strings.TrimSpace(*symbol)
 	if sym == "" && len(posArgs) > 0 {
@@ -353,7 +391,7 @@ func runClose(args []string) {
 		fatal(fmt.Errorf("symbol is required"))
 	}
 
-	cfg, err := loadRiskConfig(*riskPath)
+	cfg, err := loadRiskConfig(resolvedRisk)
 	if err != nil {
 		fatal(err)
 	}
@@ -434,7 +472,8 @@ func runClose(args []string) {
 func runUpdateSL(args []string) {
 	fs := flag.NewFlagSet("update-sl", flag.ExitOnError)
 	var (
-		riskPath   = fs.String("risk", defaultRiskFilePath(), "Path to risk.json")
+		riskPath   = fs.String("risk", "", "Path to risk.json (default ./risk.json or BUNNY_RISK_FILE)")
+		envFile    = fs.String("env", "", "Path to .env file (default ./.env or BUNNY_ENV_FILE)")
 		symbol     = fs.String("symbol", "", "Symbol (e.g. BTCUSDT)")
 		sl         = fs.Float64("sl", 0, "New stop-loss price")
 		tp         = fs.Float64("tp", 0, "New take-profit price")
@@ -445,13 +484,17 @@ func runUpdateSL(args []string) {
 	)
 	posArgs := parseFlagsAnywhere(fs, args)
 	initLogger(*verbose)
+	if err := dotenv.Load(*envFile); err != nil {
+		fatal(err)
+	}
+	resolvedRisk := resolveRiskPath(*riskPath)
 
 	sym := strings.TrimSpace(*symbol)
 	if sym == "" && len(posArgs) > 0 {
 		sym = posArgs[0]
 	}
 
-	cfg, err := loadRiskConfig(*riskPath)
+	cfg, err := loadRiskConfig(resolvedRisk)
 	if err != nil {
 		fatal(err)
 	}

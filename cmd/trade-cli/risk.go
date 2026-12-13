@@ -67,11 +67,7 @@ func defaultRiskFilePath() string {
 	if p := strings.TrimSpace(os.Getenv("BUNNY_RISK_FILE")); p != "" {
 		return p
 	}
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
-		return "risk.json"
-	}
-	return filepath.Join(home, ".bunny-trade", "risk.json")
+	return "risk.json"
 }
 
 func loadRiskConfig(path string) (*RiskConfig, error) {

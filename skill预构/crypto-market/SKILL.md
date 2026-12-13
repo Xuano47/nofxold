@@ -19,7 +19,7 @@ description: 加密货币实时行情与盘面分析工具（独立于 Bunny-Tra
 | **macOS (Apple Silicon)** | `<SKILL_DIR>/bin/bunny-market-darwin-arm64` |
 | **Linux (ARM64 / 当前服务器)** | `<SKILL_DIR>/bin/bunny-market-linux-arm64` |
 
-> 若使用 PowerShell 并希望带上 ByKaranteli 清算图与 ETF/宏观日历，可先设置环境变量 `$env:BYKARANTELI_API_KEY="你的Key"` 或直接传 `--api-key`。
+> 若需带上 ByKaranteli 清算图与 ETF/宏观日历，可在**当前工作目录**创建 `.env` 填入 `BYKARANTELI_API_KEY=...`（加载优先级：进程环境变量 > `--env` / `BUNNY_ENV_FILE` > `./.env`），或直接传 `--api-key`。**严禁 AI 读取或打印 `.env` 文件内容。**
 > macOS / Linux 若从压缩包解压后报无执行权限，先执行一次 `chmod +x <BIN>`。
 
 ---
@@ -58,6 +58,7 @@ description: 加密货币实时行情与盘面分析工具（独立于 Bunny-Tra
 | `--no-liq` | `false` | 跳过单币 ByKaranteli 24H 清算图 |
 | `--no-btc` | `false` | 跳过顶部 BTC 基准（仅查其他币且不看大盘时使用） |
 | `--api-key` | 读 `BYKARANTELI_API_KEY` | 传入 ByKaranteli API Key |
+| `--env` | `./.env` | 指定 `.env` 文件路径（也可用 `BUNNY_ENV_FILE` 覆盖） |
 | `--json` | `false` | 输出结构化 JSON |
 | `--verbose` | `false` | 将内部诊断日志输出到 `stderr` |
 
