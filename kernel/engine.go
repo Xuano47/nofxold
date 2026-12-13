@@ -143,6 +143,7 @@ type Context struct {
 	MultiTFMarket          map[string]map[string]*market.Data `json:"-"`
 	OITopDataMap           map[string]*OITopData              `json:"-"`
 	MacroETF               *market.MacroETFContext            `json:"-"`
+	TraditionalRisk        *market.TraditionalRiskContext     `json:"-"`
 	BTCETHLeverage         int                                `json:"-"`
 	AltcoinLeverage        int                                `json:"-"`
 	Timeframes             []string                           `json:"-"`
@@ -420,6 +421,15 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 		}
 	}
 
+	var globalWG sync.WaitGroup
+	if config.Indicators.IsBTCBenchmarkEnabled() {
+		globalWG.Add(1)
+		go func() {
+			defer globalWG.Done()
+			ctx.TraditionalRisk = market.GetTraditionalRiskContext()
+		}()
+	}
+
 	// Fetch liquidation map & global ETF/macro context if ByKaranteli is enabled
 	if config.Indicators.EnableLiqMap {
 		apiKey := config.Indicators.LiqMapAPIKey
@@ -448,6 +458,7 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 			logger.Infof("⚠️  Liquidation Map is enabled but ByKaranteli API key is not configured")
 		}
 	}
+	globalWG.Wait()
 
 	logger.Infof("📊 Successfully fetched multi-timeframe market data for %d coins", len(ctx.MarketDataMap))
 	return nil
@@ -816,7 +827,7 @@ func (e *StrategyEngine) writeAvailableIndicators(sb *strings.Builder) {
 	if indicators.IsBTCBenchmarkEnabled() || indicators.EnableLiqMap {
 		var ctxParts []string
 		if indicators.IsBTCBenchmarkEnabled() {
-			ctxParts = append(ctxParts, "BTC market benchmark")
+			ctxParts = append(ctxParts, "BTC market benchmark, QQQ & DXY macro risk (when open)")
 		}
 		if indicators.EnableLiqMap {
 			ctxParts = append(ctxParts, "Global Spot ETF net flows & Macro Calendar")
@@ -858,6 +869,9 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 			marketCtx.WriteString(fmt.Sprintf("  - BTC Benchmark: %.2f (1h: %+.2f%%, 4h: %+.2f%%) | MACD (%s): %.4f | RSI (%s): %.2f\n",
 				btcData.CurrentPrice, btcData.PriceChange1h, btcData.PriceChange4h,
 				btcTF, btcMACD, btcTF, btcRSI))
+		}
+		if riskLine := market.FormatTraditionalRiskContext(ctx.TraditionalRisk); riskLine != "" {
+			marketCtx.WriteString(riskLine)
 		}
 	}
 	if block := market.FormatMacroETFContext(ctx.MacroETF); block != "" {

@@ -767,3 +767,51 @@ func TestStrategyEngine_DailyContextAlwaysOnPrompt(t *testing.T) {
 	}
 }
 
+func TestStrategyEngine_TraditionalRiskPrompt(t *testing.T) {
+	config := store.GetDefaultStrategyConfig("en")
+	ctx := &Context{
+		CurrentTime:    "2026-12-14 15:00:00 UTC",
+		Account:        AccountInfo{TotalEquity: 1000, AvailableBalance: 1000},
+		CandidateCoins: []CandidateCoin{},
+		MarketDataMap: map[string]*market.Data{
+			"BTCUSDT": {
+				Symbol:        "BTCUSDT",
+				CurrentPrice:  90000,
+				PriceChange1h: 0.4,
+				PriceChange4h: 1.1,
+			},
+		},
+		TraditionalRisk: &market.TraditionalRiskContext{
+			QQQ: &market.TraditionalRiskQuote{
+				Price:    640.57,
+				Change1d: 1.26,
+				Has1h:    true,
+				Change1h: -0.30,
+				Session:  "US Regular",
+				IsActive: true,
+			},
+			DXY: &market.TraditionalRiskQuote{
+				Price:    105.49,
+				Change1d: -0.25,
+				IsActive: true,
+			},
+		},
+	}
+
+	// Enabled (default): renders inside Market Context
+	engine := NewStrategyEngine(&config)
+	prompt := engine.BuildUserPrompt(ctx)
+	if !strings.Contains(prompt, "  - Macro Risk: QQQ 640.57 (1d: +1.26%, 1h: -0.30%) [US Regular] | DXY 105.49 (1d: -0.25%)") {
+		t.Errorf("Expected Macro Risk inside Market Context, got:\n%s", prompt)
+	}
+
+	// Disabled benchmark toggle: hides Macro Risk too
+	bFalse := false
+	configDisabled := config
+	configDisabled.Indicators.EnableBTCBenchmark = &bFalse
+	engineDisabled := NewStrategyEngine(&configDisabled)
+	if got := engineDisabled.BuildUserPrompt(ctx); strings.Contains(got, "Macro Risk:") {
+		t.Errorf("Expected Macro Risk to follow BTC benchmark toggle, got:\n%s", got)
+	}
+}
+

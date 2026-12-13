@@ -230,7 +230,23 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
 
 > 💡 **详细说明**：关于 ByKaranteli 平台的完整功能全貌（逐笔强平流、现货 ETF 净申购、期权 Max Pain、官方 MCP Server 等）、免费 Key 申请与架构设计，请参阅专题文档：[BYKARANTELI.md](file:///opt/nofx/BYKARANTELI.md)。
 
+#### 18. 统一大盘与宏观风向总览（Market Context：BTC 4h + QQQ/DXY + ETF 与宏观日历）
 
+将所有跨品种全局背景收口在 User Prompt 顶部的统一 `Market Context:` 区块（未开启或无活跃数据时自动精简隐藏），为合约短波段提供“大盘水位与风险偏好”坐标：
+
+- **BTC 基准行 (`BTC Benchmark`)**：优先读取 `4h` 周期的 `MACD`/`RSI7`（避免 1h 噪音干扰山寨过滤；未开启 4h 时自动回退到主周期）并保留 `1h` / `4h` 涨跌幅。
+- **传统市场风险偏好 (`Macro Risk`)**：并发接入 Yahoo Finance 公开接口（免 Key）实时拉取 **纳指 ETF `QQQ`（1d + 1h + 美股交易时段标签 `[US Regular]` / `[US Pre]` / `[US After]`）** 与 **美元指数 `DXY`（1d）**：
+  - 全局 **5 分钟内存缓存**（失败静默退避 1 分钟，绝不阻塞主交易）；扩展时段自动取最新 K 线价格替代冻结的常规收盘价；
+  - **休市自动隐藏**：基于 `currentTradingPeriod` 自动识别周末或美国法定节假日，非活跃时段不渲染，避免拿周五旧涨跌误导周末交易；与 `BTC Benchmark` 开关联动，无需额外 UI 开关。
+- **现货 ETF 净申赎与宏观日历 (`Spot ETF Net Flow` & `Macro Calendar`)**：复用 ByKaranteli 开关与 Key（30 分钟全局缓存），注入美国现货 ETF 最近结算净流入/流出及 FOMC/CPI/NFP 日程倒计时。
+
+#### 19. 每币种常驻日线坐标（1D Context，刻意不给 1D ATR）
+
+每个候选币种与持仓在 `Additional data` 首行默认注入一行 `1D Context`（不受技术指标 K 线勾选限制；若已勾选 `1d` 则直接复用不重复请求）：
+
+- **区间定位与破位识别**：基于 200 根已收盘日线计算 `Range(30d) [Low ~ High]` 与实时位置 `pos %`；盘中突破不截断，直接标出 `(pos -3%, new 30d low)` 或 `(pos 104%, new 30d high)`；刻意不输出 `1D ATR`，防止日内止损被日线波动率拉宽。
+- **日线双均线与平盘死区斜率**：输出已收盘 `EMA20`（3 日变化率）/ `EMA50`（5 日变化率）现价偏离度及斜率方向（`|变化率| < 0.3%` 标 `slope→`）；支持新币 4 档平滑降级（`<3d` 隐藏 / `3~19d` 仅区间 / `20~49d` 补 EMA20 / `>=50d` 完整）。
+- **UTC 日线对齐与缓存**：OKX `1d` 对齐 `1Dutc`；按 `(exchange, symbol)` 缓存并在日线收盘换日时整段重拉失效（上限 1 小时 TTL）。
 
 ### 数据与配置层
 
@@ -243,9 +259,11 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
 | 自定义提示词 | **统一 Markdown 编辑器 + XML 作用域沙盒**：自由排版角色、入场、风控意图，支持纯 Markdown 或自定义 XML 标签；底层自动封装于 `<User_Strategy>` 沙盒内，与系统风控顶层严格隔离，支持热重载 |
 | 订单流分析 | **Order Flow / Bar Delta**：已收盘 + Forming 实时拆分（1h closed/forming + 15m 3-bar closed/forming），非币安交易所自动向币安拉取 1h/15m K 线补算，支持指标面板开关 |
 | 清算图分析 | **24H Liquidation Map (ByKaranteli)**：全网多所聚合清算热力，输出多空总量、Nearest 爆仓带与 Largest 磁吸池，内存缓存防刷，支持 UI 开关与 Key 配置 |
+| 宏观风向 (`Market Context`) | **BTC 4h 基准 + `QQQ`/`DXY` + ETF 与宏观日历**：BTC Benchmark 优先取 `4h` MACD/RSI；Yahoo 免费拉取 `QQQ`（1d/1h+时段）与 `DXY`（1d），5m 全局缓存且休市自动隐藏；ByKaranteli 提供现货 ETF 净流与 FOMC/CPI/NFP 日历（30m 缓存） |
+| 日线背景 (`1D Context`) | **每币种默认常驻（无 1D ATR）**：200 根已收盘日线算 `Range(30d)`、非截断破位 `pos %` 与 `EMA20`/`EMA50` 死区斜率，换日整段刷新 + 新币 4 档降级 |
 | K 线展示模式 | **完整 / 精简 (5根) / 量化 (3根已收盘特征 + Forming 行)**：非破坏性三段开关，量化模式严格区分已收盘与正在走的 K 线，杜绝刚开盘缩量误判 |
 | 统一风控联动 | **统一杠杆（1~125X）与持仓倍数互锁**：滑动条自动 clamp 杜绝倒挂，提示词动态计算当前 USDT 名义持仓限额，后端硬核校验 |
-| 主周期 vs 勾选周期 | **主周期**（策略配置的 `PrimaryTimeframe`，UI 中带 ★ 双击设置）决定 `current_price` / `current_ema20` / `current_macd` / `current_rsi7` 以及 BTC 大盘行的 MACD/RSI 从哪份 K 线计算（提示词中已随字段标注周期，如 `current_ema20 (1h)`）；**勾选周期**（`SelectedTimeframes`）决定提示词里铺开哪些 `=== X Timeframe ===` 数据块。二者独立 —— 改主周期不会改变周期块列表，反之亦然 |
+| 主周期 vs 勾选周期 | **主周期**（策略配置的 `PrimaryTimeframe`，UI 中带 ★ 双击设置）决定 `current_price` / `current_ema20` / `current_macd` / `current_rsi7` 从哪份 K 线计算（提示词中已随字段标注周期，如 `current_ema20 (1h)`；顶部 `BTC Benchmark` 优先用 `4h`，未选 `4h` 时回退主周期）；**勾选周期**（`SelectedTimeframes`）决定提示词里铺开哪些 `=== X Timeframe ===` 数据块。二者独立 —— 改主周期不会改变周期块列表，反之亦然 |
 
 > **Binance / OKX / Gate 均已完整支持**：三大主流交易所均具备原生行情/费率/OI、Order Flow 补齐以及基于水位线的**增量同步 + 分页**。其余小众/DEX 交易所仍主要以 24 小时窗口去重同步为主。
 
