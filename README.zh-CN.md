@@ -147,6 +147,11 @@ docker compose up -d --build
 
 ## 更新日志
 
+### v1.3.0 (2026-12-14)
+- **新增 QQQ / DXY 宏观风险上下文**：免 Key 直连公开行情源，在 `Market Context` 中实时注入纳指 100 ETF（`QQQ`）与美元指数（`DXY`）涨跌（5 分钟缓存 + 1 分钟退避、周末/休市陈旧报价自动过滤，策略面板可自由开关）。
+- **新增 Deribit BTC / ETH 期权结构与波动率面**：免 Key 直连 Deribit 公开全链，为 BTC / ETH 提供近期/次远主到期日 `MaxPain` 与 `CallWall/PutWall`、`DVOL`（含 90 日分位与 7 日变化）、`IV/RV`、`25d RR` 偏度及 `Est. GEX`（`Flip` / `Gamma Peaks` / `0-1DTE` 占比），策略面板可开关。
+- **已收盘 `Range` 对齐与分周期默认回看优化**：`Range` 区间严格基于已收盘 K 线统计，现价突破不再被夹死在 `0~100%`（允许 `<0%` / `>100%`）；默认启用分周期回看根数（`5m:30 / 15m:30 / 30m:36 / 1h:48 / 4h:60 / 1d:30`），并保持字段约定描述纯客观去偏见。
+
 ### v1.2.0 (2026-12-11)
 - **Windows 无黑框系统托盘版（`nofxold.exe`）**：采用 `-H=windowsgui` 无控制台构建与纯 Go Win32 原生托盘（`CGO_ENABLED=0`），支持右键打开控制台 / 运行目录 / 今日日志、防重复双击单实例锁、无黑框安全日志（`data/nofx_YYYY-MM-DD.log`）、启动失败原生弹窗提示，以及退出时检测运行中交易员的二次确认提醒。
 - **多语言策略路由与默认示例模板打磨**：修复日/韩语策略系统 Schema 路由，统一让 `<reasoning>`、`thesis`、`status_note` 跟随 `<User_Strategy>` 语言；默认开启 `EMA` + `ATR` 指标并将 4 语默认策略模板与引擎实际输入对齐。
@@ -185,6 +190,8 @@ docker compose up -d --build
 数据源
   ├── Binance / OKX / Gate 公开接口 → 各自 K 线、资金费率、持仓量 OI
   ├── Binance 1h/15m 成交量 → 订单流 Order Flow（全所共用参考）
+  ├── Yahoo Finance 公开接口 → QQQ（纳指 100 ETF）与 DXY 宏观风险参考
+  ├── Deribit 公开接口 → BTC/ETH 期权 OI 墙、Max Pain、IV/Skew 与 Est. GEX
   └── CoinAnk → 兜底未在直连所覆盖的标的或周期
               │
               ▼

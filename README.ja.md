@@ -147,6 +147,11 @@ docker compose up -d --build
 
 ## 更新履歴
 
+### v1.3.0 (2026-12-14)
+- **QQQ / DXY マクロリスクコンテキストを追加**：API キー不要でナスダック 100 ETF（`QQQ`）と米ドル指数（`DXY`）のリアルタイム騰落率を `Market Context` に注入（5 分キャッシュ・1 分エラーバックオフ・週末/休場時の古い気配値フィルタ付き、戦略パネルから ON/OFF 可）。
+- **Deribit BTC / ETH オプション構造・IV/Skew・Est. GEX を追加**：API キー不要で Deribit 公開全チェーンから BTC/ETH の期近/次期主要満期 `MaxPain` & `CallWall/PutWall`、`DVOL`（90 日パーセンタイル・7 日変化）、`IV/RV`、`25d RR`、推定ディーラー GEX（`Flip` / `Gamma Peaks` / `0-1DTE` 比率）を取得（戦略パネルから ON/OFF 可）。
+- **確定足 `Range` 整合と時間足別デフォルト本数**：`Range` を確定足のみに厳密揃え、現在値の `<0%` / `>100%` ブレイクアウトをそのまま可視化。時間足別デフォルト回顧本数（`5m:30 / 15m:30 / 30m:36 / 1h:48 / 4h:60 / 1d:30`）を設定し、フィールド定義の記述も客観・事実ベースに整理。
+
 ### v1.2.0 (2026-12-11)
 - **Windows ウィンドウレス・システムトレイ版（`nofxold.exe`）**：`-H=windowsgui` と純粋 Go 製 Win32 トレイ実装（`CGO_ENABLED=0`）により黒画面なしでトレイ常駐。WebUI／作業フォルダ／本日ログへのショートカット、二重起動防止ロック、GUI 安全な日次ログ出力（`data/nofx_YYYY-MM-DD.log`）、起動エラーのネイティブダイアログ、稼働中トレーダー検知時の終了確認警告を搭載。
 - **多言語戦略ルーティングとデフォルトテンプレート改善**：日韓戦略のシステムスキーマ判定と JSON 例の出力言語追従（`<User_Strategy>` 準拠）を修正し、デフォルトで `EMA` + `ATR` を有効化して 4 言語テンプレートをエンジン実入力に合わせて刷新。
@@ -185,6 +190,8 @@ docker compose up -d --build
 データソース
   ├── Binance / OKX / Gate 公開 API → 各取引所のローソク足・資金調達率・建玉残高 OI
   ├── Binance 1h/15m 出来高 → Order Flow（全取引所共通リファレンス）
+  ├── Yahoo Finance 公開 API → QQQ（ナスダック 100 ETF）・DXY マクロリスク指標
+  ├── Deribit 公開 API → BTC/ETH オプション OI ウォール・Max Pain・IV/Skew・Est. GEX
   └── CoinAnk → 直接接続でカバーされない銘柄・時間軸のフォールバック
               │
               ▼

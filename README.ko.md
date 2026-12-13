@@ -147,6 +147,11 @@ docker compose up -d --build
 
 ## 업데이트 내역
 
+### v1.3.0 (2026-12-14)
+- **QQQ / DXY 매크로 리스크 컨텍스트 추가**: API 키 없이 나스닥 100 ETF(`QQQ`)와 미국 달러 인덱스(`DXY`) 실시간 등락률을 `Market Context`에 주입합니다(5분 캐시, 1분 오류 백오프, 주말/휴장 구형 시세 필터 포함, 전략 스튜디오에서 켜고 끄기 가능).
+- **Deribit BTC / ETH 옵션 구조 · IV/Skew · Est. GEX 추가**: API 키 없이 Deribit 공개 전체 체인에서 BTC/ETH의 근월/차기 주요 만기 `MaxPain` & `CallWall/PutWall`, `DVOL`(90일 백분위 및 7일 변동), `IV/RV`, `25d RR` 스큐, 추정 딜러 GEX(`Flip` / `Gamma Peaks` / `0-1DTE` 비중)를 제공합니다(전략 스튜디오에서 켜고 끄기 가능).
+- **마감 봉 `Range` 정렬 및 타임프레임별 기본 조회 수 최적화**: `Range`를 마감 봉 기준으로만 산출해 실시간 가격의 `<0%` / `>100%` 돌파가 그대로 드러나도록 개선하고, 타임프레임별 기본 봉 개수(`5m:30 / 15m:30 / 30m:36 / 1h:48 / 4h:60 / 1d:30`)를 적용했으며 스키마 필드 설명을 순수 사실 기준으로 정리했습니다.
+
 ### v1.2.0 (2026-12-11)
 - **Windows 무창 시스템 트레이 버전(`nofxold.exe`)**: `-H=windowsgui` 빌드와 순수 Go Win32 트레이(`CGO_ENABLED=0`)를 적용해 콘솔 창 없이 트레이에 상주합니다. 웹 UI / 작업 폴더 / 오늘 로그 바로가기, 중복 실행 방지 잠금, GUI 안전 일일 로그(`data/nofx_YYYY-MM-DD.log`), 시작 오류 네이티브 팝업, 실행 중 트레이더 감지 시 종료 확인 경고를 제공합니다.
 - **다국어 전략 라우팅 및 기본 템플릿 개선**: 일본어·한국어 전략의 시스템 스키마 라우팅과 JSON 예시가 `<User_Strategy>` 언어를 따르도록 수정했고, 기본 지표로 `EMA` + `ATR`을 활성화해 4개 언어 기본 전략 템플릿을 엔진 실제 입력과 일치시켰습니다.
@@ -185,6 +190,8 @@ docker compose up -d --build
 데이터 소스
   ├── Binance / OKX / Gate 공개 API → 거래소별 캔들, 펀딩비, 미결제약정(OI)
   ├── Binance 1h/15m 거래량 → Order Flow (전 거래소 공통 참조)
+  ├── Yahoo Finance 공개 API → QQQ(나스닥 100 ETF) · DXY 매크로 리스크 지표
+  ├── Deribit 공개 API → BTC/ETH 옵션 OI 월 · Max Pain · IV/Skew · Est. GEX
   └── CoinAnk → 직접 연결 미지원 종목 또는 타임프레임 폴백
               │
               ▼

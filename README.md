@@ -147,6 +147,11 @@ Derived directly from Binance K-line taker-buy volume (also used as a deep-liqui
 
 ## Changelog
 
+### v1.3.0 (2026-12-14)
+- **QQQ / DXY Macro Risk Context**: Keyless live Nasdaq-100 ETF (`QQQ`) and US Dollar Index (`DXY`) percentage changes injected into `Market Context` (5-minute cache, 1-minute error backoff, automatic weekend/closed-session stale-quote filtering, toggleable in Strategy Studio).
+- **Deribit BTC / ETH Options Structure, IV/Skew & Est. GEX**: Keyless Deribit public chain feeds for BTC and ETH covering `Front Expiry` / `Next Major` `MaxPain` & `CallWall/PutWall`, `DVOL` (with 90d percentile & 7d change), `IV/RV`, `25d RR` skew, and estimated dealer GEX (`Flip`, `Gamma Peaks`, `0-1DTE` share), toggleable in Strategy Studio.
+- **Closed-Bar `Range` Alignment & Per-Timeframe Lookbacks**: Aligned rolling `Range` extremes strictly to closed bars so live `<0%` / `>100%` breakouts stay visible, set tailored per-timeframe default counts (`5m:30 / 15m:30 / 30m:36 / 1h:48 / 4h:60 / 1d:30`), and kept schema conventions strictly factual.
+
 ### v1.2.0 (2026-12-11)
 - **Windowless Windows System Tray App (`nofxold.exe`)**: Built with `-H=windowsgui` (no CMD window) and a pure-Go Win32 system tray (`CGO_ENABLED=0`) featuring quick WebUI / working-folder / daily-log shortcuts, a single-instance guard, GUI-safe daily logging (`data/nofx_YYYY-MM-DD.log`), native startup error popups, and a running-trader exit confirmation dialog.
 - **Multi-Language Strategy & Default Template Polish**: Fixed `ja`/`ko` system-schema routing and prompt JSON examples to follow `<User_Strategy>` language, enabled `EMA` + `ATR` by default, and aligned all 4-language default strategy templates with the live engine inputs.
@@ -185,6 +190,8 @@ Derived directly from Binance K-line taker-buy volume (also used as a deep-liqui
 Data Sources
   ├── Binance / OKX / Gate Public APIs → Native K-lines, funding rates, open interest (OI)
   ├── Binance 1h/15m Volume → Order Flow (shared reference across exchanges)
+  ├── Yahoo Finance Public API → QQQ (Nasdaq-100 ETF) & DXY Macro Risk Context
+  ├── Deribit Public API → BTC/ETH Options OI Walls, Max Pain, IV/Skew & Est. GEX
   └── CoinAnk → Fallback for uncovered symbols or timeframes
               │
               ▼
