@@ -849,39 +849,7 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 		ctx.CurrentTime, ctx.CallCount, ctx.RuntimeMinutes))
 
 	// Market Context: BTC benchmark + Macro & ETF (omit entire section if nothing enabled)
-	var marketCtx strings.Builder
-	if e.config == nil || e.config.Indicators.IsBTCBenchmarkEnabled() {
-		btcData, hasBTC := ctx.MarketDataMap["BTCUSDT"]
-		if !hasBTC {
-			btcData, hasBTC = ctx.MarketDataMap["BTC"]
-		}
-		if hasBTC && btcData != nil {
-			// Prefer 4h MACD/RSI as the market benchmark so 1h noise doesn't whip-saw
-			// altcoin filtering; fall back to primary timeframe when 4h isn't loaded.
-			btcTF := e.resolvePrimaryTimeframe()
-			btcMACD := btcData.CurrentMACD
-			btcRSI := btcData.CurrentRSI7
-			if tf4h, ok := btcData.TimeframeData["4h"]; ok && tf4h != nil && len(tf4h.MACDValues) > 0 && len(tf4h.RSI7Values) > 0 {
-				btcTF = "4h"
-				btcMACD = tf4h.MACDValues[len(tf4h.MACDValues)-1]
-				btcRSI = tf4h.RSI7Values[len(tf4h.RSI7Values)-1]
-			}
-			marketCtx.WriteString(fmt.Sprintf("  - BTC Benchmark: %.2f (1h: %+.2f%%, 4h: %+.2f%%) | MACD (%s): %.4f | RSI (%s): %.2f\n",
-				btcData.CurrentPrice, btcData.PriceChange1h, btcData.PriceChange4h,
-				btcTF, btcMACD, btcTF, btcRSI))
-		}
-		if riskLine := market.FormatTraditionalRiskContext(ctx.TraditionalRisk); riskLine != "" {
-			marketCtx.WriteString(riskLine)
-		}
-	}
-	if block := market.FormatMacroETFContext(ctx.MacroETF); block != "" {
-		marketCtx.WriteString(block)
-	}
-	if marketCtx.Len() > 0 {
-		sb.WriteString("Market Context:\n")
-		sb.WriteString(marketCtx.String())
-		sb.WriteString("\n")
-	}
+	e.writeMarketContext(&sb, ctx)
 
 	// Account information
 	sb.WriteString(fmt.Sprintf("Account: Equity %.2f | Balance %.2f (%.1f%%) | PnL %+.2f%% | Margin %.1f%% | Positions %d\n\n",
@@ -1030,6 +998,61 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 	sb.WriteString("---\n\n")
 	sb.WriteString("Now please analyze and output your decision (Chain of Thought + JSON)\n")
 
+	return sb.String()
+}
+
+func (e *StrategyEngine) writeMarketContext(sb *strings.Builder, ctx *Context) {
+	var marketCtx strings.Builder
+	if e.config == nil || e.config.Indicators.IsBTCBenchmarkEnabled() {
+		btcData, hasBTC := ctx.MarketDataMap["BTCUSDT"]
+		if !hasBTC {
+			btcData, hasBTC = ctx.MarketDataMap["BTC"]
+		}
+		if hasBTC && btcData != nil {
+			// Prefer 4h MACD/RSI as the market benchmark so 1h noise doesn't whip-saw
+			// altcoin filtering; fall back to primary timeframe when 4h isn't loaded.
+			btcTF := e.resolvePrimaryTimeframe()
+			btcMACD := btcData.CurrentMACD
+			btcRSI := btcData.CurrentRSI7
+			if tf4h, ok := btcData.TimeframeData["4h"]; ok && tf4h != nil && len(tf4h.MACDValues) > 0 && len(tf4h.RSI7Values) > 0 {
+				btcTF = "4h"
+				btcMACD = tf4h.MACDValues[len(tf4h.MACDValues)-1]
+				btcRSI = tf4h.RSI7Values[len(tf4h.RSI7Values)-1]
+			}
+			marketCtx.WriteString(fmt.Sprintf("  - BTC Benchmark: %.2f (1h: %+.2f%%, 4h: %+.2f%%) | MACD (%s): %.4f | RSI (%s): %.2f\n",
+				btcData.CurrentPrice, btcData.PriceChange1h, btcData.PriceChange4h,
+				btcTF, btcMACD, btcTF, btcRSI))
+		}
+		if riskLine := market.FormatTraditionalRiskContext(ctx.TraditionalRisk); riskLine != "" {
+			marketCtx.WriteString(riskLine)
+		}
+	}
+	if block := market.FormatMacroETFContext(ctx.MacroETF); block != "" {
+		marketCtx.WriteString(block)
+	}
+	if marketCtx.Len() > 0 {
+		sb.WriteString("Market Context:\n")
+		sb.WriteString(marketCtx.String())
+		sb.WriteString("\n")
+	}
+}
+
+// BuildMarketSnapshot renders pure market context and per-symbol technical/microstructure
+// data without account state, position instructions, or trading JSON mandates.
+func (e *StrategyEngine) BuildMarketSnapshot(ctx *Context) string {
+	var sb strings.Builder
+	sb.WriteString(fmt.Sprintf("Time: %s\n\n", ctx.CurrentTime))
+	e.writeMarketContext(&sb, ctx)
+
+	for i, coin := range ctx.CandidateCoins {
+		marketData, ok := ctx.MarketDataMap[coin.Symbol]
+		if !ok || marketData == nil {
+			continue
+		}
+		sb.WriteString(fmt.Sprintf("### %d. %s\n\n", i+1, coin.Symbol))
+		sb.WriteString(e.formatMarketData(marketData))
+		sb.WriteString("\n")
+	}
 	return sb.String()
 }
 
