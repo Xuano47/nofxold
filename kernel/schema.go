@@ -490,14 +490,15 @@ func GetSchemaPrompt(lang Language) string {
 func getSchemaPromptZH() string {
 	prompt := "# 📖 数据字段约定\n\n"
 	prompt += "- **订单流 (Order Flow)**: 主动买卖净成交额 (Taker Delta = 主动买 - 主动卖, USDT)；`delta_ratio` 为净主动成交额占该 K 线总成交额的百分比；趋势数组顺序为 [最旧 → 最新]\n"
-	prompt += "- **已收盘 / 未收盘 (closed / forming)**: `closed` 字段仅包含已收盘 K 线；`forming` 为当前正在走的 K 线，`elapsed` 表示该 K 线已走时间占本周期的百分比\n"
+	prompt += "- **已收盘 / 未收盘 (closed / forming)**: `closed` 字段与 `bar[t-3]~bar[t-1]` 仅包含已收盘 K 线；`forming` 为当前正在走的 K 线，`elapsed` 表示该 K 线已走时间占本周期的百分比\n"
 	prompt += "- **持仓量 (OI)**: 标的代币数量（单位为代币枚数，如 57万即 57万枚 BNB，非 USDT 名义价值）\n"
 	prompt += "- **资金费率 (Funding)**: 每 8 小时结算一次；pct 为该费率在其自身历史中的百分位分位（0~100%）\n"
-	prompt += "- **价格区间与分位 (Range)**: 统计周期内K线高低极值 [Low ~ High]；Position in Range 为现价在区间内的百分比位置 (0%=最低点, 100%=最高点)\n"
+	prompt += "- **价格区间与分位 (Range)**: 最近 N 根已收盘 K 线滚动窗口的含影线高低极值 [Low ~ High]（随新 K 线收盘滚动更新）；Position in Range 为现价相对该窗口的百分比位置（超出窗口极值时显示 <0% 或 >100%）\n"
 	prompt += "- **峰值盈亏与回撤 (Peak PnL / Drawdown)**: 该持仓历史达到的最高浮盈%及当前从峰值的回落幅度\n"
 	prompt += "- **持仓记录 (Entry reason / Last cycle)**: 分别为该持仓开仓时你输出的 `thesis` 和上一轮你输出的 `status_note`\n"
-	prompt += "- **大盘背景 (Market Context)**: `BTC Benchmark` 为全市场大盘参考（非候选开单标的，周期见行内标签）\n"
+	prompt += "- **大盘与宏观背景 (Market Context)**: `BTC Benchmark` 为全市场大盘参考（非候选开单标的，周期见行内标签）；`Macro Risk` 为 `QQQ`（纳指 100 ETF）与 `DXY`（美元指数）实时涨跌（美股/汇市休市时自动隐藏）\n"
 	prompt += "- **日线背景 (1D Context)**: 每币种默认提供，基于已收盘日线的 30 日区间与 EMA20/EMA50（刻意不给 1D ATR）；`pos %` 为现价相对已收盘 30 日区间的位置（<0% 或 >100% 表示盘中创区间新低/新高），`±%` 为现价相对该 EMA 的偏离度，`slope↑/→/↓` 为均线斜率（EMA20 看 3 日、EMA50 看 5 日，变化率 <0.3% 视为走平）\n"
+	prompt += "- **期权数据 (Options, Deribit)**: 仅 BTC/ETH 输出，来源 Deribit 公开全链；`Front Expiry` / `Next Major` 为最近主周五到期日与次远最大 OI 到期日的 `MaxPain`、最大 `CallWall/PutWall`（含该行权价 OI 占同侧总 OI 比例）；`DVOL` 附带 90 日分位与 7 日变动（百分点），`IV/RV` 为隐含/已实现波动率比值，`25d RR = Call 25d IV - Put 25d IV`；`Est. GEX` 基于“做市商净多 Call、净空 Put”假设估算，含 `Flip`、`Gamma Peaks` 及 `0-1DTE` 绝对 Gamma 占比\n"
 	prompt += "*(常规交易所字段如总权益 Equity、可用余额 Balance、杠杆 Leverage、占用保证金 Margin、强平价 Liq Price 等均遵循标准口径)*\n"
 	return prompt
 }
@@ -506,14 +507,15 @@ func getSchemaPromptZH() string {
 func getSchemaPromptEN() string {
 	prompt := "# 📖 Key Data Conventions\n\n"
 	prompt += "- **Order Flow**: Net taker volume (taker buy - taker sell in USDT); `delta_ratio` is net delta as a % of that bar's total quote volume; trend array is ordered [oldest → latest]\n"
-	prompt += "- **Closed vs Forming Bars (closed / forming)**: `closed` fields include closed bars only; `forming` is the currently in-progress bar, and `elapsed` is the percentage of its bar duration elapsed so far\n"
+	prompt += "- **Closed vs Forming Bars (closed / forming)**: `closed` fields and `bar[t-3]~bar[t-1]` include closed bars only; `forming` is the currently in-progress bar, and `elapsed` is the percentage of its bar duration elapsed so far\n"
 	prompt += "- **Open Interest (OI)**: Base asset coin quantity (e.g. number of coins, NOT USDT notional value)\n"
 	prompt += "- **Funding Rate**: Settles every 8h; pct is the historical percentile rank (0~100%)\n"
-	prompt += "- **Price Range & Position (Range)**: High/low extremes [Low ~ High] over lookback bars; Position in Range is current price percentage within range (0%=Low, 100%=High)\n"
+	prompt += "- **Price Range & Position (Range)**: High/low rolling window extremes [Low ~ High] over the trailing N closed bars (rollingly updated as each bar closes); Position in Range is live price percentage vs that closed window (<0% or >100% when live price trades outside it)\n"
 	prompt += "- **Peak PnL & Drawdown**: Historical max unrealized PnL% of active position, and pullback from peak\n"
 	prompt += "- **Position Memory (Entry reason / Last cycle)**: Your opening `thesis` and your previous cycle `status_note` for that position\n"
-	prompt += "- **Market Context**: `BTC Benchmark` is the broad market reference (not a candidate signal; timeframes labeled inline)\n"
+	prompt += "- **Market Context**: `BTC Benchmark` is the broad market reference (not a candidate signal; timeframes labeled inline); `Macro Risk` gives live `QQQ` (Nasdaq-100 ETF) and `DXY` (US Dollar Index) % changes (auto-omitted when closed)\n"
 	prompt += "- **1D Context**: Provided per coin by default from closed daily bars (30d range and EMA20/EMA50; intentionally omits 1D ATR); `pos %` is live price position vs the closed 30d range (<0% or >100% flags a new range low/high), `±%` is live price distance from that EMA, and `slope↑/→/↓` is EMA slope (3d for EMA20, 5d for EMA50; |change| <0.3% is flat)\n"
+	prompt += "- **Options (Deribit, BTC/ETH only)**: Live Deribit full-chain metrics; `Front Expiry` / `Next Major` report `MaxPain` and largest `CallWall/PutWall` (with strike OI share % of same-side total OI); `DVOL` includes 90d percentile and 7d point change, `IV/RV` is implied/realized vol ratio, `25d RR = Call 25d IV - Put 25d IV`; `Est. GEX` assumes dealers are net long Calls / net short Puts, listing `Flip`, `Gamma Peaks`, and `0-1DTE` abs gamma share\n"
 	prompt += "*(Standard exchange fields such as Equity, Balance, Leverage, Margin, and Liquidation Price follow standard specifications)*\n"
 	return prompt
 }

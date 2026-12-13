@@ -15,7 +15,8 @@ type Data struct {
 	FundingRate       float64 // current funding rate (fraction, e.g. 0.0001 = 0.01%)
 	Funding           *FundingStats
 	OrderFlow         *OrderFlowData // order flow statistics (taker buy/sell delta)
-	DailyContext      *DailyContextData // closed 1D range & EMA20/EMA50 context (always-on, no 1D ATR)
+	DailyContext      *DailyContextData   // closed 1D range & EMA20/EMA50 context (always-on, no 1D ATR)
+	OptionsContext    *OptionsContextData `json:"options_context,omitempty"` // Deribit options context (BTC/ETH only)
 	IntradaySeries    *IntradayData
 	LongerTermContext *LongerTermData
 	// Multi-timeframe data (new)
@@ -101,6 +102,48 @@ type OrderFlowData struct {
 	Forming15mDeltaUSDT  float64   `json:"forming_15m_delta_usdt"`  // Net taker volume in current forming 15m bar (USDT)
 	Forming15mElapsedPct int       `json:"forming_15m_elapsed_pct"` // Elapsed % of current 15m bar (0-100)
 	HasForming15m        bool      `json:"has_forming_15m"`         // True when an unclosed 15m bar exists
+}
+
+// OptionsExpirySummary summarizes OI walls and Max Pain for a single Deribit expiry.
+type OptionsExpirySummary struct {
+	ExpiryLabel   string  `json:"expiry_label"`
+	DaysToExpiry  float64 `json:"days_to_expiry"`
+	TotalOI       float64 `json:"total_oi"`
+	CallTotalOI   float64 `json:"call_total_oi"`
+	PutTotalOI    float64 `json:"put_total_oi"`
+	MaxPain       float64 `json:"max_pain"`
+	CallWallPrice float64 `json:"call_wall_price"`
+	CallWallOI    float64 `json:"call_wall_oi"`
+	CallWallShare float64 `json:"call_wall_share_pct"`
+	PutWallPrice  float64 `json:"put_wall_price"`
+	PutWallOI     float64 `json:"put_wall_oi"`
+	PutWallShare  float64 `json:"put_wall_share_pct"`
+}
+
+// OptionsContextData holds Deribit options structure, volatility surface, and estimated GEX for BTC/ETH.
+type OptionsContextData struct {
+	Currency        string                `json:"currency"` // "BTC" or "ETH"
+	AsOfUTC         string                `json:"as_of_utc"`
+	SpotPrice       float64               `json:"spot_price"`
+	FrontExpiry     *OptionsExpirySummary `json:"front_expiry,omitempty"`
+	NextMajorExpiry *OptionsExpirySummary `json:"next_major_expiry,omitempty"`
+	ATMIV           float64               `json:"atm_iv_pct,omitempty"`
+	DVOL            float64               `json:"dvol_pct,omitempty"`
+	DVOLPct90d      float64               `json:"dvol_pct_90d,omitempty"`
+	HasDVOLPct90d   bool                  `json:"has_dvol_pct_90d,omitempty"`
+	DVOLChange7d    float64               `json:"dvol_change_7d_pt,omitempty"`
+	HasDVOLChange7d bool                  `json:"has_dvol_change_7d,omitempty"`
+	RV              float64               `json:"rv_pct,omitempty"`
+	IVRVRatio       float64               `json:"iv_rv_ratio,omitempty"`
+	Call25dIV       float64               `json:"call_25d_iv_pct,omitempty"`
+	Put25dIV        float64               `json:"put_25d_iv_pct,omitempty"`
+	RR25d           float64               `json:"rr_25d_pct,omitempty"` // Call25dIV - Put25dIV
+	Has25dRR        bool                  `json:"has_25d_rr,omitempty"`
+	EstNetGEXUSD    float64               `json:"est_net_gex_usd,omitempty"`
+	GammaFlipPrice  float64               `json:"gamma_flip_price,omitempty"`
+	HasGammaFlip    bool                  `json:"has_gamma_flip,omitempty"`
+	GammaPeakPrices []float64             `json:"gamma_peak_prices,omitempty"`
+	ZeroOneDTEShare float64               `json:"zero_one_dte_gamma_share_pct,omitempty"`
 }
 
 // IntradayData intraday data (3-minute interval)

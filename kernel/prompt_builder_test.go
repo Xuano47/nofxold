@@ -570,3 +570,82 @@ func TestStrategyEngine_DailyContextAlwaysOnPrompt(t *testing.T) {
 	}
 }
 
+
+func TestStrategyEngine_MacroRiskAndDeribitOptionsPrompt(t *testing.T) {
+	config := store.GetDefaultStrategyConfig("en")
+
+	ctx := &Context{
+		CurrentTime:    "2026-12-14 00:00:00 UTC",
+		Account:        AccountInfo{TotalEquity: 1000, AvailableBalance: 1000},
+		CandidateCoins: []CandidateCoin{{Symbol: "BTCUSDT", Sources: []string{"static"}}},
+		MarketDataMap: map[string]*market.Data{
+			"BTCUSDT": {
+				Symbol:        "BTCUSDT",
+				CurrentPrice:  90000,
+				PriceChange1h: 0.4,
+				PriceChange4h: 1.1,
+				OptionsContext: &market.OptionsContextData{
+					Currency:  "BTC",
+					AsOfUTC:   "2026-12-14 00:00",
+					SpotPrice: 90000,
+					FrontExpiry: &market.OptionsExpirySummary{
+						ExpiryLabel:   "26DEC26",
+						DaysToExpiry:  12.0,
+						TotalOI:       50000,
+						CallTotalOI:   30000,
+						PutTotalOI:    20000,
+						MaxPain:       88000,
+						CallWallPrice: 95000,
+						CallWallOI:    5000,
+						CallWallShare: 16.7,
+						PutWallPrice:  85000,
+						PutWallOI:     4000,
+						PutWallShare:  20.0,
+					},
+					ATMIV:     52.4,
+					DVOL:      55.0,
+					RV:        44.0,
+					IVRVRatio: 1.25,
+				},
+			},
+		},
+		TraditionalRisk: &market.TraditionalRiskContext{
+			QQQ: &market.TraditionalRiskQuote{
+				Price:    640.57,
+				Change1d: 1.26,
+				Has1h:    true,
+				Change1h: -0.30,
+				Session:  "US Regular",
+				IsActive: true,
+			},
+			DXY: &market.TraditionalRiskQuote{
+				Price:    105.49,
+				Change1d: -0.25,
+				IsActive: true,
+			},
+		},
+	}
+
+	engine := NewStrategyEngine(&config)
+	prompt := engine.BuildUserPrompt(ctx)
+	if !strings.Contains(prompt, "  - Macro Risk: QQQ 640.57 (1d: +1.26%, 1h: -0.30%) [US Regular] | DXY 105.49 (1d: -0.25%)") {
+		t.Errorf("Expected Macro Risk inside Market Context, got:\n%s", prompt)
+	}
+	if !strings.Contains(prompt, "Options (Deribit,") {
+		t.Errorf("Expected Deribit Options block for BTCUSDT, got:\n%s", prompt)
+	}
+
+	// Explicitly disabling both toggles hides both sections
+	bFalse := false
+	disabledCfg := config
+	disabledCfg.Indicators.EnableMacroRisk = &bFalse
+	disabledCfg.Indicators.EnableDeribitOptions = &bFalse
+	disabledEngine := NewStrategyEngine(&disabledCfg)
+	disabledPrompt := disabledEngine.BuildUserPrompt(ctx)
+	if strings.Contains(disabledPrompt, "Macro Risk:") {
+		t.Errorf("Expected Macro Risk omitted when EnableMacroRisk=false, got:\n%s", disabledPrompt)
+	}
+	if strings.Contains(disabledPrompt, "Options (Deribit,") {
+		t.Errorf("Expected Deribit Options omitted when EnableDeribitOptions=false, got:\n%s", disabledPrompt)
+	}
+}

@@ -12,12 +12,13 @@ import (
 func TestFormatTimeframeSeriesData_Modes(t *testing.T) {
 	engine := &StrategyEngine{}
 
-	// Create 10 dummy Klines
+	// Create 10 closed dummy Klines (spaced by 60s, all well in the past)
 	now := time.Now().UnixMilli()
+	start := now - 20*60000
 	klines := make([]market.KlineBar, 10)
 	for i := 0; i < 10; i++ {
 		klines[i] = market.KlineBar{
-			Time:   now + int64(i*60000),
+			Time:   start + int64(i*60000),
 			Open:   100.0 + float64(i),
 			High:   105.0 + float64(i),
 			Low:    95.0 + float64(i),
@@ -118,6 +119,39 @@ func TestFormatTimeframeSeriesData_Modes(t *testing.T) {
 		}
 		if csvRows != 10 {
 			t.Errorf("Expected exactly 10 CSV rows in fallback full mode, got %d. Output:\n%s", csvRows, output)
+		}
+	})
+
+	t.Run("Compact Mode With Forming Breakout", func(t *testing.T) {
+		bars := make([]market.KlineBar, 10)
+		cur := time.Now().UnixMilli()
+		base := cur - 9*60000 - 15000 // last bar (index 9) started 15s ago -> forming
+		for i := 0; i < 9; i++ {
+			bars[i] = market.KlineBar{
+				Time:   base + int64(i*60000),
+				Open:   100.0,
+				High:   110.0,
+				Low:    90.0,
+				Close:  105.0,
+				Volume: 1000.0,
+			}
+		}
+		bars[9] = market.KlineBar{
+			Time:   base + 9*60000,
+			Open:   105.0,
+			High:   115.0,
+			Low:    105.0,
+			Close:  114.0, // breaks above closed 90..110 range -> 120.0%
+			Volume: 500.0,
+		}
+		var sb strings.Builder
+		engine.formatTimeframeSeriesData(&sb, &market.TimeframeSeriesData{Klines: bars}, store.IndicatorConfig{KlineMode: "compact"})
+		output := sb.String()
+		if !strings.Contains(output, "Range (9 bars): [90 ~ 110]") {
+			t.Fatalf("expected 9-bar closed Range, got:\n%s", output)
+		}
+		if !strings.Contains(output, "Position in Range: 120.0%") {
+			t.Fatalf("expected unclamped Position in Range >100%%, got:\n%s", output)
 		}
 	})
 }

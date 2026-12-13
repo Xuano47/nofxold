@@ -214,10 +214,12 @@ type IndicatorConfig struct {
 	EnableRSI         bool `json:"enable_rsi"`
 	EnableATR         bool `json:"enable_atr"`
 	EnableBOLL        bool `json:"enable_boll"`         // Bollinger Bands
-	EnableVolume      bool `json:"enable_volume"`
-	EnableOI          bool `json:"enable_oi"`           // open interest
-	EnableFundingRate bool `json:"enable_funding_rate"` // funding rate
-	EnableOrderFlow   bool `json:"enable_order_flow"`   // order flow (bar delta)
+	EnableVolume         bool  `json:"enable_volume"`
+	EnableOI             bool  `json:"enable_oi"`                      // open interest
+	EnableFundingRate    bool  `json:"enable_funding_rate"`            // funding rate
+	EnableOrderFlow      bool  `json:"enable_order_flow"`              // order flow (bar delta)
+	EnableMacroRisk      *bool `json:"enable_macro_risk,omitempty"`      // QQQ/DXY macro risk context (nil = enabled)
+	EnableDeribitOptions *bool `json:"enable_deribit_options,omitempty"` // Deribit BTC/ETH options structure (nil = enabled)
 	// EMA period configuration
 	EMAPeriods []int `json:"ema_periods,omitempty"` // default [20, 50]
 	// RSI period configuration
@@ -228,6 +230,22 @@ type IndicatorConfig struct {
 	BOLLPeriods []int `json:"boll_periods,omitempty"` // default [20] - can select multiple timeframes
 	// external data sources
 	ExternalDataSources []ExternalDataSource `json:"external_data_sources,omitempty"`
+}
+
+// IsMacroRiskEnabled reports whether QQQ/DXY macro risk context is enabled (defaults to true when unset).
+func (ic *IndicatorConfig) IsMacroRiskEnabled() bool {
+	if ic == nil || ic.EnableMacroRisk == nil {
+		return true
+	}
+	return *ic.EnableMacroRisk
+}
+
+// IsDeribitOptionsEnabled reports whether Deribit BTC/ETH options context is enabled (defaults to true when unset).
+func (ic *IndicatorConfig) IsDeribitOptionsEnabled() bool {
+	if ic == nil || ic.EnableDeribitOptions == nil {
+		return true
+	}
+	return *ic.EnableDeribitOptions
 }
 
 // KlineConfig K-line configuration
@@ -339,6 +357,19 @@ func (s *StrategyStore) initDefaultData() error {
 	return nil
 }
 
+// DefaultTimeframeCounts returns recommended lookback bar counts per timeframe
+// so higher timeframes (e.g. 4h) cover a full swing window without extra token cost.
+func DefaultTimeframeCounts() map[string]int {
+	return map[string]int{
+		"5m":  30, // 2.5h
+		"15m": 30, // 7.5h
+		"30m": 36, // 18h
+		"1h":  48, // 2d
+		"4h":  60, // 10d
+		"1d":  30, // 30d (matches 1D Context)
+	}
+}
+
 // GetDefaultStrategyConfig returns the default strategy configuration for the given language
 func GetDefaultStrategyConfig(lang string) StrategyConfig {
 	// Normalize language to "zh" or "en"
@@ -362,21 +393,24 @@ func GetDefaultStrategyConfig(lang string) StrategyConfig {
 			Klines: KlineConfig{
 				PrimaryTimeframe:     "5m",
 				PrimaryCount:         30,
+				CountsByTimeframe:    DefaultTimeframeCounts(),
 				LongerTimeframe:      "4h",
 				EnableMultiTimeframe: true,
 				SelectedTimeframes:   []string{"5m", "15m", "1h", "4h"},
 			},
-			KlineMode:         "compact",
-			EnableRawKlines:   true, // Required - raw OHLCV data for AI analysis
-			EnableEMA:         true,
-			EnableMACD:        false,
-			EnableRSI:         false,
-			EnableATR:         true,
-			EnableBOLL:        false,
-			EnableVolume:      true,
-			EnableOI:          true,
-			EnableFundingRate: true,
-			EnableOrderFlow:   false,
+			KlineMode:            "compact",
+			EnableRawKlines:      true, // Required - raw OHLCV data for AI analysis
+			EnableEMA:            true,
+			EnableMACD:           false,
+			EnableRSI:            false,
+			EnableATR:            true,
+			EnableBOLL:           false,
+			EnableVolume:         true,
+			EnableOI:             true,
+			EnableFundingRate:    true,
+			EnableOrderFlow:      false,
+			EnableMacroRisk:      &[]bool{true}[0],
+			EnableDeribitOptions: &[]bool{true}[0],
 			EMAPeriods:        []int{20, 50},
 			RSIPeriods:        []int{7, 14},
 			ATRPeriods:        []int{14},

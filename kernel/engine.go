@@ -13,6 +13,7 @@ import (
 	"nofx/store"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -126,6 +127,7 @@ type Context struct {
 	MarketDataMap      map[string]*market.Data            `json:"-"`
 	MultiTFMarket      map[string]map[string]*market.Data `json:"-"`
 	OITopDataMap       map[string]*OITopData              `json:"-"`
+	TraditionalRisk    *market.TraditionalRiskContext     `json:"traditional_risk,omitempty"`
 	BTCETHLeverage     int                                `json:"-"`
 	AltcoinLeverage    int                                `json:"-"`
 	Timeframes         []string                           `json:"-"`
@@ -389,6 +391,29 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 	}
 
 	logger.Infof("📊 Successfully fetched multi-timeframe market data for %d coins", len(ctx.MarketDataMap))
+
+	var globalWG sync.WaitGroup
+	if config.Indicators.IsMacroRiskEnabled() {
+		globalWG.Add(1)
+		go func() {
+			defer globalWG.Done()
+			ctx.TraditionalRisk = market.GetTraditionalRiskContext()
+		}()
+	}
+	if config.Indicators.IsDeribitOptionsEnabled() {
+		for sym, data := range ctx.MarketDataMap {
+			if data == nil {
+				continue
+			}
+			globalWG.Add(1)
+			go func(s string, d *market.Data) {
+				defer globalWG.Done()
+				d.OptionsContext = market.GetDeribitOptionsContext(s)
+			}(sym, data)
+		}
+	}
+	globalWG.Wait()
+
 	return nil
 }
 
@@ -751,6 +776,14 @@ func (e *StrategyEngine) writeAvailableIndicators(sb *strings.Builder) {
 	if indicators.EnableOrderFlow {
 		sb.WriteString("- Order Flow (Bar Delta taker buy/sell net volume in USDT)\n")
 	}
+
+	if indicators.IsMacroRiskEnabled() {
+		sb.WriteString("- Traditional Macro Risk (QQQ Nasdaq-100 ETF & DXY US Dollar Index in Market Context when active)\n")
+	}
+
+	if indicators.IsDeribitOptionsEnabled() {
+		sb.WriteString("- Deribit Options Structure for BTC/ETH (OI Walls, Max Pain, DVOL/IV/RV, 25d Skew, Est. GEX)\n")
+	}
 }
 
 // ============================================================================
@@ -766,24 +799,34 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 		ctx.CurrentTime, ctx.CallCount, ctx.RuntimeMinutes))
 
 	// Market Context: BTC benchmark (prefer 4h MACD/RSI so short-term noise
-	// doesn't whip-saw altcoin filtering; fall back to primary timeframe).
+	// doesn't whip-saw altcoin filtering; fall back to primary timeframe) + QQQ/DXY Macro Risk.
 	btcData, hasBTC := ctx.MarketDataMap["BTCUSDT"]
 	if !hasBTC {
 		btcData, hasBTC = ctx.MarketDataMap["BTC"]
 	}
-	if hasBTC && btcData != nil {
-		btcTF := e.resolvePrimaryTimeframe()
-		btcMACD := btcData.CurrentMACD
-		btcRSI := btcData.CurrentRSI7
-		if tf4h, ok := btcData.TimeframeData["4h"]; ok && tf4h != nil && len(tf4h.MACDValues) > 0 && len(tf4h.RSI7Values) > 0 {
-			btcTF = "4h"
-			btcMACD = tf4h.MACDValues[len(tf4h.MACDValues)-1]
-			btcRSI = tf4h.RSI7Values[len(tf4h.RSI7Values)-1]
-		}
+	macroRiskLine := ""
+	if e.config.Indicators.IsMacroRiskEnabled() {
+		macroRiskLine = market.FormatTraditionalRiskContext(ctx.TraditionalRisk)
+	}
+	if (hasBTC && btcData != nil) || macroRiskLine != "" {
 		sb.WriteString("Market Context:\n")
-		sb.WriteString(fmt.Sprintf("  - BTC Benchmark: %.2f (1h: %+.2f%%, 4h: %+.2f%%) | MACD (%s): %.4f | RSI (%s): %.2f\n\n",
-			btcData.CurrentPrice, btcData.PriceChange1h, btcData.PriceChange4h,
-			btcTF, btcMACD, btcTF, btcRSI))
+		if hasBTC && btcData != nil {
+			btcTF := e.resolvePrimaryTimeframe()
+			btcMACD := btcData.CurrentMACD
+			btcRSI := btcData.CurrentRSI7
+			if tf4h, ok := btcData.TimeframeData["4h"]; ok && tf4h != nil && len(tf4h.MACDValues) > 0 && len(tf4h.RSI7Values) > 0 {
+				btcTF = "4h"
+				btcMACD = tf4h.MACDValues[len(tf4h.MACDValues)-1]
+				btcRSI = tf4h.RSI7Values[len(tf4h.RSI7Values)-1]
+			}
+			sb.WriteString(fmt.Sprintf("  - BTC Benchmark: %.2f (1h: %+.2f%%, 4h: %+.2f%%) | MACD (%s): %.4f | RSI (%s): %.2f\n",
+				btcData.CurrentPrice, btcData.PriceChange1h, btcData.PriceChange4h,
+				btcTF, btcMACD, btcTF, btcRSI))
+		}
+		if macroRiskLine != "" {
+			sb.WriteString(macroRiskLine)
+		}
+		sb.WriteString("\n")
 	}
 
 	// Account information
@@ -972,11 +1015,20 @@ func (e *StrategyEngine) formatMarketData(data *market.Data) string {
 	sb.WriteString("\n\n")
 
 	dailyLine := market.FormatDailyContextPromptLine(data.DailyContext, data.CurrentPrice)
-	if dailyLine != "" || indicators.EnableOI || indicators.EnableFundingRate || indicators.EnableOrderFlow {
+	var optionsBlock string
+	if indicators.IsDeribitOptionsEnabled() {
+		optionsBlock = market.FormatOptionsContextPrompt(data.OptionsContext)
+	}
+	if dailyLine != "" || optionsBlock != "" || indicators.EnableOI || indicators.EnableFundingRate || indicators.EnableOrderFlow {
 		sb.WriteString(fmt.Sprintf("Additional data for %s:\n\n", data.Symbol))
 
 		if dailyLine != "" {
 			sb.WriteString(dailyLine)
+			sb.WriteString("\n\n")
+		}
+
+		if optionsBlock != "" {
+			sb.WriteString(optionsBlock)
 			sb.WriteString("\n\n")
 		}
 
@@ -1096,11 +1148,15 @@ func (e *StrategyEngine) formatTimeframeSeriesData(sb *strings.Builder, data *ma
 		hasForming, elapsedPct = detectFormingBar(data.Klines, time.Now().UnixMilli())
 
 		if indicators.KlineMode == "compact" {
-			// Compact mode:
-			// Calculate Low, High over all N fetched bars
-			low := data.Klines[0].Low
-			high := data.Klines[0].High
-			for _, k := range data.Klines {
+			// Compact mode: compute Range strictly over closed bars (excluding trailing forming bar)
+			// so live breakouts show as <0% or >100% instead of distorting the lookback window.
+			rangeBars := data.Klines
+			if hasForming && len(data.Klines) > 1 {
+				rangeBars = data.Klines[:len(data.Klines)-1]
+			}
+			low := rangeBars[0].Low
+			high := rangeBars[0].High
+			for _, k := range rangeBars[1:] {
 				if k.Low < low {
 					low = k.Low
 				}
@@ -1115,26 +1171,21 @@ func (e *StrategyEngine) formatTimeframeSeriesData(sb *strings.Builder, data *ma
 				amp = ((high - low) / low) * 100.0
 			}
 
-			// Position in range: (lastClose - low) / (high - low) * 100
+			// Position in range: live close vs closed range (unclamped so <0% / >100% flags breakouts)
 			position := 50.0
 			if high > low {
 				position = ((lastBar.Close - low) / (high - low)) * 100.0
-				if position < 0 {
-					position = 0
-				} else if position > 100 {
-					position = 100
-				}
 			}
 
-			// Net change: (lastClose - firstOpen) / firstOpen * 100
-			firstBar := data.Klines[0]
+			// Net change over the closed window: (lastClose - firstClosedOpen) / firstClosedOpen * 100
+			firstBar := rangeBars[0]
 			netChange := 0.0
 			if firstBar.Open > 0 {
 				netChange = ((lastBar.Close - firstBar.Open) / firstBar.Open) * 100.0
 			}
 
 			sb.WriteString(fmt.Sprintf("Range (%d bars): [%s ~ %s] (Amp: %.2f%%) | Position in Range: %.1f%% | Net Change: %+.2f%%\n",
-				len(data.Klines),
+				len(rangeBars),
 				market.FormatCompact(low, priceDec),
 				market.FormatCompact(high, priceDec),
 				amp,

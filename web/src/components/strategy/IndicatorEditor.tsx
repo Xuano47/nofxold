@@ -100,6 +100,20 @@ export function IndicatorEditor({
       oiDesc: { zh: '合约未平仓量', en: 'Futures open interest', ja: '先物未決済建玉残高', ko: '선물 미결제약정 규모' },
       fundingRate: { zh: '资金费率', en: 'Funding Rate', ja: '資金調達率 (FR)', ko: '펀딩비 (FR)' },
       fundingRateDesc: { zh: '永续合约资金费率', en: 'Perpetual funding rate', ja: '無期限先物の資金調達率', ko: '무기한 선물 펀딩 비율' },
+      macroRisk: { zh: '宏观风险 (QQQ / DXY)', en: 'Macro Risk (QQQ / DXY)', ja: 'マクロリスク (QQQ / DXY)', ko: '매크로 리스크 (QQQ / DXY)' },
+      macroRiskDesc: {
+        zh: '纳指 100 ETF 与美元指数实时涨跌（免 Key，休市自动隐藏）',
+        en: 'Live Nasdaq-100 ETF & US Dollar Index changes (keyless, auto-hidden when closed)',
+        ja: 'ナスダック100 ETF・米ドル指数の騰落率（APIキー不要、休場時は自動非表示）',
+        ko: '나스닥 100 ETF 및 달러 인덱스 실시간 등락 (키 불필요, 휴장 시 자동 숨김)',
+      },
+      deribitOptions: { zh: 'Deribit BTC/ETH 期权', en: 'Deribit BTC/ETH Options', ja: 'Deribit BTC/ETH オプション', ko: 'Deribit BTC/ETH 옵션' },
+      deribitOptionsDesc: {
+        zh: 'OI 墙、最大痛点、DVOL / IV-RV / 25d Skew 与 Est. GEX（仅 BTC/ETH）',
+        en: 'OI walls, Max Pain, DVOL / IV-RV / 25d Skew & Est. GEX (BTC/ETH only)',
+        ja: 'OIウォール・Max Pain・DVOL / IV-RV / 25d Skew・Est. GEX（BTC/ETHのみ）',
+        ko: 'OI 월·Max Pain·DVOL / IV-RV / 25d Skew 및 Est. GEX (BTC/ETH 전용)',
+      },
 
       // Common settings
       duration: { zh: '周期', en: 'Duration', ja: '期間', ko: '기간' },
@@ -464,33 +478,39 @@ export function IndicatorEditor({
         <div className="p-3">
           <div className="grid grid-cols-2 gap-2">
             {[
-              { key: 'enable_oi', label: 'oi', desc: 'oiDesc', color: '#059669' },
-              { key: 'enable_funding_rate', label: 'fundingRate', desc: 'fundingRateDesc', color: '#D97706' },
-            ].map(({ key, label, desc, color }) => (
-              <div
-                key={key}
-                className="p-2.5 rounded-lg transition-all"
-                style={{
-                  background: config[key as keyof IndicatorConfig] ? `${color}08` : '#FFFFFF',
-                  border: `1px solid ${config[key as keyof IndicatorConfig] ? `${color}40` : '#E2E8F0'}`,
-                }}
-              >
-                <div className="flex items-center justify-between mb-1">
-                  <div className="flex items-center gap-2">
-                    <div className="w-2 h-2 rounded-full" style={{ background: color }} />
-                    <span className="text-xs font-semibold text-slate-800">{t(label)}</span>
+              { key: 'enable_oi', label: 'oi', desc: 'oiDesc', color: '#059669', defaultOn: false },
+              { key: 'enable_funding_rate', label: 'fundingRate', desc: 'fundingRateDesc', color: '#D97706', defaultOn: false },
+              { key: 'enable_macro_risk', label: 'macroRisk', desc: 'macroRiskDesc', color: '#2563EB', defaultOn: true },
+              { key: 'enable_deribit_options', label: 'deribitOptions', desc: 'deribitOptionsDesc', color: '#7C3AED', defaultOn: true },
+            ].map(({ key, label, desc, color, defaultOn }) => {
+              const rawVal = config[key as keyof IndicatorConfig] as boolean | undefined
+              const isChecked = defaultOn ? rawVal !== false : Boolean(rawVal)
+              return (
+                <div
+                  key={key}
+                  className="p-2.5 rounded-lg transition-all"
+                  style={{
+                    background: isChecked ? `${color}08` : '#FFFFFF',
+                    border: `1px solid ${isChecked ? `${color}40` : '#E2E8F0'}`,
+                  }}
+                >
+                  <div className="flex items-center justify-between mb-1">
+                    <div className="flex items-center gap-2">
+                      <div className="w-2 h-2 rounded-full" style={{ background: color }} />
+                      <span className="text-xs font-semibold text-slate-800">{t(label)}</span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={(e) => !disabled && onChange({ ...config, [key]: e.target.checked })}
+                      disabled={disabled}
+                      className="w-4 h-4 rounded accent-blue-600"
+                    />
                   </div>
-                  <input
-                    type="checkbox"
-                    checked={config[key as keyof IndicatorConfig] as boolean || false}
-                    onChange={(e) => !disabled && onChange({ ...config, [key]: e.target.checked })}
-                    disabled={disabled}
-                    className="w-4 h-4 rounded accent-blue-600"
-                  />
+                  <p className="text-[10px] text-slate-500">{t(desc)}</p>
                 </div>
-                <p className="text-[10px] text-slate-500">{t(desc)}</p>
-              </div>
-            ))}
+              )
+            })}
           </div>
         </div>
       </div>

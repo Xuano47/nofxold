@@ -379,6 +379,8 @@ export interface IndicatorConfig {
   enable_oi: boolean;
   enable_funding_rate: boolean;
   enable_order_flow?: boolean;
+  enable_macro_risk?: boolean;
+  enable_deribit_options?: boolean;
   ema_periods?: number[];
   rsi_periods?: number[];
   atr_periods?: number[];
