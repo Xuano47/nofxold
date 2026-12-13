@@ -157,3 +157,47 @@ func TestTraditionalRisk_WeekendClosedAndFormatting(t *testing.T) {
 		t.Fatalf("expected DXY only when QQQ closed, got %q", dxyOnly)
 	}
 }
+
+func TestTraditionalRisk_StaleTimestampTreatedAsClosed(t *testing.T) {
+	nowUnix := int64(1797200000)
+	staleTime := nowUnix - 36*3600 // Friday close, >2h stale on Sunday
+	payload := fmt.Sprintf(`{
+		"chart": {
+			"result": [{
+				"meta": {
+					"regularMarketPrice": 105.49,
+					"regularMarketTime": %d,
+					"previousClose": 105.50,
+					"currentTradingPeriod": {
+						"pre":     {"start": %d, "end": %d},
+						"regular": {"start": %d, "end": %d},
+						"post":    {"start": %d, "end": %d}
+					}
+				},
+				"timestamp": [%d],
+				"indicators": {
+					"quote": [{
+						"close": [105.49]
+					}]
+				}
+			}]
+		}
+	}`,
+		staleTime,
+		nowUnix-10000, nowUnix-10000,
+		nowUnix-10000, nowUnix+10000, // regular claims active right now
+		nowUnix+10000, nowUnix+10000,
+		staleTime,
+	)
+
+	q, err := parseYahooChartQuote([]byte(payload), nowUnix, false)
+	if err != nil {
+		t.Fatalf("unexpected parse error: %v", err)
+	}
+	if q.IsActive || q.Session != "" {
+		t.Fatalf("expected stale quote to be marked closed, got active=%v session=%q", q.IsActive, q.Session)
+	}
+	if got := FormatTraditionalRiskContext(&TraditionalRiskContext{DXY: q}); got != "" {
+		t.Fatalf("expected empty prompt output for stale DXY, got %q", got)
+	}
+}

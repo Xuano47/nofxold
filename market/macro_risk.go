@@ -16,6 +16,7 @@ const (
 	yahooChartBaseURL           = "https://query1.finance.yahoo.com/v8/finance/chart"
 	traditionalRiskCacheTTL     = 5 * time.Minute
 	traditionalRiskErrorBackoff = time.Minute
+	traditionalRiskMaxStaleSec  = 2 * 3600 // Reject weekend/holiday quotes even if tradingPeriod claims active
 )
 
 var traditionalRiskHTTPClient = &http.Client{Timeout: 8 * time.Second}
@@ -49,6 +50,7 @@ type yahooChartResponse struct {
 		Result []struct {
 			Meta struct {
 				RegularMarketPrice   float64 `json:"regularMarketPrice"`
+				RegularMarketTime    int64   `json:"regularMarketTime"`
 				PreviousClose        float64 `json:"previousClose"`
 				ChartPreviousClose   float64 `json:"chartPreviousClose"`
 				CurrentTradingPeriod struct {
@@ -139,6 +141,17 @@ func parseYahooChartQuote(body []byte, nowUnix int64, want1h bool) (*Traditional
 				validBars = append(validBars, barPoint{ts: res.Timestamp[i], close: *closes[i]})
 			}
 		}
+	}
+
+	// Guard against misleading weekend/holiday tradingPeriod windows (e.g. DX-Y.NYB on Sundays)
+	latestTs := meta.RegularMarketTime
+	if len(validBars) > 0 && validBars[len(validBars)-1].ts > latestTs {
+		latestTs = validBars[len(validBars)-1].ts
+	}
+	if latestTs > 0 && nowUnix-latestTs > traditionalRiskMaxStaleSec {
+		out.IsActive = false
+		out.Session = ""
+		return out, nil
 	}
 
 	var price float64
