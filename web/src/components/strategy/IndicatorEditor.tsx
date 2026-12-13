@@ -43,10 +43,10 @@ export function IndicatorEditor({
       technicalIndicatorsDesc: { zh: '可选的技术分析指标，AI 可自行计算', en: 'Optional indicators, AI can calculate them' },
       marketSentiment: { zh: '市场情绪与大盘风向', en: 'Market Sentiment & Benchmark' },
       marketSentimentDesc: { zh: 'BTC 大盘风向标、持仓量、资金费率等宏观与情绪数据', en: 'BTC benchmark, OI, funding rate and sentiment data' },
-      btcBenchmark: { zh: 'BTC 大盘风向标 (BTC Benchmark)', en: 'BTC Market Benchmark' },
+      btcBenchmark: { zh: 'BTC 大盘风向标 & BTC/ETH 期权 (Benchmark & Options)', en: 'BTC Benchmark & BTC/ETH Options' },
       btcBenchmarkDesc: {
-        zh: '在提示词头部注入 BTC 价格与趋势天气（~18 Tokens），助 AI 识别加密大盘系统性风险。交易股票代币/合成资产（如 NVDA）或纯独立币种时建议关闭。',
-        en: 'Injects BTC price & trend macro weather in prompt header (~18 tokens). Recommended to disable when trading stock tokens/synthetic assets (e.g. NVDA) or pure standalone price action.',
+        zh: '在提示词头部注入 BTC 基准、QQQ/DXY 宏观风险，并为 BTC/ETH 附带 Deribit 期权结构（OI 墙/IV/GEX）。交易股票代币/合成资产（如 NVDA）或纯独立价格行为时建议关闭。',
+        en: 'Injects BTC benchmark, QQQ/DXY macro risk, and BTC/ETH Deribit options structure (OI walls/IV/GEX). Recommended to disable when trading stock tokens/synthetic assets (e.g. NVDA) or pure standalone price action.',
       },
 
       // Timeframes

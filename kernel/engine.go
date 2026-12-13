@@ -428,6 +428,16 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 			defer globalWG.Done()
 			ctx.TraditionalRisk = market.GetTraditionalRiskContext()
 		}()
+		for sym, data := range ctx.MarketDataMap {
+			if data == nil {
+				continue
+			}
+			globalWG.Add(1)
+			go func(s string, d *market.Data) {
+				defer globalWG.Done()
+				d.OptionsContext = market.GetDeribitOptionsContext(s)
+			}(sym, data)
+		}
 	}
 
 	// Fetch liquidation map & global ETF/macro context if ByKaranteli is enabled
@@ -1176,11 +1186,17 @@ func (e *StrategyEngine) formatMarketData(data *market.Data) string {
 	sb.WriteString("\n\n")
 
 	dailyLine := market.FormatDailyContextPromptLine(data.DailyContext, data.CurrentPrice)
-	if dailyLine != "" || indicators.EnableOI || indicators.EnableFundingRate || indicators.EnableOrderFlow || indicators.EnableLiqMap {
+	optionsBlock := market.FormatOptionsContextPrompt(data.OptionsContext)
+	if dailyLine != "" || optionsBlock != "" || indicators.EnableOI || indicators.EnableFundingRate || indicators.EnableOrderFlow || indicators.EnableLiqMap {
 		sb.WriteString(fmt.Sprintf("Additional data for %s:\n\n", data.Symbol))
 
 		if dailyLine != "" {
 			sb.WriteString(dailyLine)
+			sb.WriteString("\n\n")
+		}
+
+		if optionsBlock != "" {
+			sb.WriteString(optionsBlock)
 			sb.WriteString("\n\n")
 		}
 

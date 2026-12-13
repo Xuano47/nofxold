@@ -30,8 +30,9 @@ func main() {
 		noLiq    = fs.Bool("no-liq", false, "Skip per-coin ByKaranteli 24H Liquidation Map")
 		noMacro  = fs.Bool("no-macro", false, "Skip ByKaranteli global Spot ETF & Macro Calendar")
 		noRisk   = fs.Bool("no-risk", false, "Skip global QQQ/DXY Yahoo macro risk line")
-		noBTC    = fs.Bool("no-btc", false, "Skip top BTC Benchmark when BTCUSDT is not requested")
-		apiKey   = fs.String("api-key", "", "ByKaranteli API key (defaults to BYKARANTELI_API_KEY)")
+		noBTC     = fs.Bool("no-btc", false, "Skip top BTC Benchmark when BTCUSDT is not requested")
+		noOptions = fs.Bool("no-options", false, "Skip Deribit BTC/ETH options context")
+		apiKey    = fs.String("api-key", "", "ByKaranteli API key (defaults to BYKARANTELI_API_KEY)")
 		envFile  = fs.String("env", "", "Path to .env file (default ./.env or BUNNY_ENV_FILE)")
 		asJSON   = fs.Bool("json", false, "Output raw structured JSON instead of prompt snapshot")
 		verbose  = fs.Bool("verbose", false, "Send internal diagnostic logs to stderr")
@@ -143,6 +144,9 @@ func main() {
 			}
 			if resolvedKey != "" && !*noLiq {
 				d.LiquidationMap = market.GetLiquidationMap(s, resolvedKey)
+			}
+			if !*noOptions {
+				d.OptionsContext = market.GetDeribitOptionsContext(s)
 			}
 			mu.Lock()
 			marketMap[s] = d

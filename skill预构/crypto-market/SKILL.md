@@ -56,6 +56,7 @@ description: 加密货币实时行情与盘面分析工具（独立于 Bunny-Tra
 | `--no-macro` | `false` | 跳过 ByKaranteli 全局 ETF 净流入与宏观日历 |
 | `--no-risk` | `false` | 跳过 Yahoo 全球 `QQQ` / `DXY` 风险偏好行 |
 | `--no-liq` | `false` | 跳过单币 ByKaranteli 24H 清算图 |
+| `--no-options` | `false` | 跳过 Deribit 期权数据（仅 BTC/ETH 输出） |
 | `--no-btc` | `false` | 跳过顶部 BTC 基准（仅查其他币且不看大盘时使用） |
 | `--api-key` | 读 `BYKARANTELI_API_KEY` | 传入 ByKaranteli API Key |
 | `--env` | `./.env` | 指定 `.env` 文件路径（也可用 `BUNNY_ENV_FILE` 覆盖） |
@@ -85,4 +86,5 @@ description: 加密货币实时行情与盘面分析工具（独立于 Bunny-Tra
 - **持仓量 (`OI`)**：数值为**标的代币枚数**（不是 USDT 名义价值）。
 - **资金费率 (`Funding`)**：每 8h 结算一次；`pct` 为当前费率在其自身 7d/30d 历史中的百分位分位（`0~100%`）。
 - **清算图 (`Liquidation Map`)**：`Short Liquidation Pool` 与 `Long Liquidation Pool` 分别为现价上方/下方估算名义金额（Notional USD）最大的强平集中池；`Nearest Bands` 为上游 API 直接返回的距现价最近上下清算带（不含资金量字段，随上游快照刷新实时变动）；`Total Volume` 为 24H 全网多空清算量估算。
+- **期权数据 (`Options`, Deribit)**：仅 BTC/ETH 输出，免 Key 拉取 Deribit 公开接口；`Front Expiry`（最近主力周五）与 `Next Major`（之后 OI 最大到期日）给出 `MaxPain`、最大 `CallWall/PutWall`（括号内为 `墙 OI / 同侧总 OI, 占比%`）；`Vol & Skew` 给出 `ATM IV`、`DVOL`（90 日分位与 7 日百分点变化）、`IV/RV` 及 `25d RR`（`25d Call IV - 25d Put IV`）；`Est. GEX` 基于“做市商净多 Call、净空 Put”假设估算，含 `Flip`、`Gamma Peaks` 及 `0-1DTE` 绝对 Gamma 占比。
 - **大盘环境 (`Market Context`)**：`BTC Benchmark` 为 BTC 现价及 1h/4h 涨跌幅（开启 `--macd` / `--rsi` 时附带 4H 对应值）；`Macro Risk` 为 `QQQ` 与 `DXY`（美股/汇市休市或过时自动隐藏，看不到说明处于休市期，不是报错）。

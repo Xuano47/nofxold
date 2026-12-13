@@ -248,6 +248,15 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
 - **日线双均线与平盘死区斜率**：输出已收盘 `EMA20`（3 日变化率）/ `EMA50`（5 日变化率）现价偏离度及斜率方向（`|变化率| < 0.3%` 标 `slope→`）；支持新币 4 档平滑降级（`<3d` 隐藏 / `3~19d` 仅区间 / `20~49d` 补 EMA20 / `>=50d` 完整）。
 - **UTC 日线对齐与缓存**：OKX `1d` 对齐 `1Dutc`；按 `(exchange, symbol)` 缓存并在日线收盘换日时整段重拉失效（上限 1 小时 TTL）。
 
+#### 20. Deribit 期权结构与波动率曲面（仅 BTC / ETH，免 API Key）
+
+在持仓/候选币种的 `Additional data` 中并发注入 Deribit 公开全链期权数据（**5 分钟内存缓存** + 1 分钟错误退避，仅对 `BTC` / `ETH` 生效，山寨币自动省略）：
+
+- **双层到期结构 (`Front Expiry` & `Next Major`)**：独立计算最近主力周五到期日与之后 OI 规模最大到期日的 `MaxPain`，以及最大 `CallWall` / `PutWall`（附带同侧总 OI 分母与占比，如 `12.0k/30.0k, 40%`）。
+- **波动率与偏度 (`Vol & Skew`)**：基于 Black-76 计算 `ATM IV` 与 `25d RR`（`Call 25d IV - Put 25d IV`，直接标注两翼实值），并结合 Deribit 公开 `DVOL` 90 日历史（分位与 7d 百分点变化）及 `IV/RV`。
+- **估算 Gamma 敞口 (`Est. GEX`, dealer-assumption)**：标注快照 `as of HH:MM UTC`、做市商假设下净 GEX、±20% 扫描 `Flip` 价位、Top 2 `Gamma Peaks` 及 `0-1DTE` 绝对 Gamma 占比。
+- **零额外 UI 开关**：复用策略面板 `[BTC 大盘风向标 & BTC/ETH 期权]` 开关；独立命令行 Skill `crypto-market` 同步内置（可通过 `--no-options` 关闭）。
+
 ### 数据与配置层
 
 | 能力 | 说明 |

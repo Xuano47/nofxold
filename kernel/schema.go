@@ -509,6 +509,7 @@ func getSchemaPromptZH() string {
 	prompt += "- **平仓原因 (Reason)**: `stop_loss`（止损触发）/ `take_profit`（止盈触发）/ `ai_close`（AI 主动平仓）/ `sync`（交易所同步平仓，无法归类时兜底）\n"
 	prompt += "- **大盘与宏观背景 (Market Context)**: `BTC Benchmark` 为全市场大盘参考（非候选开单标的，周期见行内标签）；`Macro Risk` 为 `QQQ`（纳指 100 ETF）与 `DXY`（美元指数）实时涨跌（美股/汇市休市时自动隐藏）；`Spot ETF Net Flow` 为美国现货 ETF 最近已结算交易日净申购/流出；`Macro Calendar` 为 FOMC/CPI/NFP 预定日程倒计时\n"
 	prompt += "- **日线背景 (1D Context)**: 每币种默认提供，基于已收盘日线的 30 日区间与 EMA20/EMA50（刻意不给 1D ATR）；`pos %` 为现价相对已收盘 30 日区间的位置（<0% 或 >100% 表示盘中创区间新低/新高），`±%` 为现价相对该 EMA 的偏离度，`slope↑/→/↓` 为均线斜率（EMA20 看 3 日、EMA50 看 5 日，变化率 <0.3% 视为走平）\n"
+	prompt += "- **期权数据 (Options, Deribit)**: 仅 BTC/ETH 输出，来源 Deribit 公开全链；`Front Expiry` / `Next Major` 为最近主周五到期日与次远最大 OI 到期日的 `MaxPain`、最大 `CallWall/PutWall`（含该行权价 OI 占同侧总 OI 比例）；`DVOL` 附带 90 日分位与 7 日变动（百分点），`IV/RV` 为隐含/已实现波动率比值，`25d RR = Call 25d IV - Put 25d IV`；`Est. GEX` 基于“做市商净多 Call、净空 Put”假设估算，含 `Flip`、`Gamma Peaks` 及 `0-1DTE` 绝对 Gamma 占比\n"
 	prompt += "*(常规交易所字段如总权益 Equity、可用余额 Balance、杠杆 Leverage、占用保证金 Margin、强平价 Liq Price 等均遵循标准口径)*\n"
 	return prompt
 }
@@ -529,6 +530,7 @@ func getSchemaPromptEN() string {
 	prompt += "- **Close Reason (Reason)**: `stop_loss` (stop-loss hit) / `take_profit` (take-profit hit) / `ai_close` (AI-initiated close) / `sync` (exchange sync fallback when unattributed)\n"
 	prompt += "- **Market Context**: `BTC Benchmark` is the broad market reference (not a candidate signal; timeframes labeled inline); `Macro Risk` gives live `QQQ` (Nasdaq-100 ETF) and `DXY` (US Dollar Index) % changes (auto-omitted when closed); `Spot ETF Net Flow` is latest finalized US spot ETF net inflow/outflow; `Macro Calendar` shows upcoming FOMC/CPI/NFP scheduled dates\n"
 	prompt += "- **1D Context**: Provided per coin by default from closed daily bars (30d range and EMA20/EMA50; intentionally omits 1D ATR); `pos %` is live price position vs the closed 30d range (<0% or >100% flags a new range low/high), `±%` is live price distance from that EMA, and `slope↑/→/↓` is EMA slope (3d for EMA20, 5d for EMA50; |change| <0.3% is flat)\n"
+	prompt += "- **Options (Deribit)**: BTC/ETH only from Deribit public market data; `Front Expiry` (nearest material Friday) and `Next Major` (largest OI after front) report `MaxPain`, `CallWall`/`PutWall` with side OI share; `Vol & Skew` includes `ATM IV`, `DVOL` (90d percentile & 7d pt change), `IV/RV`, and `25d RR` (`Call 25d IV - Put 25d IV`); `Est. GEX` assumes dealer net long Calls / net short Puts, reporting `Flip`, top `Gamma Peaks`, and `0-1DTE` absolute gamma share\n"
 	prompt += "*(Standard exchange fields such as Equity, Balance, Leverage, Margin, and Liquidation Price follow standard specifications)*\n"
 	return prompt
 }
