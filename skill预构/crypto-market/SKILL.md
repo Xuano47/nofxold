@@ -5,33 +5,38 @@ description: 加密货币实时行情与盘面分析工具（独立于 Bunny-Tra
 
 # crypto-market — 加密货币盘面全维度快照助手
 
-本 Skill 封装了从 Bunny-Trade 提取出来的独立静态可执行文件 `bin/bunny-market`，直接产出与实盘策略引擎完全同口径的高信噪比行情快照（多周期 K 线结构 + 1D 日线背景 + Order Flow + OI + 资金费率 + 24H 清算图 + Spot ETF + QQQ/DXY）。
+本 Skill 封装了从 Bunny-Trade 提取出来的独立静态可执行文件 `bin/bunny-market-*`（零环境依赖，开箱即用），直接产出与实盘策略引擎完全同口径的高信噪比行情快照（多周期 K 线结构 + 1D 日线背景 + Order Flow + OI + 资金费率 + 24H 清算图 + Spot ETF + QQQ/DXY）。
 
 ---
 
-## 1. 二进制定位
+## 1. 按当前系统选择二进制
 
-本目录下的可执行文件路径为 `<SKILL_DIR>/bin/bunny-market`（当前预编译为 `linux/arm64` 静态二进制）。
+`bin/` 目录下已预编译好三大平台静态可执行文件（先看当前系统选对应文件，无需安装 Go 或 Python）：
 
-- 若安装到全局 `~/.gemini/config/skills/crypto-market/`，直接运行 `~/.gemini/config/skills/crypto-market/bin/bunny-market`。
-- 若需要迁移到 macOS / Windows 桌面端使用，在 Bunny-Trade 源码根目录交叉编译替换 `bin/bunny-market` 即可：
-  - **macOS (Apple Silicon)**：`CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -ldflags="-s -w" -o skill预构/crypto-market/bin/bunny-market ./cmd/market-cli`
-  - **Windows (x64)**：`CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o skill预构/crypto-market/bin/bunny-market.exe ./cmd/market-cli`
+| 操作系统 / 架构 | 可执行文件路径 |
+|---|---|
+| **Windows (x64)** | `<SKILL_DIR>\bin\bunny-market-windows-amd64.exe` |
+| **macOS (Apple Silicon)** | `<SKILL_DIR>/bin/bunny-market-darwin-arm64` |
+| **Linux (ARM64 / 当前服务器)** | `<SKILL_DIR>/bin/bunny-market-linux-arm64` |
+
+> 若使用 PowerShell 并希望带上 ByKaranteli 清算图与 ETF/宏观日历，可先设置环境变量 `$env:BYKARANTELI_API_KEY="你的Key"` 或直接传 `--api-key`。
 
 ---
 
 ## 2. 核心调用命令
 
+以下以 `<BIN>` 指代上表对应当前系统的二进制路径：
+
 ```bash
 # 首轮完整看盘（推荐默认写法：量化 3-bar 模式，15m/1h/4h）
-<SKILL_DIR>/bin/bunny-market BTC SOL ETH
+<BIN> BTC SOL ETH
 
 # 同对话后续追问其他币种：复用上下文，跳过重复拉取全局数据
-<SKILL_DIR>/bin/bunny-market DOGE SUI --no-macro --no-risk
+<BIN> DOGE SUI --no-macro --no-risk
 
 # 指定交易所、周期、风格或 JSON 输出
-<SKILL_DIR>/bin/bunny-market BTC --exchange okx --tfs 15m,1h,4h --style quant
-<SKILL_DIR>/bin/bunny-market BTC --json
+<BIN> BTC --exchange okx --tfs 15m,1h,4h --style quant
+<BIN> BTC --json
 ```
 
 ### 常用参数
