@@ -401,6 +401,19 @@ func (s *StrategyStore) initDefaultData() error {
 	return nil
 }
 
+// DefaultTimeframeCounts returns recommended lookback bar counts per timeframe
+// so higher timeframes (e.g. 4h) cover a full swing window without extra token cost.
+func DefaultTimeframeCounts() map[string]int {
+	return map[string]int{
+		"5m":  30, // 2.5h
+		"15m": 30, // 7.5h
+		"30m": 36, // 18h
+		"1h":  48, // 2d
+		"4h":  60, // 10d
+		"1d":  30, // 30d (matches 1D Context)
+	}
+}
+
 // GetDefaultStrategyConfig returns the default strategy configuration for the given language
 func GetDefaultStrategyConfig(lang string) StrategyConfig {
 	// Normalize language to "zh" or "en"
@@ -424,6 +437,7 @@ func GetDefaultStrategyConfig(lang string) StrategyConfig {
 			Klines: KlineConfig{
 				PrimaryTimeframe:     "5m",
 				PrimaryCount:         30,
+				CountsByTimeframe:    DefaultTimeframeCounts(),
 				LongerTimeframe:      "4h",
 				EnableMultiTimeframe: true,
 				SelectedTimeframes:   []string{"5m", "15m", "1h", "4h"},

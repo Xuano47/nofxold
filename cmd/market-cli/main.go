@@ -21,7 +21,7 @@ func main() {
 		exchange = fs.String("exchange", "binance", "Exchange data source: binance, okx, gate")
 		tfsRaw   = fs.String("tfs", "15m,1h,4h", "Comma-separated timeframes")
 		primary  = fs.String("primary", "1h", "Primary timeframe for top-level indicators")
-		count    = fs.Int("count", 30, "K-line lookback count per timeframe")
+		count    = fs.Int("count", 0, "Override K-line lookback count for all timeframes (0 = per-TF defaults: 15m:30, 1h:48, 4h:60, 1d:30; fallback 30)")
 		style    = fs.String("style", "quant", "K-line display style: quant, compact, full")
 		noLiq    = fs.Bool("no-liq", false, "Skip per-coin ByKaranteli 24H Liquidation Map")
 		noMacro  = fs.Bool("no-macro", false, "Skip ByKaranteli global Spot ETF & Macro Calendar")
@@ -101,6 +101,14 @@ func main() {
 		cfg.Indicators.LiqMapAPIKey = resolvedKey
 	}
 
+	defaultCount := 30
+	var countsByTF map[string]int
+	if *count > 0 {
+		defaultCount = *count
+	} else {
+		countsByTF = store.DefaultTimeframeCounts()
+	}
+
 	var (
 		mu              sync.Mutex
 		wg              sync.WaitGroup
@@ -115,7 +123,7 @@ func main() {
 		wg.Add(1)
 		go func(s string) {
 			defer wg.Done()
-			d, err := market.GetWithTimeframeCountsForExchange(s, *exchange, timeframes, *primary, nil, *count)
+			d, err := market.GetWithTimeframeCountsForExchange(s, *exchange, timeframes, *primary, countsByTF, defaultCount)
 			if err != nil {
 				mu.Lock()
 				errs = append(errs, fmt.Sprintf("%s: %v", s, err))
@@ -136,7 +144,7 @@ func main() {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			d, err := market.GetWithTimeframeCountsForExchange("BTCUSDT", *exchange, timeframes, *primary, nil, *count)
+			d, err := market.GetWithTimeframeCountsForExchange("BTCUSDT", *exchange, timeframes, *primary, countsByTF, defaultCount)
 			if err == nil && d != nil {
 				mu.Lock()
 				marketMap["BTCUSDT"] = d

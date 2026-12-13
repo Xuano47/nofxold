@@ -226,3 +226,52 @@ func TestDailyContext_CacheFreshnessAndRollover(t *testing.T) {
 		t.Fatalf("expected nil cache entry to invalidate across UTC date boundary")
 	}
 }
+
+func TestTimeframeSeries_ClosedRangeMatchesDailyContext(t *testing.T) {
+	start := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	closes := make([]float64, 40)
+	for i := range closes {
+		closes[i] = 100.0 + float64(i)
+	}
+
+	// Build 40 closed bars + 1 trailing forming bar; set a unique spike on closed bar t-30 (index 10).
+	klines := makeSyntheticDailyKlines(closes, 5.0, 5.0, start, true)
+	klines[10].High = 71490.70
+
+	formingOpen := start.Add(40 * 24 * time.Hour)
+	nowMs := formingOpen.Add(2 * time.Hour).UnixMilli()
+
+	dc := computeDailyContext(klines, nowMs)
+	if dc == nil {
+		t.Fatalf("expected non-nil DailyContextData")
+	}
+	if math.Abs(dc.RangeHigh-71490.70) > 1e-6 {
+		t.Fatalf("expected 1D Context RangeHigh=71490.70, got %.2f", dc.RangeHigh)
+	}
+
+	series := calculateTimeframeSeriesAt(klines, "1d", 30, nowMs)
+	if len(series.Klines) != 31 {
+		t.Fatalf("expected 30 closed + 1 forming = 31 bars, got %d", len(series.Klines))
+	}
+
+	closedLow := series.Klines[0].Low
+	closedHigh := series.Klines[0].High
+	for _, b := range series.Klines[:30] {
+		if b.Low < closedLow {
+			closedLow = b.Low
+		}
+		if b.High > closedHigh {
+			closedHigh = b.High
+		}
+	}
+	if math.Abs(closedLow-dc.RangeLow) > 1e-6 || math.Abs(closedHigh-dc.RangeHigh) > 1e-6 {
+		t.Fatalf("1d series closed range [%.2f ~ %.2f] != 1D Context [%.2f ~ %.2f]", closedLow, closedHigh, dc.RangeLow, dc.RangeHigh)
+	}
+
+	// When all bars are closed, strictly return count=30 bars.
+	closedOnly := klines[:40]
+	seriesClosed := calculateTimeframeSeriesAt(closedOnly, "1d", 30, nowMs)
+	if len(seriesClosed.Klines) != 30 {
+		t.Fatalf("expected exactly 30 closed bars when no forming bar exists, got %d", len(seriesClosed.Klines))
+	}
+}

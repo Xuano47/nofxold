@@ -1329,35 +1329,10 @@ func (e *StrategyEngine) formatCompactTimeframeSeriesData(sb *strings.Builder, d
 	lastBar := data.Klines[len(data.Klines)-1]
 	priceDec := market.PriceDecimals(lastBar.Close)
 	volDec := market.VolumeDecimals(lastBar.Volume)
+	closedKlines, formingBar, elapsedPct, _, _ := splitQuantBars(data.Klines, time.Now().UnixMilli())
 
-	// 1. Calculate Range (High / Low across lookback bars) and Position in Range percentage
-	high := data.Klines[0].High
-	low := data.Klines[0].Low
-	for _, k := range data.Klines {
-		if k.High > high {
-			high = k.High
-		}
-		if k.Low < low {
-			low = k.Low
-		}
-	}
-
-	var posPct float64
-	if high > low {
-		posPct = (lastBar.Close - low) / (high - low) * 100.0
-		if posPct < 0 {
-			posPct = 0
-		} else if posPct > 100 {
-			posPct = 100
-		}
-	}
-
-	sb.WriteString(fmt.Sprintf("Range (%d bars): [%s ~ %s] | Position in Range: %.1f%%\n",
-		len(data.Klines),
-		market.FormatCompact(low, priceDec),
-		market.FormatCompact(high, priceDec),
-		posPct,
-	))
+	// 1. Calculate Range (High / Low across closed lookback bars) and Position in Range percentage
+	sb.WriteString(formatClosedRangeLine(data.Klines, closedKlines, lastBar.Close, priceDec))
 
 	// 2. Volatility & Bands (ATR & BOLL current values)
 	if indicators.EnableATR && data.ATR14 > 0 {
@@ -1381,7 +1356,6 @@ func (e *StrategyEngine) formatCompactTimeframeSeriesData(sb *strings.Builder, d
 	}
 
 	// 3. Micro Candlesticks: last 5 bars (tag trailing forming bar if unclosed)
-	_, formingBar, elapsedPct, _, _ := splitQuantBars(data.Klines, time.Now().UnixMilli())
 	bars := data.Klines
 	const compactBarCount = 5
 	if len(bars) > compactBarCount {
@@ -1513,6 +1487,39 @@ func splitQuantBars(klines []market.KlineBar, nowMs int64) (closed []market.Klin
 	return closed, forming, elapsedPct, avgVol, volWindow
 }
 
+// formatClosedRangeLine computes the [Low ~ High] range strictly over closed
+// bars (falling back to all bars if none are closed) and expresses liveClose's
+// position without clamping to [0, 100] so live breakouts stay visible.
+func formatClosedRangeLine(allBars, closedBars []market.KlineBar, liveClose float64, priceDec int) string {
+	rangeBars := closedBars
+	if len(rangeBars) == 0 {
+		rangeBars = allBars
+	}
+	if len(rangeBars) == 0 {
+		return ""
+	}
+	low := rangeBars[0].Low
+	high := rangeBars[0].High
+	for _, k := range rangeBars[1:] {
+		if k.Low < low {
+			low = k.Low
+		}
+		if k.High > high {
+			high = k.High
+		}
+	}
+	posPct := 50.0
+	if high > low {
+		posPct = ((liveClose - low) / (high - low)) * 100.0
+	}
+	return fmt.Sprintf("Range (%d bars): [%s ~ %s] | Position in Range: %.1f%%\n",
+		len(rangeBars),
+		market.FormatCompact(low, priceDec),
+		market.FormatCompact(high, priceDec),
+		posPct,
+	)
+}
+
 func (e *StrategyEngine) formatQuantTimeframeSeriesData(sb *strings.Builder, data *market.TimeframeSeriesData, indicators store.IndicatorConfig) {
 	if len(data.Klines) == 0 {
 		if len(data.MidPrices) > 0 {
@@ -1523,36 +1530,10 @@ func (e *StrategyEngine) formatQuantTimeframeSeriesData(sb *strings.Builder, dat
 
 	lastBar := data.Klines[len(data.Klines)-1]
 	priceDec := market.PriceDecimals(lastBar.Close)
+	closedKlines, formingBar, elapsedPct, avgVol, volWindow := splitQuantBars(data.Klines, time.Now().UnixMilli())
 
-	// 1. Calculate Macro Range (High / Low across lookback bars) and Position in Range percentage
-	low := data.Klines[0].Low
-	high := data.Klines[0].High
-	for _, k := range data.Klines {
-		if k.Low < low {
-			low = k.Low
-		}
-		if k.High > high {
-			high = k.High
-		}
-	}
-
-	currentClose := lastBar.Close
-	posPct := 50.0
-	if high > low {
-		posPct = ((currentClose - low) / (high - low)) * 100.0
-		if posPct < 0 {
-			posPct = 0
-		} else if posPct > 100 {
-			posPct = 100
-		}
-	}
-
-	sb.WriteString(fmt.Sprintf("Range (%d bars): [%s ~ %s] | Position in Range: %.1f%%\n",
-		len(data.Klines),
-		market.FormatCompact(low, priceDec),
-		market.FormatCompact(high, priceDec),
-		posPct,
-	))
+	// 1. Calculate Macro Range (High / Low across closed lookback bars) and Position in Range percentage
+	sb.WriteString(formatClosedRangeLine(data.Klines, closedKlines, lastBar.Close, priceDec))
 
 	// 2. Volatility & Bands (ATR & BOLL current values)
 	if indicators.EnableATR && data.ATR14 > 0 {
@@ -1575,9 +1556,11 @@ func (e *StrategyEngine) formatQuantTimeframeSeriesData(sb *strings.Builder, dat
 		))
 	}
 
-	// 3. Micro Price Action: split closed bars vs currently forming bar
-	closedKlines, formingBar, elapsedPct, avgVol, volWindow := splitQuantBars(data.Klines, time.Now().UnixMilli())
+	// 3. Micro Price Action: closed bars vs currently forming bar
 	bars := closedKlines
+	if len(bars) == 0 {
+		bars = data.Klines
+	}
 	const quantBarCount = 3
 	if len(bars) > quantBarCount {
 		bars = bars[len(bars)-quantBarCount:]

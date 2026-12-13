@@ -47,6 +47,7 @@ description: 加密货币实时行情与盘面分析工具（独立于 Bunny-Tra
 | `--exchange` | `binance` | 支持 `binance` / `okx` / `gate` |
 | `--tfs` | `15m,1h,4h` | 逗号分隔多周期（`15m,1h,4h,1d`） |
 | `--primary` | `1h` | 顶部实时指标主周期 |
+| `--count` | `0`（智能默认） | 各周期回看已收盘根数；默认按周期自动取值（`15m:30 / 1h:48 / 4h:60 / 1d:30`，其余 `30`），传正整数时统一覆盖所有周期 |
 | `--style` | `quant` | `quant`（3-bar 特征+影线+量比）/ `compact`（5 根精简）/ `full`（完整序列） |
 | `--no-macro` | `false` | 跳过 ByKaranteli 全局 ETF 净流入与宏观日历 |
 | `--no-risk` | `false` | 跳过 Yahoo 全球 `QQQ` / `DXY` 风险偏好行 |
@@ -54,6 +55,7 @@ description: 加密货币实时行情与盘面分析工具（独立于 Bunny-Tra
 | `--no-btc` | `false` | 跳过顶部 BTC 基准（仅查其他币且不看大盘时使用） |
 | `--api-key` | 读 `BYKARANTELI_API_KEY` | 传入 ByKaranteli API Key |
 | `--json` | `false` | 输出结构化 JSON |
+| `--verbose` | `false` | 将内部诊断日志输出到 `stderr` |
 
 ---
 
@@ -73,6 +75,7 @@ description: 加密货币实时行情与盘面分析工具（独立于 Bunny-Tra
 
 - **已收盘 vs 正在走 (`closed` / `forming`)**：`bar[t-3] ~ bar[t-1]`、`1h_closed_delta`、`15m_closed_delta_3bar`、量比（相对过去 20 根已收盘均值）、`EMA20`/`EMA50` 序列**全部仅含已收盘 K 线**；`forming bar` / `forming_delta` 为当前未收盘 K 线，`elapsed X%` 表示当前 K 线已走完的时间占比（`elapsed` 较低时不要误判缩量或反转定型）。
 - **订单流 (`Order Flow`)**：`Taker Delta = 主动买 - 主动卖`（单位 `USDT`）；`delta_ratio` 为净主动成交额占该 K 线总成交额的百分比；数组顺序 `[最旧 → 最新]`。
+- **区间与分位 (`Range (N bars)` / `Position in Range`)**：严格基于最近 `N` 根**已收盘** K 线含影线高低极值计算（因此 `--tfs ...1d` 下的 `1d` 块与 `1D Context: Range(30d)` 口径完全一致）；`Position in Range` 为实时现价相对该区间的位置（盘中突破会显示 `<0%` 或 `>100%`）。注意：这只是固定回看窗口的统计尺子，**切勿把 50% 中点当成结构支撑/阻力或回抽目标位**。
 - **日线背景 (`1D Context`)**：默认提供且**刻意不含 1D ATR**；`Range(30d)` 基于已收盘日线，`pos %` 为实时价格位置（`<0%` 或 `>100%` 会直接标出 `new 30d low/high`），`±%` 为现价相对日线 `EMA20`/`EMA50` 偏离度，`slope↑/→/↓` 分别为 EMA20 3 日 / EMA50 5 日斜率（`<0.3%` 视为走平）。
 - **持仓量 (`OI`)**：数值为**标的代币枚数**（不是 USDT 名义价值）。
 - **资金费率 (`Funding`)**：每 8h 结算一次；`pct` 为当前费率在其自身 7d/30d 历史中的百分位分位（`0~100%`）。

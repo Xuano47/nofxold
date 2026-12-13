@@ -25,8 +25,8 @@ func TestCompactKlinesMode(t *testing.T) {
 			Volume: 50.0,
 		}
 	}
-	// High is 200, Low is 90, Last close is 190.
-	// posPct = (190 - 90) / (200 - 90) * 100 = 100 / 110 * 100 ≈ 90.9%
+	// Closed bars are indices 0..8 (p=100..180 => Low 90, High 190); index 9 is forming (Close 190, High 200).
+	// Closed Range (9 bars): [90 ~ 190]; posPct = (190 - 90) / (190 - 90) * 100 = 100.0%.
 
 	macd := make([]float64, 10)
 	rsi7 := make([]float64, 10)
@@ -82,8 +82,8 @@ func TestCompactKlinesMode(t *testing.T) {
 		engine.formatTimeframeSeriesData(&sb, tfData, indicators)
 		out := sb.String()
 
-		// 1. Should have Range & Position in Range
-		if !strings.Contains(out, "Range (10 bars): [90 ~ 200] | Position in Range: 90.9%") {
+		// 1. Should have Range & Position in Range (strictly over closed bars)
+		if !strings.Contains(out, "Range (9 bars): [90 ~ 190] | Position in Range: 100.0%") {
 			t.Errorf("Expected Range and Position in Range line, got:\n%s", out)
 		}
 
@@ -137,7 +137,7 @@ func TestCompactKlinesMode(t *testing.T) {
 		out := sb.String()
 
 		// 1. Should NOT have Range summary line
-		if strings.Contains(out, "Range (10 bars)") {
+		if strings.Contains(out, "Range (") {
 			t.Errorf("Full mode should not contain Range summary line, got:\n%s", out)
 		}
 
@@ -177,8 +177,8 @@ func TestCompactKlinesMode(t *testing.T) {
 		engine.formatTimeframeSeriesData(&sb, tfData, indicators)
 		out := sb.String()
 
-		// 1. Should have Range & Position in Range
-		if !strings.Contains(out, "Range (10 bars): [90 ~ 200] | Position in Range: 90.9%") {
+		// 1. Should have Range & Position in Range (strictly over closed bars)
+		if !strings.Contains(out, "Range (9 bars): [90 ~ 190] | Position in Range: 100.0%") {
 			t.Errorf("Expected Range and Position in Range line, got:\n%s", out)
 		}
 
@@ -211,6 +211,26 @@ func TestCompactKlinesMode(t *testing.T) {
 		// 6. MACD and RSI should be last 5
 		if !strings.Contains(out, "MACD (last 5):") {
 			t.Errorf("Expected MACD (last 5), got:\n%s", out)
+		}
+	})
+
+	t.Run("Range_Unclamped_LiveBreakout", func(t *testing.T) {
+		breakoutBars := make([]market.KlineBar, len(klines))
+		copy(breakoutBars, klines)
+		breakoutBars[len(breakoutBars)-1].Close = 200.0 // Closed range [90~190], live breakout +10 => 110.0%
+
+		breakoutData := &market.TimeframeSeriesData{
+			Timeframe: "15m",
+			Klines:    breakoutBars,
+		}
+		indicators := store.IndicatorConfig{
+			Klines: store.KlineConfig{KlineStyle: "quant"},
+		}
+		var sb strings.Builder
+		engine.formatTimeframeSeriesData(&sb, breakoutData, indicators)
+		out := sb.String()
+		if !strings.Contains(out, "Range (9 bars): [90 ~ 190] | Position in Range: 110.0%") {
+			t.Errorf("Expected unclamped breakout Position in Range 110.0%%, got:\n%s", out)
 		}
 	})
 }

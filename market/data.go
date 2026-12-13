@@ -490,29 +490,52 @@ func getWithTimeframes(symbol, exchange string, timeframes []string, primaryTime
 	}, nil
 }
 
-// calculateTimeframeSeries calculates series data for a single timeframe
+// calculateTimeframeSeries calculates series data for a single timeframe.
 func calculateTimeframeSeries(klines []Kline, timeframe string, count int) *TimeframeSeriesData {
+	return calculateTimeframeSeriesAt(klines, timeframe, count, time.Now().UnixMilli())
+}
+
+// calculateTimeframeSeriesAt slices the trailing `count` closed bars (plus the trailing
+// forming bar, if unclosed at nowMs) and computes all aligned series.
+func calculateTimeframeSeriesAt(klines []Kline, timeframe string, count int, nowMs int64) *TimeframeSeriesData {
 	if count <= 0 {
 		count = 10 // default
 	}
 
-	data := &TimeframeSeriesData{
-		Timeframe:   timeframe,
-		Klines:      make([]KlineBar, 0, count),
-		MidPrices:   make([]float64, 0, count),
-		EMA20Values: make([]float64, 0, count),
-		EMA50Values: make([]float64, 0, count),
-		MACDValues:  make([]float64, 0, count),
-		RSI7Values:  make([]float64, 0, count),
-		RSI14Values: make([]float64, 0, count),
-		Volume:      make([]float64, 0, count),
-		BOLLUpper:   make([]float64, 0, count),
-		BOLLMiddle:  make([]float64, 0, count),
-		BOLLLower:   make([]float64, 0, count),
+	hasTrailingForming := false
+	if len(klines) > 0 {
+		last := klines[len(klines)-1]
+		if last.CloseTime > 0 && last.CloseTime > nowMs {
+			hasTrailingForming = true
+		} else if last.CloseTime == 0 && len(klines) >= 2 {
+			intervalMs := klines[1].OpenTime - klines[0].OpenTime
+			if intervalMs > 0 && last.OpenTime > 0 && nowMs < last.OpenTime+intervalMs {
+				hasTrailingForming = true
+			}
+		}
+	}
+	sliceCount := count
+	if hasTrailingForming {
+		sliceCount = count + 1
 	}
 
-	// Get latest N data points based on count from config
-	start := len(klines) - count
+	data := &TimeframeSeriesData{
+		Timeframe:   timeframe,
+		Klines:      make([]KlineBar, 0, sliceCount),
+		MidPrices:   make([]float64, 0, sliceCount),
+		EMA20Values: make([]float64, 0, sliceCount),
+		EMA50Values: make([]float64, 0, sliceCount),
+		MACDValues:  make([]float64, 0, sliceCount),
+		RSI7Values:  make([]float64, 0, sliceCount),
+		RSI14Values: make([]float64, 0, sliceCount),
+		Volume:      make([]float64, 0, sliceCount),
+		BOLLUpper:   make([]float64, 0, sliceCount),
+		BOLLMiddle:  make([]float64, 0, sliceCount),
+		BOLLLower:   make([]float64, 0, sliceCount),
+	}
+
+	// Get latest N closed bars (+ trailing forming bar if present) based on count from config
+	start := len(klines) - sliceCount
 	if start < 0 {
 		start = 0
 	}
