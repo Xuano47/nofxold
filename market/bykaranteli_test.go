@@ -96,3 +96,84 @@ func TestLiquidationMapCacheAndStale(t *testing.T) {
 	delete(liqCache, norm)
 	liqCacheMutex.Unlock()
 }
+
+func TestFormatLiquidationMapPromptAtPrice_BreachedAndLiveDistances(t *testing.T) {
+	// Reproduce the exact scenario: snapshot at ~44058 had Below band at 43936.58,
+	// then spot dropped to 43883.6 (breaching Below band).
+	liq := &LiquidationMapData{
+		Symbol:            "BTCUSDT",
+		SnapshotPrice:     44058.0,
+		AsOfUTC:           "14:20 UTC",
+		LongTotalUSD:      500_000_000,
+		ShortTotalUSD:     600_000_000,
+		NearestAbovePrice: 44179.42,
+		NearestAboveDist:  0.28,
+		NearestBelowPrice: 43936.58,
+		NearestBelowDist:  -0.28,
+		MaxShortPoolPrice: 45000.00,
+		MaxShortPoolDist:  2.14,
+		MaxShortPoolUSD:   120_000_000,
+		MaxLongPoolPrice:  43900.00, // also breached at 43883.6
+		MaxLongPoolDist:   -0.36,
+		MaxLongPoolUSD:    141_000_000,
+	}
+
+	output := FormatLiquidationMapPromptAtPrice(liq, 43883.6)
+
+	if !strings.Contains(output, "24H Liquidation Map (ByKaranteli, as of 14:20 UTC, ref 43883.60):") {
+		t.Errorf("Expected as_of + live ref header, got:\n%s", output)
+	}
+	if !strings.Contains(output, "Above 44179.42 (+0.67%)") {
+		t.Errorf("Expected live Above distance (+0.67%%), got:\n%s", output)
+	}
+	if !strings.Contains(output, "Below breached (43936.58) (+0.12%)") {
+		t.Errorf("Expected Below breached marker with live distance (+0.12%%), got:\n%s", output)
+	}
+	if strings.Contains(output, "Below 43936.58") {
+		t.Errorf("Must NOT emit stale 'Below 43936.58' when price <= 43936.58, got:\n%s", output)
+	}
+	if !strings.Contains(output, "Long Liquidation Pool:  43900.00 (+0.04%, ~$141.0M) [breached]") {
+		t.Errorf("Expected breached Long Liquidation Pool tag, got:\n%s", output)
+	}
+}
+
+func TestShouldRefreshLiqCache_DriftAndBreachCooldown(t *testing.T) {
+	now := time.Now()
+	entry := &liqCacheEntry{
+		updatedAt: now.Add(-3 * time.Minute),
+		data: &LiquidationMapData{
+			SnapshotPrice:     44058.0,
+			NearestAbovePrice: 44179.42,
+			NearestBelowPrice: 43936.58,
+		},
+	}
+
+	// Within cooldown (< 2m), even a big drift or breach does not force refresh.
+	freshEntry := &liqCacheEntry{
+		updatedAt: now.Add(-30 * time.Second),
+		data:      entry.data,
+	}
+	if shouldRefreshLiqCache(freshEntry, 43000.0, now) {
+		t.Errorf("Expected false within 2m cooldown")
+	}
+
+	// After cooldown: price inside bands and < 1% drift stays cached.
+	if shouldRefreshLiqCache(entry, 44050.0, now) {
+		t.Errorf("Expected false when inside bands with <1%% drift")
+	}
+
+	// After cooldown: >= 1% drift forces refresh.
+	if !shouldRefreshLiqCache(entry, 44510.0, now) {
+		t.Errorf("Expected true when drift >= 1%% after cooldown")
+	}
+
+	// After cooldown: breaching NearestBelowPrice forces refresh even with < 1% drift.
+	if !shouldRefreshLiqCache(entry, 43883.6, now) {
+		t.Errorf("Expected true when NearestBelowPrice is breached after cooldown")
+	}
+
+	// After cooldown: breaching NearestAbovePrice forces refresh even with < 1% drift.
+	if !shouldRefreshLiqCache(entry, 44180.0, now) {
+		t.Errorf("Expected true when NearestAbovePrice is breached after cooldown")
+	}
+}

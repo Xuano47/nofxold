@@ -460,7 +460,7 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 					defer wg.Done()
 					sem <- struct{}{}
 					defer func() { <-sem }()
-					d.LiquidationMap = market.GetLiquidationMap(s, apiKey)
+					d.LiquidationMap = market.GetLiquidationMapAtPrice(s, apiKey, d.CurrentPrice)
 				}(sym, data)
 			}
 			wg.Wait()
@@ -1225,12 +1225,12 @@ func (e *StrategyEngine) formatMarketData(data *market.Data) string {
 					apiKey = os.Getenv("BYKARANTELI_API_KEY")
 				}
 				if apiKey != "" {
-					liq = market.GetLiquidationMap(data.Symbol, apiKey)
+					liq = market.GetLiquidationMapAtPrice(data.Symbol, apiKey, data.CurrentPrice)
 					data.LiquidationMap = liq
 				}
 			}
 			if liq != nil {
-				if block := market.FormatLiquidationMapPrompt(liq); block != "" {
+				if block := market.FormatLiquidationMapPromptAtPrice(liq, data.CurrentPrice); block != "" {
 					sb.WriteString(block)
 					sb.WriteString("\n\n")
 				}

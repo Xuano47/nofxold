@@ -64,10 +64,12 @@ var (
 )
 
 const (
-	liqCacheTTL        = 20 * time.Minute // 20-minute cache TTL (saves 50% API calls)
-	liqStaleTTL        = 2 * time.Hour   // Fallback to stale data up to 2 hours on network error/timeout
-	liqNegativeTTL     = 10 * time.Minute
-	bykaranteliBaseURL = "https://bykaranteli.com/api/liqmap/public"
+	liqCacheTTL          = 20 * time.Minute // 20-minute cache TTL (saves 50% API calls)
+	liqStaleTTL          = 2 * time.Hour    // Fallback to stale data up to 2 hours on network error/timeout
+	liqNegativeTTL       = 10 * time.Minute
+	liqRefreshCooldown   = 2 * time.Minute // Min age before price drift/breach triggers early refresh
+	liqDriftThresholdPct = 1.0             // Early refresh if spot drifted >= 1% from SnapshotPrice
+	bykaranteliBaseURL   = "https://bykaranteli.com/api/liqmap/public"
 )
 
 // NormalizeLiqMapSymbol normalizes exchange trading pair symbols to ByKaranteli base symbol
@@ -85,10 +87,42 @@ func NormalizeLiqMapSymbol(symbol string) string {
 	return s
 }
 
+func shouldRefreshLiqCache(entry *liqCacheEntry, currentPrice float64, now time.Time) bool {
+	if entry == nil || entry.data == nil {
+		return true
+	}
+	elapsed := now.Sub(entry.updatedAt)
+	if elapsed >= liqCacheTTL {
+		return true
+	}
+	if currentPrice <= 0 || elapsed < liqRefreshCooldown {
+		return false
+	}
+	if entry.data.SnapshotPrice > 0 {
+		driftPct := math.Abs((currentPrice-entry.data.SnapshotPrice)/entry.data.SnapshotPrice) * 100
+		if driftPct >= liqDriftThresholdPct {
+			return true
+		}
+	}
+	if entry.data.NearestAbovePrice > 0 && currentPrice >= entry.data.NearestAbovePrice {
+		return true
+	}
+	if entry.data.NearestBelowPrice > 0 && currentPrice <= entry.data.NearestBelowPrice {
+		return true
+	}
+	return false
+}
+
 // GetLiquidationMap fetches and extracts 24H liquidation map data for a symbol.
 // Results are cached in memory (TTL 20m) to stay well within API quotas.
 // If API fails or times out, it gracefully falls back to stale cache data (up to 2h).
 func GetLiquidationMap(symbol string, apiKey string) *LiquidationMapData {
+	return GetLiquidationMapAtPrice(symbol, apiKey, 0)
+}
+
+// GetLiquidationMapAtPrice fetches 24H liquidation map data and triggers an early
+// cache refresh (after liqRefreshCooldown) when live price drifts >= 1% or breaches nearest bands.
+func GetLiquidationMapAtPrice(symbol string, apiKey string, currentPrice float64) *LiquidationMapData {
 	if apiKey == "" || symbol == "" {
 		return nil
 	}
@@ -100,20 +134,21 @@ func GetLiquidationMap(symbol string, apiKey string) *LiquidationMapData {
 
 	// 1. Check cache
 	var staleData *LiquidationMapData
+	now := time.Now()
 	liqCacheMutex.RLock()
 	entry, found := liqCache[normSymbol]
 	if found {
-		if entry.notSupported && time.Since(entry.updatedAt) < liqNegativeTTL {
+		if entry.notSupported && now.Sub(entry.updatedAt) < liqNegativeTTL {
 			liqCacheMutex.RUnlock()
 			return nil
 		}
 		if entry.data != nil {
-			if time.Since(entry.updatedAt) < liqCacheTTL {
+			if !shouldRefreshLiqCache(entry, currentPrice, now) {
 				liqCacheMutex.RUnlock()
 				return entry.data
 			}
 			// Keep stale candidate for fallback if within liqStaleTTL
-			if time.Since(entry.updatedAt) < liqStaleTTL {
+			if now.Sub(entry.updatedAt) < liqStaleTTL {
 				staleData = entry.data
 			}
 		}
@@ -178,9 +213,16 @@ func GetLiquidationMap(symbol string, apiKey string) *LiquidationMapData {
 		bias = raw.Stats.BiasLabel
 	}
 
+	snapshotPrice := raw.Stats.LastPrice
+	if snapshotPrice <= 0 && currentPrice > 0 {
+		snapshotPrice = currentPrice
+	}
+
 	data := &LiquidationMapData{
 		Symbol:            symbol,
 		BiasLabel:         bias,
+		SnapshotPrice:     snapshotPrice,
+		AsOfUTC:           time.Now().UTC().Format("15:04 UTC"),
 		LongTotalUSD:      raw.RealLevels.Totals.LongUSD,
 		ShortTotalUSD:     raw.RealLevels.Totals.ShortUSD,
 		NearestAbovePrice: raw.Highlights.DecisionSummary.NearestAbove.Price,
@@ -235,32 +277,91 @@ func formatUSDCompact(val float64) string {
 	return fmt.Sprintf("%s$%.1f", sign, abs)
 }
 
+func liveDistPct(targetPrice, currentPrice, fallbackDist float64) float64 {
+	if currentPrice > 0 && targetPrice > 0 {
+		return (targetPrice - currentPrice) / currentPrice * 100
+	}
+	return fallbackDist
+}
+
+func formatNearestBand(label string, price, fallbackDist, currentPrice float64, wantAbove bool) string {
+	if price <= 0 {
+		return ""
+	}
+	dist := liveDistPct(price, currentPrice, fallbackDist)
+	priceStr := formatPriceWithDynamicPrecision(price)
+	breached := currentPrice > 0 && ((wantAbove && price <= currentPrice) || (!wantAbove && price >= currentPrice))
+	if breached {
+		return fmt.Sprintf("%s breached (%s) (%+.2f%%)", label, priceStr, dist)
+	}
+	return fmt.Sprintf("%s %s (%+.2f%%)", label, priceStr, dist)
+}
+
 // FormatLiquidationMapPrompt formats liquidation map intelligence into compact prompt text
 func FormatLiquidationMapPrompt(liq *LiquidationMapData) string {
+	return FormatLiquidationMapPromptAtPrice(liq, 0)
+}
+
+// FormatLiquidationMapPromptAtPrice formats liquidation map intelligence using currentPrice
+// to recompute live distances and flag bands/pools already breached since the snapshot.
+func FormatLiquidationMapPromptAtPrice(liq *LiquidationMapData, currentPrice float64) string {
 	if liq == nil {
 		return ""
 	}
 
 	var sb strings.Builder
-	sb.WriteString("24H Liquidation Map (ByKaranteli):\n")
+	var meta []string
+	if liq.AsOfUTC != "" {
+		meta = append(meta, "as of "+liq.AsOfUTC)
+	}
+	refPrice := currentPrice
+	if refPrice <= 0 {
+		refPrice = liq.SnapshotPrice
+	}
+	if refPrice > 0 {
+		meta = append(meta, "ref "+formatPriceWithDynamicPrecision(refPrice))
+	}
+	if len(meta) > 0 {
+		sb.WriteString(fmt.Sprintf("24H Liquidation Map (ByKaranteli, %s):\n", strings.Join(meta, ", ")))
+	} else {
+		sb.WriteString("24H Liquidation Map (ByKaranteli):\n")
+	}
+
 	sb.WriteString(fmt.Sprintf("  - Total Volume: Long %s vs Short %s\n",
 		formatUSDCompact(liq.LongTotalUSD), formatUSDCompact(liq.ShortTotalUSD)))
 
 	if liq.NearestAbovePrice > 0 || liq.NearestBelowPrice > 0 {
-		sb.WriteString(fmt.Sprintf("  - Nearest Liquidation Bands: Above %s (%+.2f%%), Below %s (%+.2f%%)\n",
-			formatPriceWithDynamicPrecision(liq.NearestAbovePrice), liq.NearestAboveDist,
-			formatPriceWithDynamicPrecision(liq.NearestBelowPrice), liq.NearestBelowDist))
+		var bands []string
+		if s := formatNearestBand("Above", liq.NearestAbovePrice, liq.NearestAboveDist, currentPrice, true); s != "" {
+			bands = append(bands, s)
+		}
+		if s := formatNearestBand("Below", liq.NearestBelowPrice, liq.NearestBelowDist, currentPrice, false); s != "" {
+			bands = append(bands, s)
+		}
+		if len(bands) > 0 {
+			sb.WriteString(fmt.Sprintf("  - Nearest Liquidation Bands: %s\n", strings.Join(bands, ", ")))
+		}
 	}
 
 	if liq.MaxShortPoolUSD > 0 || liq.MaxLongPoolUSD > 0 {
 		sb.WriteString("  - Largest Liquidation Pools:\n")
 		if liq.MaxShortPoolUSD > 0 {
-			sb.WriteString(fmt.Sprintf("    * Short Liquidation Pool: %s (%+.2f%%, ~%s)\n",
-				formatPriceWithDynamicPrecision(liq.MaxShortPoolPrice), liq.MaxShortPoolDist, formatUSDCompact(liq.MaxShortPoolUSD)))
+			shortDist := liveDistPct(liq.MaxShortPoolPrice, currentPrice, liq.MaxShortPoolDist)
+			breachedTag := ""
+			if currentPrice > 0 && liq.MaxShortPoolPrice > 0 && currentPrice >= liq.MaxShortPoolPrice {
+				breachedTag = " [breached]"
+			}
+			sb.WriteString(fmt.Sprintf("    * Short Liquidation Pool: %s (%+.2f%%, ~%s)%s\n",
+				formatPriceWithDynamicPrecision(liq.MaxShortPoolPrice), shortDist, formatUSDCompact(liq.MaxShortPoolUSD), breachedTag))
 		}
 		if liq.MaxLongPoolUSD > 0 {
-			sb.WriteString(fmt.Sprintf("    * Long Liquidation Pool:  %s (%+.2f%%, ~%s)\n",
-				formatPriceWithDynamicPrecision(liq.MaxLongPoolPrice), liq.MaxLongPoolDist, formatUSDCompact(liq.MaxLongPoolUSD)))
+			longDist := liveDistPct(liq.MaxLongPoolPrice, currentPrice, liq.MaxLongPoolDist)
+			breachedTag := ""
+			if currentPrice > 0 && liq.MaxLongPoolPrice > 0 && currentPrice <= liq.MaxLongPoolPrice {
+				breachedTag = " [breached]"
+			}
+			sb.WriteString(fmt.Sprintf("    * Long Liquidation Pool:  %s (%+.2f%%, ~%s)%s\n",
+				formatPriceWithDynamicPrecision(liq.MaxLongPoolPrice), longDist, formatUSDCompact(liq.MaxLongPoolUSD), breachedTag))
 		}
 	}
 

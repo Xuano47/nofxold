@@ -109,6 +109,8 @@ type OrderFlowData struct {
 type LiquidationMapData struct {
 	Symbol            string  `json:"symbol"`
 	BiasLabel         string  `json:"bias_label"`
+	SnapshotPrice     float64 `json:"snapshot_price,omitempty"`
+	AsOfUTC           string  `json:"as_of_utc,omitempty"`
 	LongTotalUSD      float64 `json:"long_total_usd"`
 	ShortTotalUSD     float64 `json:"short_total_usd"`
 	NearestAbovePrice float64 `json:"nearest_above_price"`

@@ -143,7 +143,7 @@ func main() {
 				return
 			}
 			if resolvedKey != "" && !*noLiq {
-				d.LiquidationMap = market.GetLiquidationMap(s, resolvedKey)
+				d.LiquidationMap = market.GetLiquidationMapAtPrice(s, resolvedKey, d.CurrentPrice)
 			}
 			if !*noOptions {
 				d.OptionsContext = market.GetDeribitOptionsContext(s)
