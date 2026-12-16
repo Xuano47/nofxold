@@ -1210,16 +1210,19 @@ func formatShortPoolMetaLine(meta *market.ShortPoolCandidate) string {
 		extTag = " | [Extended Drop <= -6%]"
 	}
 	return fmt.Sprintf(
-		"[Short Pool] %s | Triggered %s @ %s (since: %+.2f%%) | 24h vs BTC: %+.2f%% | 4h vs BTC: %+.2f%% | Funding: %+.4f%% | 4h OI: %+.2f%% | 1h TakerBuy: %.1f%%%s",
+		"[Short Pool ML] %s (score: %.1f%%) | Triggered %s @ %s (since: %+.2f%%) | 24h/BTC: %+.2f%% | 4h/BTC: %+.2f%% | 24hDD: %+.2f%% | Spot/Perp: %.1f%% | Fund: %+.4f%% | 4h OI: %+.2f%% | 24h OI: %+.2f%%%s",
 		meta.StrategyLabel,
+		meta.MetaScore*100,
 		meta.TriggeredAt.UTC().Format("15:04 UTC"),
 		fmtPrice(meta.TriggerPrice),
 		meta.ChangeSincePct,
 		meta.RelBTC24hPct,
 		meta.RelBTC4hPct,
+		meta.High24hDrawdownPct,
+		meta.SpotPerpRatio4hPct,
 		meta.FundingRatePct,
 		meta.OIChg4hPct,
-		meta.TakerBuy1hPct,
+		meta.OIChg24hPct,
 		extTag,
 	)
 }

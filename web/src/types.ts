@@ -367,8 +367,9 @@ export interface CoinSourceConfig {
 
 export interface ShortPoolCandidate {
   symbol: string;
-  strategy: 'squeeze_exhaustion' | 'weak_new_short';
+  strategy: string;
   strategy_label: string;
+  meta_score: number;
   triggered_at: string;
   trigger_price: number;
   current_price: number;
@@ -377,6 +378,10 @@ export interface ShortPoolCandidate {
   rel_btc_4h_pct: number;
   funding_rate_pct: number;
   oi_chg_4h_pct: number;
+  oi_chg_24h_pct: number;
+  spot_perp_ratio_4h_pct: number;
+  high_24h_drawdown_pct: number;
+  vol_compress: number;
   taker_buy_1h_pct: number;
   taker_buy_4h_pct: number;
   vol_ratio_1h: number;
@@ -390,6 +395,8 @@ export interface ShortPoolSnapshot {
   next_update_at: string;
   window_hours: number;
   scanned_count: number;
+  model_version?: string;
+  model_threshold?: number;
   candidates: ShortPoolCandidate[];
   last_error?: string;
 }

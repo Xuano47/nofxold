@@ -235,8 +235,8 @@ export function CoinSourceEditor({
             <Info className="w-3.5 h-3.5 mt-0.5 shrink-0 text-nofx-gold" />
             <span>
               {isZh
-                ? '做多池：暂无合适的做多阿尔法形态（90 天全市场抗聚集回测均未稳定跑赢正期望，暂不提供做多推荐）。做空池当前包含：负费率逼空衰竭、弱势新空；触发后已跌超 6% 的标的自动降权防追空。'
-                : 'Long Pool: No validated long-side alpha pattern yet (omitted by design). Short Pool includes Squeeze Exhaustion & Weak New Short; drops >= 6% since trigger are deprioritized.'}
+                ? '做多池：暂无合适的做多阿尔法形态（90 天全市场抗聚集回测均未稳定跑赢正期望，暂不提供做多推荐）。做空池采用纯机器学习 Meta-LGBM 模型（负费率逼空衰竭宽漏斗 + 18 维时序/OI/现合约比打分），触发后已跌超 6% 的标的自动降权防追空。'
+                : 'Long Pool: No validated long-side alpha pattern yet (omitted by design). Short Pool uses a pure-ML Meta-LGBM scorer (negative-funding exhaustion funnel + 18 causal price/OI/spot-perp features); drops >= 6% since trigger are deprioritized.'}
             </span>
           </div>
 
@@ -250,6 +250,12 @@ export function CoinSourceEditor({
                     {poolSnap ? (poolSnap.candidates || []).length : '-'}
                   </strong>
                 </span>
+                {poolSnap?.model_version && (
+                  <span className="font-mono text-nofx-text-muted/80">
+                    {poolSnap.model_version}
+                    {poolSnap.model_threshold ? ` (≥${(poolSnap.model_threshold * 100).toFixed(1)}%)` : ''}
+                  </span>
+                )}
                 <span>
                   {isZh ? '最近扫描' : 'Updated'}: {formatUtcShort(poolSnap?.updated_at)}
                 </span>
@@ -300,6 +306,9 @@ export function CoinSourceEditor({
                           <span className="px-1.5 py-0.5 rounded bg-red-500/15 text-red-400">
                             {c.strategy_label}
                           </span>
+                          <span className="px-1.5 py-0.5 rounded font-mono bg-sky-500/15 text-sky-400">
+                            ML {((c.meta_score || 0) * 100).toFixed(1)}%
+                          </span>
                           {c.extended_drop && (
                             <span className="px-1.5 py-0.5 rounded bg-yellow-500/15 text-yellow-400">
                               {isZh ? '已跌超6%降权' : 'Extended <=-6%'}
@@ -328,11 +337,8 @@ export function CoinSourceEditor({
                             {c.change_since_pct.toFixed(2)}%
                           </span>
                           <span>Fund {c.funding_rate_pct.toFixed(4)}%</span>
-                          {c.strategy === 'squeeze_exhaustion' ? (
-                            <span>24h/BTC {c.rel_btc_24h_pct >= 0 ? '+' : ''}{c.rel_btc_24h_pct.toFixed(1)}%</span>
-                          ) : (
-                            <span>OI4h {c.oi_chg_4h_pct >= 0 ? '+' : ''}{c.oi_chg_4h_pct.toFixed(1)}%</span>
-                          )}
+                          <span>Spot/Perp {c.spot_perp_ratio_4h_pct.toFixed(1)}%</span>
+                          <span>24hDD {c.high_24h_drawdown_pct.toFixed(1)}%</span>
                         </div>
                       </div>
                     )

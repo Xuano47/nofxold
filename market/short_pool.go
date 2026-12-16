@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"nofx/logger"
 	"sort"
@@ -15,77 +16,90 @@ import (
 )
 
 const (
-	shortPoolWindow        = 6 * time.Hour
-	shortPoolScanTimeout   = 25 * time.Second
+	// ShortPoolStrategyMetaSqueeze is the pure Meta-LGBM negative-funding squeeze exhaustion selector.
+	ShortPoolStrategyMetaSqueeze = "meta_squeeze_short"
+	shortPoolStrategyLabel       = "ML逼空衰竭"
+
+	shortPoolWindow          = 6 * time.Hour
+	shortPoolScanTimeout     = 35 * time.Second
 	shortPoolRefreshCooldown = 30 * time.Second
-	shortPoolWorkers       = 6
-	shortPoolExchangeTTL   = time.Hour
-	shortPoolExtendedPct   = -6.0
+	shortPoolWorkers         = 8
+	shortPoolExchangeTTL     = time.Hour
+	shortPoolExtendedPct     = -6.0
 
 	binanceFapiBase = "https://fapi.binance.com"
+	binanceSpotBase = "https://api.binance.com"
 )
 
 var shortPoolExcludedSymbols = map[string]bool{
-	"BTCUSDT":  true,
-	"ETHUSDT":  true,
-	"USDCUSDT": true,
-	"USDEUSDT": true,
+	"BTCUSDT":   true,
+	"ETHUSDT":   true,
+	"USDCUSDT":  true,
+	"USDEUSDT":  true,
 	"FDUSDUSDT": true,
-	"TUSDUSDT": true,
-	"BUSDUSDT": true,
-	"XAUUSDT":  true,
-	"XAGUSDT":  true,
-	"PAXGUSDT": true,
+	"TUSDUSDT":  true,
+	"BUSDUSDT":  true,
+	"XAUUSDT":   true,
+	"XAGUSDT":   true,
+	"PAXGUSDT":  true,
 }
 
-// ShortPoolCandidate represents an empirically validated short-side setup discovered by the hourly scanner.
+// ShortPoolCandidate represents a pure-ML Meta-LGBM short-side candidate discovered by the hourly scanner.
 type ShortPoolCandidate struct {
-	Symbol         string    `json:"symbol"`
-	Strategy       string    `json:"strategy"`       // "squeeze_exhaustion" | "weak_new_short"
-	StrategyLabel  string    `json:"strategy_label"` // "负费率逼空衰竭" | "弱势新空"
-	TriggeredAt    time.Time `json:"triggered_at"`   // Closed 1h bar open time (UTC)
-	TriggerPrice   float64   `json:"trigger_price"`
-	CurrentPrice   float64   `json:"current_price"`
-	ChangeSincePct float64   `json:"change_since_pct"` // (CurrentPrice/TriggerPrice - 1) * 100
-	RelBTC24hPct   float64   `json:"rel_btc_24h_pct"`
-	RelBTC4hPct    float64   `json:"rel_btc_4h_pct"`
-	FundingRatePct float64   `json:"funding_rate_pct"` // Settled or latest funding rate in % (e.g. -0.045)
-	OIChg4hPct     float64   `json:"oi_chg_4h_pct"`    // Coin-denominated 4h OI change in %
-	TakerBuy1hPct  float64   `json:"taker_buy_1h_pct"` // 1h taker buy quote volume share in %
-	TakerBuy4hPct  float64   `json:"taker_buy_4h_pct"` // 4h taker buy quote volume share in %
-	VolRatio1h     float64   `json:"vol_ratio_1h"`     // Latest closed 1h quote vol / 20h avg
-	QuoteVol24hUSD float64   `json:"quote_vol_24h_usd"`
-	ExtendedDrop   bool      `json:"extended_drop"` // True when ChangeSincePct <= -6.0% (deprioritized)
-	RankScore      float64   `json:"rank_score"`
+	Symbol             string    `json:"symbol"`
+	Strategy           string    `json:"strategy"`
+	StrategyLabel      string    `json:"strategy_label"`
+	MetaScore          float64   `json:"meta_score"`
+	TriggeredAt        time.Time `json:"triggered_at"`
+	TriggerPrice       float64   `json:"trigger_price"`
+	CurrentPrice       float64   `json:"current_price"`
+	ChangeSincePct     float64   `json:"change_since_pct"`
+	RelBTC24hPct       float64   `json:"rel_btc_24h_pct"`
+	RelBTC4hPct        float64   `json:"rel_btc_4h_pct"`
+	FundingRatePct     float64   `json:"funding_rate_pct"`
+	OIChg4hPct         float64   `json:"oi_chg_4h_pct"`
+	OIChg24hPct        float64   `json:"oi_chg_24h_pct"`
+	SpotPerpRatio4hPct float64   `json:"spot_perp_ratio_4h_pct"`
+	High24hDrawdownPct float64   `json:"high_24h_drawdown_pct"`
+	VolCompress        float64   `json:"vol_compress"`
+	TakerBuy1hPct      float64   `json:"taker_buy_1h_pct"`
+	TakerBuy4hPct      float64   `json:"taker_buy_4h_pct"`
+	VolRatio1h         float64   `json:"vol_ratio_1h"`
+	QuoteVol24hUSD     float64   `json:"quote_vol_24h_usd"`
+	ExtendedDrop       bool      `json:"extended_drop"`
+	RankScore          float64   `json:"rank_score"`
 }
 
 // ShortPoolSnapshot holds the rolling 6-hour full (unlimited) backend short pool state.
 type ShortPoolSnapshot struct {
-	UpdatedAt    time.Time            `json:"updated_at"`
-	NextUpdateAt time.Time            `json:"next_update_at"`
-	WindowHours  int                  `json:"window_hours"`
-	ScannedCount int                  `json:"scanned_count"`
-	Candidates   []ShortPoolCandidate `json:"candidates"`
-	LastError    string               `json:"last_error,omitempty"`
+	UpdatedAt      time.Time            `json:"updated_at"`
+	NextUpdateAt   time.Time            `json:"next_update_at"`
+	WindowHours    int                  `json:"window_hours"`
+	ScannedCount   int                  `json:"scanned_count"`
+	ModelVersion   string               `json:"model_version,omitempty"`
+	ModelThreshold float64              `json:"model_threshold,omitempty"`
+	Candidates     []ShortPoolCandidate `json:"candidates"`
+	LastError      string               `json:"last_error,omitempty"`
 }
 
 var (
 	shortPoolMu        sync.RWMutex
 	shortPoolScanMu    sync.Mutex
+	shortPoolStartOnce sync.Once
 	shortPoolEntries   = make(map[string]ShortPoolCandidate)
 	shortPoolSnap      = ShortPoolSnapshot{WindowHours: int(shortPoolWindow / time.Hour), Candidates: []ShortPoolCandidate{}}
 	shortPoolTestHook  *ShortPoolSnapshot
-	shortPoolSchedOnce sync.Once
 
 	shortPoolExchMu        sync.RWMutex
 	shortPoolExchSymbols   []string
+	shortPoolSpotSymbols   []string
 	shortPoolExchUpdatedAt time.Time
 
-	shortPoolHTTP = &http.Client{Timeout: 12 * time.Second}
+	shortPoolHTTP = &http.Client{Timeout: 10 * time.Second}
 )
 
 // SetShortPoolSnapshotForTest overrides GetShortPoolSnapshot for deterministic unit tests.
-// Pass nil to restore normal live/cache behavior.
+// Pass nil to restore normal behavior.
 func SetShortPoolSnapshotForTest(snap *ShortPoolSnapshot) {
 	shortPoolMu.Lock()
 	defer shortPoolMu.Unlock()
@@ -100,12 +114,12 @@ func SetShortPoolSnapshotForTest(snap *ShortPoolSnapshot) {
 
 // StartShortPoolScheduler launches an immediate async warmup scan and hourly HH:01:00 UTC scans.
 func StartShortPoolScheduler() {
-	shortPoolSchedOnce.Do(func() {
+	shortPoolStartOnce.Do(func() {
 		go func() {
 			runShortPoolScanWithTimeout()
 			for {
-				next := nextHourlyScanTime(time.Now().UTC())
-				timer := time.NewTimer(time.Until(next))
+				nextRun := nextHourlyScanTime(time.Now().UTC())
+				timer := time.NewTimer(time.Until(nextRun))
 				<-timer.C
 				runShortPoolScanWithTimeout()
 			}
@@ -127,9 +141,10 @@ func runShortPoolScanWithTimeout() ShortPoolSnapshot {
 	defer cancel()
 	snap, err := ScanShortPoolOnce(ctx)
 	if err != nil {
-		logger.Warnf("⚠️ Short Pool scan error: %v", err)
+		logger.Warnf("⚠️ Short Pool ML scan error: %v", err)
 	} else {
-		logger.Infof("🎯 Short Pool updated: %d candidates in 6h window (%d stage-2 scanned)", len(snap.Candidates), snap.ScannedCount)
+		logger.Infof("🎯 Short Pool ML (%s) updated: %d candidates in 6h window (%d stage-2 scanned)",
+			snap.ModelVersion, len(snap.Candidates), snap.ScannedCount)
 	}
 	return snap
 }
@@ -180,7 +195,7 @@ func copySnapshotLocked() ShortPoolSnapshot {
 	return out
 }
 
-// dropUnclosed1hBar trims a trailing forming 1h candle whose CloseTime > nowMs.
+// dropUnclosed1hBar trims trailing forming 1h candles whose CloseTime > nowMs.
 func dropUnclosed1hBar(klines []Kline, nowMs int64) []Kline {
 	if len(klines) == 0 {
 		return nil
@@ -192,118 +207,189 @@ func dropUnclosed1hBar(klines []Kline, nowMs int64) []Kline {
 	return klines[:end]
 }
 
-// evalSqueezeExhaustion evaluates closed 1h klines for [空-负费率逼空衰竭]:
-// rel_btc_24h >= +10%, settled funding_rate <= -0.03%, ret_1h <= -1.5%, taker_buy_1h <= 46%.
-func evalSqueezeExhaustion(symbol string, closed []Kline, btcRet24h, btcRet4h, settledFunding, quoteVol24h float64) (bool, ShortPoolCandidate) {
-	n := len(closed)
-	if n < 25 {
-		return false, ShortPoolCandidate{}
-	}
-	cur := closed[n-1]
-	prev1 := closed[n-2]
-	prev4 := closed[n-5]
-	prev24 := closed[n-25]
-	if cur.Close <= 0 || prev1.Close <= 0 || prev4.Close <= 0 || prev24.Close <= 0 || cur.QuoteVolume <= 0 {
-		return false, ShortPoolCandidate{}
-	}
-
-	ret1h := cur.Close/prev1.Close - 1.0
-	ret4h := cur.Close/prev4.Close - 1.0
-	ret24h := cur.Close/prev24.Close - 1.0
-	relBTC24h := ret24h - btcRet24h
-	relBTC4h := ret4h - btcRet4h
-	takerBuy1h := cur.TakerBuyQuoteVolume / cur.QuoteVolume
-
-	if relBTC24h < 0.10 || settledFunding > -0.0003 || ret1h > -0.015 || takerBuy1h > 0.46 {
-		return false, ShortPoolCandidate{}
-	}
-
-	return true, ShortPoolCandidate{
-		Symbol:         Normalize(symbol),
-		Strategy:       "squeeze_exhaustion",
-		StrategyLabel:  "负费率逼空衰竭",
-		TriggeredAt:    time.UnixMilli(cur.OpenTime).UTC(),
-		TriggerPrice:   cur.Close,
-		CurrentPrice:   cur.Close,
-		ChangeSincePct: 0,
-		RelBTC24hPct:   relBTC24h * 100.0,
-		RelBTC4hPct:    relBTC4h * 100.0,
-		FundingRatePct: settledFunding * 100.0,
-		TakerBuy1hPct:  takerBuy1h * 100.0,
-		QuoteVol24hUSD: quoteVol24h,
-		RankScore:      relBTC24h * 100.0,
-	}
+type metaAuxFeatures struct {
+	FundingRate      float64
+	FundingChg24h    float64
+	PremiumClose     float64
+	OIChg4h          float64
+	OIChg24h         float64
+	VolToOI          float64
+	SpotPerpRatio4h  float64
+	FundingSettledOK bool
 }
 
-// evalWeakNewShort evaluates closed 1h klines and 4h OI change for [空-弱势新空]:
-// rel_btc_4h <= -3%, ret_1h <= -1%, vol_ratio_1h >= 2.0x, taker_buy_4h <= 45%, oi_chg_4h >= +4%.
-func evalWeakNewShort(symbol string, closed []Kline, btcRet24h, btcRet4h, oiChg4h, fundingRate, quoteVol24h float64) (bool, ShortPoolCandidate) {
+// computeMetaShortFeatures builds the exact 18 causal features matching train_meta_short_model.py.
+// Returns passesFunnel=false if closed bars fail the wide causal funnel:
+//
+//	vol_24h_usd > 0, rel_btc_24h >= funnel.MinRelBTC24h, funding_rate <= funnel.MaxFundingRate, ret_1h <= funnel.MaxRet1h.
+func computeMetaShortFeatures(
+	closed []Kline,
+	btcRet24h float64,
+	btcRet4h float64,
+	aux metaAuxFeatures,
+	funnel FunnelRulesConfig,
+) (feats [MetaFeatureCount]float64, vol24hUSD float64, passesFunnel bool) {
 	n := len(closed)
 	if n < 25 {
-		return false, ShortPoolCandidate{}
+		return feats, 0, false
 	}
-	cur := closed[n-1]
+	last := closed[n-1]
 	prev1 := closed[n-2]
 	prev4 := closed[n-5]
 	prev24 := closed[n-25]
-	if cur.Close <= 0 || prev1.Close <= 0 || prev4.Close <= 0 || prev24.Close <= 0 || cur.QuoteVolume <= 0 {
-		return false, ShortPoolCandidate{}
+	if last.Close <= 0 || prev1.Close <= 0 || prev4.Close <= 0 || prev24.Close <= 0 {
+		return feats, 0, false
 	}
 
-	ret1h := cur.Close/prev1.Close - 1.0
-	ret4h := cur.Close/prev4.Close - 1.0
-	ret24h := cur.Close/prev24.Close - 1.0
-	relBTC4h := ret4h - btcRet4h
+	var qvol4h, tbv4h float64
+	for i := n - 24; i < n; i++ {
+		vol24hUSD += closed[i].QuoteVolume
+		if i >= n-4 {
+			qvol4h += closed[i].QuoteVolume
+			tbv4h += closed[i].TakerBuyQuoteVolume
+		}
+	}
+	if vol24hUSD <= 0 {
+		return feats, 0, false
+	}
+
+	ret1h := last.Close/prev1.Close - 1.0
+	ret4h := last.Close/prev4.Close - 1.0
+	ret24h := last.Close/prev24.Close - 1.0
 	relBTC24h := ret24h - btcRet24h
-	if relBTC4h > -0.03 || ret1h > -0.01 {
-		return false, ShortPoolCandidate{}
+	relBTC4h := ret4h - btcRet4h
+
+	if !aux.FundingSettledOK {
+		return feats, vol24hUSD, false
+	}
+	if relBTC24h < funnel.MinRelBTC24h || aux.FundingRate > funnel.MaxFundingRate || ret1h > funnel.MaxRet1h {
+		return feats, vol24hUSD, false
 	}
 
-	var sumPrev20 float64
-	for i := n - 21; i < n-1; i++ {
-		sumPrev20 += closed[i].QuoteVolume
+	// high_24h_drawdown = close[last] / max(high[n-24..n]) - 1
+	high24h := closed[n-24].High
+	for i := n - 23; i < n; i++ {
+		if closed[i].High > high24h {
+			high24h = closed[i].High
+		}
 	}
-	avg20 := sumPrev20 / 20.0
-	if avg20 <= 0 {
-		return false, ShortPoolCandidate{}
-	}
-	volRatio1h := cur.QuoteVolume / avg20
-	if volRatio1h < 2.0 {
-		return false, ShortPoolCandidate{}
-	}
-
-	var sum4hQuote, sum4hTaker float64
-	for i := n - 4; i < n; i++ {
-		sum4hQuote += closed[i].QuoteVolume
-		sum4hTaker += closed[i].TakerBuyQuoteVolume
-	}
-	if sum4hQuote <= 0 {
-		return false, ShortPoolCandidate{}
-	}
-	takerBuy4h := sum4hTaker / sum4hQuote
-	if takerBuy4h > 0.45 || oiChg4h < 0.04 {
-		return false, ShortPoolCandidate{}
+	high24hDD := math.NaN()
+	if high24h > 0 {
+		high24hDD = last.Close/high24h - 1.0
 	}
 
-	takerBuy1h := cur.TakerBuyQuoteVolume / cur.QuoteVolume
-	return true, ShortPoolCandidate{
-		Symbol:         Normalize(symbol),
-		Strategy:       "weak_new_short",
-		StrategyLabel:  "弱势新空",
-		TriggeredAt:    time.UnixMilli(cur.OpenTime).UTC(),
-		TriggerPrice:   cur.Close,
-		CurrentPrice:   cur.Close,
-		ChangeSincePct: 0,
-		RelBTC24hPct:   relBTC24h * 100.0,
-		RelBTC4hPct:    relBTC4h * 100.0,
-		FundingRatePct: fundingRate * 100.0,
-		OIChg4hPct:     oiChg4h * 100.0,
-		TakerBuy1hPct:  takerBuy1h * 100.0,
-		TakerBuy4hPct:  takerBuy4h * 100.0,
-		VolRatio1h:     volRatio1h,
-		QuoteVol24hUSD: quoteVol24h,
-		RankScore:      oiChg4h * 100.0,
+	// max_pump_48h: rolling 48h (min_periods=24) high / low - 1
+	start48 := n - 48
+	if start48 < 0 {
+		start48 = 0
 	}
+	hi48 := closed[start48].High
+	lo48 := closed[start48].Low
+	for i := start48 + 1; i < n; i++ {
+		if closed[i].High > hi48 {
+			hi48 = closed[i].High
+		}
+		if closed[i].Low < lo48 {
+			lo48 = closed[i].Low
+		}
+	}
+	maxPump48h := math.NaN()
+	if lo48 > 0 {
+		maxPump48h = hi48/lo48 - 1.0
+	}
+
+	takerBuy1h := math.NaN()
+	if last.QuoteVolume > 0 {
+		takerBuy1h = last.TakerBuyQuoteVolume / last.QuoteVolume
+	}
+	takerBuy4h := math.NaN()
+	if qvol4h > 0 {
+		takerBuy4h = tbv4h / qvol4h
+	}
+
+	// vol_ratio_1h = qvol[last] / mean(qvol[max(0,n-21)..n-1]) (min_periods=12)
+	volRatio1h := math.NaN()
+	prevEnd := n - 1
+	prevStart := prevEnd - 20
+	if prevStart < 0 {
+		prevStart = 0
+	}
+	if prevEnd-prevStart >= 12 {
+		var sumPrev float64
+		for i := prevStart; i < prevEnd; i++ {
+			sumPrev += closed[i].QuoteVolume
+		}
+		meanPrev := sumPrev / float64(prevEnd-prevStart)
+		if meanPrev > 0 {
+			volRatio1h = last.QuoteVolume / meanPrev
+		}
+	}
+
+	bodyTop := last.Open
+	if last.Close > bodyTop {
+		bodyTop = last.Close
+	}
+	upperWick1h := (last.High - bodyTop) / last.Close
+
+	// vol_compress = mean(tr[n-12..n]) / mean(tr[max(0,n-72)..n]) (min_periods=48 for denom)
+	volCompress := math.NaN()
+	if n >= 48 {
+		start72 := n - 72
+		if start72 < 0 {
+			start72 = 0
+		}
+		var sumTR12, sumTR72 float64
+		for i := start72; i < n; i++ {
+			c := closed[i].Close
+			if c <= 0 {
+				sumTR72 = math.NaN()
+				break
+			}
+			tr := (closed[i].High - closed[i].Low) / c
+			sumTR72 += tr
+			if i >= n-12 {
+				sumTR12 += tr
+			}
+		}
+		if !math.IsNaN(sumTR72) {
+			mean12 := sumTR12 / 12.0
+			mean72 := sumTR72 / float64(n-start72)
+			if mean72 > 0 {
+				volCompress = mean12 / mean72
+			}
+		}
+	}
+
+	logVol24h := math.Log1p(math.Max(0.0, vol24hUSD))
+
+	feats = [MetaFeatureCount]float64{
+		relBTC24h,          // 0: rel_btc_24h
+		relBTC4h,           // 1: rel_btc_4h
+		ret1h,              // 2: ret_1h
+		high24hDD,          // 3: high_24h_drawdown
+		maxPump48h,         // 4: max_pump_48h
+		aux.FundingRate,    // 5: funding_rate
+		aux.FundingChg24h,  // 6: funding_chg_24h
+		aux.PremiumClose,   // 7: premium_close
+		aux.OIChg4h,        // 8: oi_chg_4h
+		aux.OIChg24h,       // 9: oi_chg_24h
+		aux.VolToOI,        // 10: vol_to_oi
+		takerBuy1h,         // 11: taker_buy_ratio_1h
+		takerBuy4h,         // 12: taker_buy_ratio_4h
+		volRatio1h,         // 13: vol_ratio_1h
+		aux.SpotPerpRatio4h, // 14: spot_perp_ratio_4h
+		upperWick1h,        // 15: upper_wick_1h
+		volCompress,        // 16: vol_compress
+		logVol24h,          // 17: log_vol_24h
+	}
+	return feats, vol24hUSD, true
+}
+
+func finiteOrZero(v float64) float64 {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0
+	}
+	return v
 }
 
 func sortShortPoolCandidates(list []ShortPoolCandidate) {
@@ -312,11 +398,11 @@ func sortShortPoolCandidates(list []ShortPoolCandidate) {
 		if a.ExtendedDrop != b.ExtendedDrop {
 			return !a.ExtendedDrop
 		}
-		if a.Strategy != b.Strategy {
-			return a.Strategy == "squeeze_exhaustion"
+		if a.MetaScore != b.MetaScore {
+			return a.MetaScore > b.MetaScore
 		}
-		if a.RankScore != b.RankScore {
-			return a.RankScore > b.RankScore
+		if a.RelBTC24hPct != b.RelBTC24hPct {
+			return a.RelBTC24hPct > b.RelBTC24hPct
 		}
 		if !a.TriggeredAt.Equal(b.TriggeredAt) {
 			return a.TriggeredAt.After(b.TriggeredAt)
@@ -333,10 +419,6 @@ func mergeShortPoolWindow(
 	window time.Duration,
 ) []ShortPoolCandidate {
 	for _, cand := range incoming {
-		prev, ok := existing[cand.Symbol]
-		if ok && prev.TriggeredAt.Equal(cand.TriggeredAt) && prev.Strategy == "squeeze_exhaustion" && cand.Strategy != "squeeze_exhaustion" {
-			continue
-		}
 		existing[cand.Symbol] = cand
 	}
 
@@ -361,7 +443,8 @@ func mergeShortPoolWindow(
 	return result
 }
 
-// ScanShortPoolOnce performs a two-stage low-weight Binance USDT-M perpetual scan and updates the 6h pool.
+// ScanShortPoolOnce performs a two-stage low-weight Binance USDT-M perpetual scan,
+// evaluates every wide-funnel candidate with the Meta-LGBM classifier, and updates the 6h pool.
 func ScanShortPoolOnce(ctx context.Context) (ShortPoolSnapshot, error) {
 	shortPoolScanMu.Lock()
 	defer shortPoolScanMu.Unlock()
@@ -369,7 +452,12 @@ func ScanShortPoolOnce(ctx context.Context) (ShortPoolSnapshot, error) {
 	now := time.Now().UTC()
 	nowMs := now.UnixMilli()
 
-	activeSet, err := getCachedShortPoolActiveSymbols(ctx)
+	model, err := GetMetaShortModel()
+	if err != nil {
+		return recordShortPoolScanError(now, err)
+	}
+
+	activeSet, spotSet, err := getCachedShortPoolActiveSymbols(ctx)
 	if err != nil {
 		return recordShortPoolScanError(now, err)
 	}
@@ -402,7 +490,7 @@ func ScanShortPoolOnce(ctx context.Context) (ShortPoolSnapshot, error) {
 	}()
 	go func() {
 		defer wg.Done()
-		btcKlines, bErr = getKlinesFromBinance("BTCUSDT", "1h", 30)
+		btcKlines, bErr = fetchBinanceKlinesCtx(ctx, binanceFapiBase+"/fapi/v1/klines?symbol=BTCUSDT&interval=1h&limit=30")
 	}()
 	wg.Wait()
 
@@ -426,7 +514,7 @@ func ScanShortPoolOnce(ctx context.Context) (ShortPoolSnapshot, error) {
 
 	fundingMap := make(map[string]float64, len(premiums))
 	for _, p := range premiums {
-		if f, err := strconv.ParseFloat(p.LastFundingRate, 64); err == nil {
+		if f, parseErr := strconv.ParseFloat(p.LastFundingRate, 64); parseErr == nil {
 			fundingMap[p.Symbol] = f
 		}
 	}
@@ -440,17 +528,18 @@ func ScanShortPoolOnce(ctx context.Context) (ShortPoolSnapshot, error) {
 	}
 
 	type prefilterCandidate struct {
-		symbol      string
-		rel24hPct   float64
-		quoteVol    float64
-		funding     float64
-		wantSqueeze bool
-		wantWeak    bool
+		symbol  string
+		spotSym string
 	}
 
 	livePrices := make(map[string]float64, len(tickers))
-	weakList := make([]prefilterCandidate, 0, len(tickers))
-	suspects := make(map[string]*prefilterCandidate)
+	jobs := make([]prefilterCandidate, 0, 64)
+
+	// Stage 1 wide prefilter with generous margin around learned funnel thresholds:
+	//   closed-bar rel_btc_24h >= +5% => stage-1 rel24h >= +2.0%
+	//   settled funding <= -0.01%    => stage-1 lastFundingRate <= +0.005%
+	minStage1RelPct := model.FunnelRules.MinRelBTC24h*100.0 - 3.0
+	maxStage1Funding := model.FunnelRules.MaxFundingRate + 0.00015
 
 	for _, t := range tickers {
 		px, _ := strconv.ParseFloat(t.LastPrice, 64)
@@ -467,44 +556,15 @@ func ScanShortPoolOnce(ctx context.Context) (ShortPoolSnapshot, error) {
 		}
 		rel24h := pct24h - btcTickerPct
 		fr := fundingMap[t.Symbol]
-
-		if fr <= -0.00025 && rel24h >= 6.0 {
-			suspects[t.Symbol] = &prefilterCandidate{
-				symbol:      t.Symbol,
-				rel24hPct:   rel24h,
-				quoteVol:    qvol,
-				funding:     fr,
-				wantSqueeze: true,
+		if fr <= maxStage1Funding && rel24h >= minStage1RelPct {
+			spotSym := ""
+			if spotSet[t.Symbol] {
+				spotSym = t.Symbol
+			} else if strings.HasPrefix(t.Symbol, "1000") && spotSet[t.Symbol[4:]] {
+				spotSym = t.Symbol[4:]
 			}
+			jobs = append(jobs, prefilterCandidate{symbol: t.Symbol, spotSym: spotSym})
 		}
-		if rel24h <= -1.5 {
-			weakList = append(weakList, prefilterCandidate{
-				symbol:    t.Symbol,
-				rel24hPct: rel24h,
-				quoteVol:  qvol,
-				funding:   fr,
-				wantWeak:  true,
-			})
-		}
-	}
-
-	// Keep the 50 weakest performers relative to BTC to cap stage-2 REST calls.
-	sort.Slice(weakList, func(i, j int) bool { return weakList[i].rel24hPct < weakList[j].rel24hPct })
-	if len(weakList) > 50 {
-		weakList = weakList[:50]
-	}
-	for _, w := range weakList {
-		if existing, ok := suspects[w.symbol]; ok {
-			existing.wantWeak = true
-		} else {
-			wc := w
-			suspects[w.symbol] = &wc
-		}
-	}
-
-	jobs := make([]prefilterCandidate, 0, len(suspects))
-	for _, s := range suspects {
-		jobs = append(jobs, *s)
 	}
 
 	var incomingMu sync.Mutex
@@ -524,164 +584,435 @@ func ScanShortPoolOnce(ctx context.Context) (ShortPoolSnapshot, error) {
 				if ctx.Err() != nil {
 					return
 				}
-				klines, err := getKlinesFromBinance(job.symbol, "1h", 30)
-				if err != nil {
+
+				perpURL := fmt.Sprintf("%s/fapi/v1/klines?symbol=%s&interval=1h&limit=80", binanceFapiBase, job.symbol)
+				klines, kErr := fetchBinanceKlinesCtx(ctx, perpURL)
+				if kErr != nil {
 					continue
 				}
 				closed := dropUnclosed1hBar(klines, nowMs)
-				if len(closed) < 25 {
+				if len(closed) < 49 {
 					continue
 				}
 
-				if job.wantSqueeze {
-					// Pre-check kline criteria before spending an extra fundingRate request.
-					if okPre, _ := evalSqueezeExhaustion(job.symbol, closed, btcRet24h, btcRet4h, -0.001, job.quoteVol); okPre {
-						if settledFR, err := fetchLatestSettledFunding(ctx, job.symbol); err == nil {
-							if ok, cand := evalSqueezeExhaustion(job.symbol, closed, btcRet24h, btcRet4h, settledFR, job.quoteVol); ok {
-								incomingMu.Lock()
-								incoming = append(incoming, cand)
-								incomingMu.Unlock()
-								continue
-							}
-						}
+				last := closed[len(closed)-1]
+				prev1 := closed[len(closed)-2]
+				prev24 := closed[len(closed)-25]
+				if last.Close <= 0 || prev1.Close <= 0 || prev24.Close <= 0 {
+					continue
+				}
+				ret1hPre := last.Close/prev1.Close - 1.0
+				rel24hPre := (last.Close/prev24.Close - 1.0) - btcRet24h
+				if rel24hPre < model.FunnelRules.MinRelBTC24h || ret1hPre > model.FunnelRules.MaxRet1h {
+					continue
+				}
+
+				fundLatest, fundChg24h, fErr := fetchSettledFundingHistory(ctx, job.symbol, last.OpenTime, last.CloseTime)
+				if fErr != nil || fundLatest > model.FunnelRules.MaxFundingRate {
+					continue
+				}
+
+				var vol24hUSD, perp4hUSD float64
+				for i := len(closed) - 24; i < len(closed); i++ {
+					vol24hUSD += closed[i].QuoteVolume
+					if i >= len(closed)-4 {
+						perp4hUSD += closed[i].QuoteVolume
 					}
 				}
 
-				if job.wantWeak {
-					// Pre-check price/vol/taker before spending an extra openInterestHist request.
-					if okPre, _ := evalWeakNewShort(job.symbol, closed, btcRet24h, btcRet4h, 0.10, job.funding, job.quoteVol); okPre {
-						if oiChg4h, err := fetchCoinOIChg4h(ctx, job.symbol, closed[len(closed)-1].OpenTime); err == nil {
-							if ok, cand := evalWeakNewShort(job.symbol, closed, btcRet24h, btcRet4h, oiChg4h, job.funding, job.quoteVol); ok {
-								incomingMu.Lock()
-								incoming = append(incoming, cand)
-								incomingMu.Unlock()
-							}
-						}
-					}
+				// Fetch OI, premiumIndexKlines, and optional Spot 4h klines concurrently.
+				var (
+					oiChg4h   = math.NaN()
+					oiChg24h  = math.NaN()
+					volToOI   = math.NaN()
+					premClose = math.NaN()
+					spotRatio = 0.0
+					auxWG     sync.WaitGroup
+				)
+
+				auxWG.Add(2)
+				go func() {
+					defer auxWG.Done()
+					oiChg4h, oiChg24h, volToOI = fetchOIMetrics(ctx, job.symbol, last.OpenTime, vol24hUSD)
+				}()
+				go func() {
+					defer auxWG.Done()
+					premClose = fetchPremiumClose(ctx, job.symbol, last.OpenTime, nowMs)
+				}()
+				if job.spotSym != "" && perp4hUSD > 0 {
+					auxWG.Add(1)
+					go func() {
+						defer auxWG.Done()
+						spotRatio = fetchSpotPerpRatio4h(ctx, job.spotSym, closed[len(closed)-4:], perp4hUSD, nowMs)
+					}()
 				}
+				auxWG.Wait()
+
+				aux := metaAuxFeatures{
+					FundingRate:      fundLatest,
+					FundingChg24h:    fundChg24h,
+					PremiumClose:     premClose,
+					OIChg4h:          oiChg4h,
+					OIChg24h:         oiChg24h,
+					VolToOI:          volToOI,
+					SpotPerpRatio4h:  spotRatio,
+					FundingSettledOK: true,
+				}
+				feats, _, passes := computeMetaShortFeatures(closed, btcRet24h, btcRet4h, aux, model.FunnelRules)
+				if !passes {
+					continue
+				}
+
+				score := model.Predict(feats)
+				if score < model.Threshold {
+					continue
+				}
+
+				triggeredAt := time.UnixMilli(last.CloseTime).UTC()
+				curPx := last.Close
+				if px, ok := livePrices[Normalize(job.symbol)]; ok && px > 0 {
+					curPx = px
+				}
+				changeSincePct := 0.0
+				if last.Close > 0 && curPx > 0 {
+					changeSincePct = (curPx/last.Close - 1.0) * 100.0
+				}
+
+				cand := ShortPoolCandidate{
+					Symbol:             Normalize(job.symbol),
+					Strategy:           ShortPoolStrategyMetaSqueeze,
+					StrategyLabel:      shortPoolStrategyLabel,
+					MetaScore:          score,
+					TriggeredAt:        triggeredAt,
+					TriggerPrice:       last.Close,
+					CurrentPrice:       curPx,
+					ChangeSincePct:     changeSincePct,
+					RelBTC24hPct:       finiteOrZero(feats[0] * 100.0),
+					RelBTC4hPct:        finiteOrZero(feats[1] * 100.0),
+					FundingRatePct:     finiteOrZero(feats[5] * 100.0),
+					OIChg4hPct:         finiteOrZero(feats[8] * 100.0),
+					OIChg24hPct:        finiteOrZero(feats[9] * 100.0),
+					SpotPerpRatio4hPct: finiteOrZero(feats[14] * 100.0),
+					High24hDrawdownPct: finiteOrZero(feats[3] * 100.0),
+					VolCompress:        finiteOrZero(feats[16]),
+					TakerBuy1hPct:      finiteOrZero(feats[11] * 100.0),
+					TakerBuy4hPct:      finiteOrZero(feats[12] * 100.0),
+					VolRatio1h:         finiteOrZero(feats[13]),
+					QuoteVol24hUSD:     vol24hUSD,
+					ExtendedDrop:       changeSincePct <= shortPoolExtendedPct,
+					RankScore:          score * 100.0,
+				}
+				incomingMu.Lock()
+				incoming = append(incoming, cand)
+				incomingMu.Unlock()
 			}
 		}()
 	}
 	scanWG.Wait()
 
 	shortPoolMu.Lock()
+	defer shortPoolMu.Unlock()
+
 	merged := mergeShortPoolWindow(shortPoolEntries, incoming, livePrices, now, shortPoolWindow)
 	shortPoolSnap = ShortPoolSnapshot{
-		UpdatedAt:    now,
-		NextUpdateAt: nextHourlyScanTime(now),
-		WindowHours:  int(shortPoolWindow / time.Hour),
-		ScannedCount: len(jobs),
-		Candidates:   merged,
+		UpdatedAt:      now,
+		NextUpdateAt:   nextHourlyScanTime(now),
+		WindowHours:    int(shortPoolWindow / time.Hour),
+		ScannedCount:   len(jobs),
+		ModelVersion:   model.ModelVersion,
+		ModelThreshold: model.Threshold,
+		Candidates:     merged,
 	}
-	out := copySnapshotLocked()
-	shortPoolMu.Unlock()
-	return out, nil
+	return copySnapshotLocked(), nil
 }
 
 func recordShortPoolScanError(now time.Time, err error) (ShortPoolSnapshot, error) {
 	shortPoolMu.Lock()
+	defer shortPoolMu.Unlock()
+	shortPoolSnap.UpdatedAt = now
+	shortPoolSnap.NextUpdateAt = nextHourlyScanTime(now)
 	shortPoolSnap.LastError = err.Error()
-	if shortPoolSnap.NextUpdateAt.IsZero() || !shortPoolSnap.NextUpdateAt.After(now) {
-		shortPoolSnap.NextUpdateAt = nextHourlyScanTime(now)
-	}
-	out := copySnapshotLocked()
-	shortPoolMu.Unlock()
-	return out, err
+	return copySnapshotLocked(), err
 }
 
-func getCachedShortPoolActiveSymbols(ctx context.Context) (map[string]bool, error) {
+func getCachedShortPoolActiveSymbols(ctx context.Context) (activeSet map[string]bool, spotSet map[string]bool, err error) {
 	shortPoolExchMu.RLock()
 	if len(shortPoolExchSymbols) > 0 && time.Since(shortPoolExchUpdatedAt) < shortPoolExchangeTTL {
-		out := make(map[string]bool, len(shortPoolExchSymbols))
+		activeSet = make(map[string]bool, len(shortPoolExchSymbols))
 		for _, s := range shortPoolExchSymbols {
-			out[s] = true
+			activeSet[s] = true
+		}
+		spotSet = make(map[string]bool, len(shortPoolSpotSymbols))
+		for _, s := range shortPoolSpotSymbols {
+			spotSet[s] = true
 		}
 		shortPoolExchMu.RUnlock()
-		return out, nil
+		return activeSet, spotSet, nil
 	}
 	shortPoolExchMu.RUnlock()
 
-	var info ExchangeInfo
-	if err := fetchJSONCtx(ctx, binanceFapiBase+"/fapi/v1/exchangeInfo", &info); err != nil {
-		return nil, err
+	var (
+		fapiInfo ExchangeInfo
+		spotInfo struct {
+			Symbols []struct {
+				Symbol     string `json:"symbol"`
+				Status     string `json:"status"`
+				QuoteAsset string `json:"quoteAsset"`
+			} `json:"symbols"`
+		}
+		fErr, sErr error
+		wg         sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		fErr = fetchJSONCtx(ctx, binanceFapiBase+"/fapi/v1/exchangeInfo", &fapiInfo)
+	}()
+	go func() {
+		defer wg.Done()
+		sErr = fetchJSONCtx(ctx, binanceSpotBase+"/api/v3/exchangeInfo", &spotInfo)
+	}()
+	wg.Wait()
+
+	if fErr != nil {
+		return nil, nil, fErr
 	}
 
-	syms := make([]string, 0, len(info.Symbols))
-	out := make(map[string]bool, len(info.Symbols))
-	for _, s := range info.Symbols {
+	syms := make([]string, 0, len(fapiInfo.Symbols))
+	activeSet = make(map[string]bool, len(fapiInfo.Symbols))
+	for _, s := range fapiInfo.Symbols {
 		if s.Status == "TRADING" && s.ContractType == "PERPETUAL" && s.QuoteAsset == "USDT" && !shortPoolExcludedSymbols[s.Symbol] {
 			syms = append(syms, s.Symbol)
-			out[s.Symbol] = true
+			activeSet[s.Symbol] = true
+		}
+	}
+
+	spotSyms := make([]string, 0, len(spotInfo.Symbols))
+	spotSet = make(map[string]bool, len(spotInfo.Symbols))
+	if sErr == nil {
+		for _, s := range spotInfo.Symbols {
+			if s.Status == "TRADING" && s.QuoteAsset == "USDT" {
+				spotSyms = append(spotSyms, s.Symbol)
+				spotSet[s.Symbol] = true
+			}
 		}
 	}
 
 	shortPoolExchMu.Lock()
 	shortPoolExchSymbols = syms
+	shortPoolSpotSymbols = spotSyms
 	shortPoolExchUpdatedAt = time.Now()
 	shortPoolExchMu.Unlock()
-	return out, nil
+	return activeSet, spotSet, nil
 }
 
-func fetchLatestSettledFunding(ctx context.Context, symbol string) (float64, error) {
+func fetchSettledFundingHistory(ctx context.Context, symbol string, latestOpenMs, latestCloseMs int64) (latest float64, chg24h float64, err error) {
 	var rows []struct {
 		FundingTime int64  `json:"fundingTime"`
 		FundingRate string `json:"fundingRate"`
 	}
-	url := fmt.Sprintf("%s/fapi/v1/fundingRate?symbol=%s&limit=2", binanceFapiBase, symbol)
+	// limit=40 covers >24h even for coins on 1h funding intervals.
+	url := fmt.Sprintf("%s/fapi/v1/fundingRate?symbol=%s&limit=40", binanceFapiBase, symbol)
 	if err := fetchJSONCtx(ctx, url, &rows); err != nil {
-		return 0, err
+		return 0, math.NaN(), err
 	}
 	if len(rows) == 0 {
-		return 0, fmt.Errorf("empty fundingRate for %s", symbol)
+		return 0, math.NaN(), fmt.Errorf("empty fundingRate for %s", symbol)
 	}
-	return strconv.ParseFloat(rows[len(rows)-1].FundingRate, 64)
+
+	const dayMs = int64(24 * 3_600_000)
+	// Keep 60s slack on boundary timestamps for settlement jitter.
+	cutoffLatest := latestCloseMs + 60_000
+	cutoff24h := latestOpenMs - dayMs + 60_000
+
+	foundLatest := false
+	found24h := false
+	var val24h float64
+	for _, r := range rows {
+		val, parseErr := strconv.ParseFloat(r.FundingRate, 64)
+		if parseErr != nil {
+			continue
+		}
+		if r.FundingTime <= cutoffLatest {
+			latest = val
+			foundLatest = true
+		}
+		if r.FundingTime <= cutoff24h {
+			val24h = val
+			found24h = true
+		}
+	}
+	if !foundLatest {
+		latest, err = strconv.ParseFloat(rows[len(rows)-1].FundingRate, 64)
+		if err != nil {
+			return 0, math.NaN(), err
+		}
+	}
+	if !found24h {
+		return latest, math.NaN(), nil
+	}
+	return latest, latest - val24h, nil
 }
 
-func fetchCoinOIChg4h(ctx context.Context, symbol string, latestBarOpenMs int64) (float64, error) {
+func fetchOIMetrics(ctx context.Context, symbol string, latestBarOpenMs int64, vol24hUSD float64) (oiChg4h, oiChg24h, volToOI float64) {
+	oiChg4h, oiChg24h, volToOI = math.NaN(), math.NaN(), math.NaN()
+
 	var rows []struct {
-		SumOpenInterest string `json:"sumOpenInterest"`
-		Timestamp       int64  `json:"timestamp"`
+		SumOpenInterest      string `json:"sumOpenInterest"`
+		SumOpenInterestValue string `json:"sumOpenInterestValue"`
+		Timestamp            int64  `json:"timestamp"`
 	}
-	url := fmt.Sprintf("%s/futures/data/openInterestHist?symbol=%s&period=1h&limit=8", binanceFapiBase, symbol)
-	if err := fetchJSONCtx(ctx, url, &rows); err != nil {
-		return 0, err
-	}
-	if len(rows) < 5 {
-		return 0, fmt.Errorf("insufficient OI rows for %s: %d", symbol, len(rows))
+	url := fmt.Sprintf("%s/futures/data/openInterestHist?symbol=%s&period=1h&limit=28", binanceFapiBase, symbol)
+	if err := fetchJSONCtx(ctx, url, &rows); err != nil || len(rows) == 0 {
+		return
 	}
 
 	const hourMs = int64(3_600_000)
-	byHour := make(map[int64]float64, len(rows))
+	type oiPoint struct {
+		coin float64
+		usd  float64
+	}
+	byHour := make(map[int64]oiPoint, len(rows))
 	for _, r := range rows {
-		val, err := strconv.ParseFloat(r.SumOpenInterest, 64)
-		if err != nil || val <= 0 {
+		coin, err1 := strconv.ParseFloat(r.SumOpenInterest, 64)
+		usd, err2 := strconv.ParseFloat(r.SumOpenInterestValue, 64)
+		if err1 != nil || coin <= 0 {
 			continue
 		}
+		if err2 != nil {
+			usd = 0
+		}
 		h := (r.Timestamp / hourMs) * hourMs
-		byHour[h] = val
+		byHour[h] = oiPoint{coin: coin, usd: usd}
 	}
 
-	// Prefer the exact bar open hour; Binance openInterestHist may label the latest closed hour as openTime or openTime+1h.
 	targetHour := latestBarOpenMs
 	if _, ok := byHour[targetHour]; !ok {
 		if _, okNext := byHour[latestBarOpenMs+hourMs]; okNext {
 			targetHour = latestBarOpenMs + hourMs
 		}
 	}
-	curOI, okCur := byHour[targetHour]
-	prevOI, okPrev := byHour[targetHour-4*hourMs]
-	if okCur && okPrev && prevOI > 0 {
-		return curOI/prevOI - 1.0, nil
+	cur, okCur := byHour[targetHour]
+	if okCur {
+		if p4, ok4 := byHour[targetHour-4*hourMs]; ok4 && p4.coin > 0 {
+			oiChg4h = cur.coin/p4.coin - 1.0
+		}
+		if p24, ok24 := byHour[targetHour-24*hourMs]; ok24 && p24.coin > 0 {
+			oiChg24h = cur.coin/p24.coin - 1.0
+		}
+		if cur.usd > 0 && vol24hUSD > 0 {
+			volToOI = vol24hUSD / cur.usd
+		}
+		return
 	}
 
-	// Fallback: compare latest settled bucket vs 4 hours earlier if exact hour bucket differs slightly.
-	latest := rows[len(rows)-1]
-	curVal, err1 := strconv.ParseFloat(latest.SumOpenInterest, 64)
-	prevVal, err2 := strconv.ParseFloat(rows[len(rows)-5].SumOpenInterest, 64)
-	if err1 != nil || err2 != nil || prevVal <= 0 {
-		return 0, fmt.Errorf("invalid OI values for %s", symbol)
+	// Fallback if timestamp buckets do not align cleanly.
+	n := len(rows)
+	curCoin, err1 := strconv.ParseFloat(rows[n-1].SumOpenInterest, 64)
+	curUSD, _ := strconv.ParseFloat(rows[n-1].SumOpenInterestValue, 64)
+	if err1 != nil || curCoin <= 0 {
+		return
 	}
-	return curVal/prevVal - 1.0, nil
+	if n >= 5 {
+		if prev4, e := strconv.ParseFloat(rows[n-5].SumOpenInterest, 64); e == nil && prev4 > 0 {
+			oiChg4h = curCoin/prev4 - 1.0
+		}
+	}
+	if n >= 25 {
+		if prev24, e := strconv.ParseFloat(rows[n-25].SumOpenInterest, 64); e == nil && prev24 > 0 {
+			oiChg24h = curCoin/prev24 - 1.0
+		}
+	}
+	if curUSD > 0 && vol24hUSD > 0 {
+		volToOI = vol24hUSD / curUSD
+	}
+	return
+}
+
+func fetchPremiumClose(ctx context.Context, symbol string, latestOpenMs, nowMs int64) float64 {
+	url := fmt.Sprintf("%s/fapi/v1/premiumIndexKlines?symbol=%s&interval=1h&limit=4", binanceFapiBase, symbol)
+	bars, err := fetchBinanceKlinesCtx(ctx, url)
+	if err != nil {
+		return math.NaN()
+	}
+	closed := dropUnclosed1hBar(bars, nowMs)
+	if len(closed) == 0 {
+		return math.NaN()
+	}
+	for i := len(closed) - 1; i >= 0; i-- {
+		if closed[i].OpenTime == latestOpenMs {
+			return closed[i].Close
+		}
+	}
+	return closed[len(closed)-1].Close
+}
+
+func fetchSpotPerpRatio4h(ctx context.Context, spotSymbol string, last4Perp []Kline, perp4hUSD float64, nowMs int64) float64 {
+	if len(last4Perp) < 4 || perp4hUSD <= 0 {
+		return 0
+	}
+	url := fmt.Sprintf("%s/api/v3/klines?symbol=%s&interval=1h&limit=8", binanceSpotBase, spotSymbol)
+	spotBars, err := fetchBinanceKlinesCtx(ctx, url)
+	if err != nil {
+		return math.NaN()
+	}
+	closed := dropUnclosed1hBar(spotBars, nowMs)
+	if len(closed) == 0 {
+		return 0
+	}
+	spotByOpen := make(map[int64]float64, len(closed))
+	for _, b := range closed {
+		spotByOpen[b.OpenTime] = b.QuoteVolume
+	}
+	var spot4h float64
+	for _, pb := range last4Perp {
+		spot4h += spotByOpen[pb.OpenTime]
+	}
+	return spot4h / perp4hUSD
+}
+
+func fetchBinanceKlinesCtx(ctx context.Context, url string) ([]Kline, error) {
+	var raw [][]interface{}
+	if err := fetchJSONCtx(ctx, url, &raw); err != nil {
+		return nil, err
+	}
+	klines := make([]Kline, 0, len(raw))
+	for _, item := range raw {
+		if len(item) < 11 {
+			continue
+		}
+		openTimeF, ok0 := item[0].(float64)
+		closeTimeF, ok6 := item[6].(float64)
+		if !ok0 || !ok6 {
+			continue
+		}
+		k := Kline{
+			OpenTime:            int64(openTimeF),
+			Open:                parseKlineFloat(item[1]),
+			High:                parseKlineFloat(item[2]),
+			Low:                 parseKlineFloat(item[3]),
+			Close:               parseKlineFloat(item[4]),
+			Volume:              parseKlineFloat(item[5]),
+			CloseTime:           int64(closeTimeF),
+			QuoteVolume:         parseKlineFloat(item[7]),
+			TakerBuyBaseVolume:  parseKlineFloat(item[9]),
+			TakerBuyQuoteVolume: parseKlineFloat(item[10]),
+		}
+		klines = append(klines, k)
+	}
+	return klines, nil
+}
+
+func parseKlineFloat(v interface{}) float64 {
+	switch x := v.(type) {
+	case string:
+		f, _ := strconv.ParseFloat(x, 64)
+		return f
+	case float64:
+		return x
+	default:
+		return 0
+	}
 }
 
 func fetchJSONCtx(ctx context.Context, url string, dst interface{}) error {

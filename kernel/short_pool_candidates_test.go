@@ -12,28 +12,36 @@ func setupShortPoolFixture(t *testing.T) {
 	t.Helper()
 	now := time.Date(2026, 12, 16, 15, 0, 0, 0, time.UTC)
 	market.SetShortPoolSnapshotForTest(&market.ShortPoolSnapshot{
-		UpdatedAt:    now,
-		NextUpdateAt: now.Add(time.Hour),
-		WindowHours:  6,
-		ScannedCount: 40,
+		UpdatedAt:      now,
+		NextUpdateAt:   now.Add(time.Hour),
+		WindowHours:    6,
+		ScannedCount:   40,
+		ModelVersion:   "meta_lgbm_v1_test",
+		ModelThreshold: 0.344788,
 		Candidates: []market.ShortPoolCandidate{
 			{
-				Symbol:         "SQUEEZE1USDT",
-				Strategy:       "squeeze_exhaustion",
-				StrategyLabel:  "负费率逼空衰竭",
-				TriggeredAt:    now,
-				TriggerPrice:   1.2345,
-				CurrentPrice:   1.2200,
-				ChangeSincePct: -1.17,
-				RelBTC24hPct:   18.4,
-				RelBTC4hPct:    3.1,
-				FundingRatePct: -0.045,
-				TakerBuy1hPct:  41.2,
+				Symbol:             "SQUEEZE1USDT",
+				Strategy:           market.ShortPoolStrategyMetaSqueeze,
+				StrategyLabel:      "ML逼空衰竭",
+				MetaScore:          0.421,
+				TriggeredAt:        now,
+				TriggerPrice:       1.2345,
+				CurrentPrice:       1.2200,
+				ChangeSincePct:     -1.17,
+				RelBTC24hPct:       18.4,
+				RelBTC4hPct:        3.1,
+				SpotPerpRatio4hPct: 12.5,
+				High24hDrawdownPct: -4.2,
+				FundingRatePct:     -0.045,
+				OIChg4hPct:         5.1,
+				OIChg24hPct:        14.8,
+				TakerBuy1hPct:      41.2,
 			},
 			{
 				Symbol:         "EXCLUDEDUSDT",
-				Strategy:       "squeeze_exhaustion",
-				StrategyLabel:  "负费率逼空衰竭",
+				Strategy:       market.ShortPoolStrategyMetaSqueeze,
+				StrategyLabel:  "ML逼空衰竭",
+				MetaScore:      0.398,
 				TriggeredAt:    now,
 				TriggerPrice:   2.0,
 				CurrentPrice:   1.98,
@@ -41,8 +49,9 @@ func setupShortPoolFixture(t *testing.T) {
 			},
 			{
 				Symbol:         "WEAK2USDT",
-				Strategy:       "weak_new_short",
-				StrategyLabel:  "弱势新空",
+				Strategy:       market.ShortPoolStrategyMetaSqueeze,
+				StrategyLabel:  "ML逼空衰竭",
+				MetaScore:      0.372,
 				TriggeredAt:    now,
 				TriggerPrice:   0.50,
 				CurrentPrice:   0.495,
@@ -51,8 +60,9 @@ func setupShortPoolFixture(t *testing.T) {
 			},
 			{
 				Symbol:         "EXTRA3USDT",
-				Strategy:       "weak_new_short",
-				StrategyLabel:  "弱势新空",
+				Strategy:       market.ShortPoolStrategyMetaSqueeze,
+				StrategyLabel:  "ML逼空衰竭",
+				MetaScore:      0.450,
 				TriggeredAt:    now.Add(-time.Hour),
 				TriggerPrice:   3.0,
 				CurrentPrice:   2.75,
@@ -149,10 +159,10 @@ func TestShortPool_PromptRenderingIncludesMetaLine(t *testing.T) {
 		},
 	}
 	prompt := eng.BuildUserPrompt(ctx)
-	if !strings.Contains(prompt, "(Short Pool: 负费率逼空衰竭)") {
+	if !strings.Contains(prompt, "(Short Pool: ML逼空衰竭)") {
 		t.Fatalf("expected short pool source tag in prompt:\n%s", prompt)
 	}
-	if !strings.Contains(prompt, "[Short Pool] 负费率逼空衰竭 | Triggered 15:00 UTC @") {
+	if !strings.Contains(prompt, "[Short Pool ML] ML逼空衰竭 (score: 42.1%) | Triggered 15:00 UTC @") {
 		t.Fatalf("expected factual short pool metadata line in prompt:\n%s", prompt)
 	}
 }
