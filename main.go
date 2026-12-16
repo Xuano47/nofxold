@@ -8,6 +8,7 @@ import (
 	"nofx/experience"
 	"nofx/logger"
 	"nofx/manager"
+	"nofx/market"
 	"nofx/store"
 	"os"
 	"os/signal"
@@ -95,6 +96,9 @@ func main() {
 	// logger.Info("📊 WebSocket market monitor started")
 	// time.Sleep(500 * time.Millisecond)
 	logger.Info("📊 Using CoinAnk API for all market data (WebSocket cache disabled)")
+
+	// Start hourly Binance Short Pool scanner (warmups immediately, then scans at HH:01 UTC)
+	market.StartShortPoolScheduler()
 
 	// Create TraderManager
 	traderManager := manager.NewTraderManager()

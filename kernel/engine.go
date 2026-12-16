@@ -76,8 +76,9 @@ type AccountInfo struct {
 
 // CandidateCoin candidate coin (from coin pool)
 type CandidateCoin struct {
-	Symbol  string   `json:"symbol"`
-	Sources []string `json:"sources"` // Sources: "ai500" and/or "oi_top"
+	Symbol        string                     `json:"symbol"`
+	Sources       []string                   `json:"sources"` // Sources: "static" and/or "short_pool"
+	ShortPoolMeta *market.ShortPoolCandidate `json:"short_pool_meta,omitempty"`
 }
 
 // OITopData open interest growth top data (for AI decision reference)
@@ -391,10 +392,11 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 			continue
 		}
 
-		// Liquidity filter (skip for xyz dex assets - they don't have OI data from Binance)
+		// Liquidity filter (skip for existing positions, xyz dex assets, and validated short pool picks)
 		isExistingPosition := positionSymbols[coin.Symbol]
 		isXyzAsset := market.IsXyzDexAsset(coin.Symbol)
-		if !isExistingPosition && !isXyzAsset && data.OpenInterest != nil && data.CurrentPrice > 0 {
+		isShortPool := hasSource(coin.Sources, "short_pool")
+		if !isExistingPosition && !isXyzAsset && !isShortPool && data.OpenInterest != nil && data.CurrentPrice > 0 {
 			oiValue := data.OpenInterest.Latest * data.CurrentPrice
 			oiValueInMillions := oiValue / 1_000_000
 			if oiValueInMillions < minOIThresholdMillions {
@@ -478,62 +480,102 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 // Candidate Coins
 // ============================================================================
 
-// GetCandidateCoins gets candidate coins based on strategy configuration
+// GetCandidateCoins gets candidate coins based on strategy configuration without position awareness.
 func (e *StrategyEngine) GetCandidateCoins() ([]CandidateCoin, error) {
-	var candidates []CandidateCoin
-
-	coinSource := e.config.CoinSource
-
-	// Only the manual coin list remains. The AI500 / OI ranking sources came from
-	// a removed third-party data provider, and the Hyperliquid filters were only
-	// reachable through the removed source-type selector — so any legacy config
-	// falls back to its manual coin list instead of erroring out.
-	if t := coinSource.SourceType; t != "static" && t != "" {
-		logger.Infof("⚠️  Coin source type %q is no longer supported, using the manual coin list", t)
-		coinSource.SourceType = "static"
-	}
-
-	switch coinSource.SourceType {
-	case "static":
-		for _, symbol := range coinSource.StaticCoins {
-			symbol = market.Normalize(symbol)
-			candidates = append(candidates, CandidateCoin{
-				Symbol:  symbol,
-				Sources: []string{"static"},
-			})
-		}
-
-		return e.filterExcludedCoins(candidates), nil
-
-	default:
-		return nil, fmt.Errorf("unknown coin source type: %s", coinSource.SourceType)
-	}
+	return e.GetCandidateCoinsWithPositions(nil)
 }
 
-// filterExcludedCoins removes excluded coins from the candidates list
-func (e *StrategyEngine) filterExcludedCoins(candidates []CandidateCoin) []CandidateCoin {
-	if len(e.config.CoinSource.ExcludedCoins) == 0 {
-		return candidates
+// GetCandidateCoinsWithPositions resolves candidate coins for the configured CoinSource:
+// "static" (manual list), "short_pool" (hourly short radar), or "mixed" (manual + short radar).
+// Open positions unconditionally occupy exposure slots (reducing remaining short_pool capacity).
+func (e *StrategyEngine) GetCandidateCoinsWithPositions(positionSymbols []string) ([]CandidateCoin, error) {
+	coinSource := e.config.CoinSource
+	sourceType := strings.ToLower(strings.TrimSpace(coinSource.SourceType))
+	switch sourceType {
+	case "", "static", "short_pool", "mixed":
+		if sourceType == "" {
+			sourceType = "static"
+		}
+	default:
+		// Legacy AI500 / OI ranking / Hyperliquid sources fall back cleanly to static list.
+		logger.Infof("⚠️  Coin source type %q is no longer supported, using the manual coin list", coinSource.SourceType)
+		sourceType = "static"
 	}
 
-	// Build excluded set for O(1) lookup
-	excluded := make(map[string]bool)
-	for _, coin := range e.config.CoinSource.ExcludedCoins {
-		normalized := market.Normalize(coin)
-		excluded[normalized] = true
+	excluded := make(map[string]bool, len(coinSource.ExcludedCoins))
+	for _, coin := range coinSource.ExcludedCoins {
+		excluded[market.Normalize(coin)] = true
 	}
 
-	// Filter out excluded coins
-	filtered := make([]CandidateCoin, 0, len(candidates))
-	for _, c := range candidates {
-		if !excluded[c.Symbol] {
-			filtered = append(filtered, c)
-		} else {
-			logger.Infof("🚫 Excluded coin: %s", c.Symbol)
+	posSet := make(map[string]bool, len(positionSymbols))
+	for _, sym := range positionSymbols {
+		norm := market.Normalize(sym)
+		if norm != "" {
+			posSet[norm] = true
 		}
 	}
 
-	return filtered
+	limit := coinSource.GetShortPoolLimit()
+	shortSlots := limit - len(posSet)
+	if shortSlots < 0 {
+		shortSlots = 0
+	}
+
+	var shortSnap *market.ShortPoolSnapshot
+	shortBySymbol := make(map[string]market.ShortPoolCandidate)
+	if sourceType == "short_pool" || sourceType == "mixed" {
+		s := market.GetShortPoolSnapshot()
+		shortSnap = &s
+		for _, c := range s.Candidates {
+			shortBySymbol[market.Normalize(c.Symbol)] = c
+		}
+	}
+
+	candidates := make([]CandidateCoin, 0)
+	added := make(map[string]bool)
+
+	if sourceType == "static" || sourceType == "mixed" {
+		for _, rawSym := range coinSource.StaticCoins {
+			sym := market.Normalize(rawSym)
+			if sym == "" || excluded[sym] || added[sym] {
+				continue
+			}
+			added[sym] = true
+			cc := CandidateCoin{
+				Symbol:  sym,
+				Sources: []string{"static"},
+			}
+			if sp, ok := shortBySymbol[sym]; ok {
+				spCopy := sp
+				cc.Sources = append(cc.Sources, "short_pool")
+				cc.ShortPoolMeta = &spCopy
+			}
+			candidates = append(candidates, cc)
+		}
+	}
+
+	if (sourceType == "short_pool" || sourceType == "mixed") && shortSnap != nil && shortSlots > 0 {
+		taken := 0
+		for _, sp := range shortSnap.Candidates {
+			if taken >= shortSlots {
+				break
+			}
+			sym := market.Normalize(sp.Symbol)
+			if sym == "" || excluded[sym] || posSet[sym] || added[sym] {
+				continue
+			}
+			spCopy := sp
+			added[sym] = true
+			candidates = append(candidates, CandidateCoin{
+				Symbol:        sym,
+				Sources:       []string{"short_pool"},
+				ShortPoolMeta: &spCopy,
+			})
+			taken++
+		}
+	}
+
+	return candidates, nil
 }
 
 func (e *StrategyEngine) FetchMarketData(symbol string) (*market.Data, error) {
@@ -998,8 +1040,11 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 		}
 		displayedCount++
 
-		sourceTags := e.formatCoinSourceTag(coin.Sources)
+		sourceTags := e.formatCoinSourceTag(coin)
 		sb.WriteString(fmt.Sprintf("### %d. %s%s\n\n", displayedCount, coin.Symbol, sourceTags))
+		if coin.ShortPoolMeta != nil {
+			sb.WriteString(formatShortPoolMetaLine(coin.ShortPoolMeta) + "\n")
+		}
 		sb.WriteString(e.formatMarketData(marketData))
 		sb.WriteString("\n")
 	}
@@ -1128,14 +1173,55 @@ func (e *StrategyEngine) formatPositionInfo(index int, pos PositionInfo, ctx *Co
 	return sb.String()
 }
 
-func (e *StrategyEngine) formatCoinSourceTag(sources []string) string {
-	// Coin sources are the manual list only now, so this is the only tag that
-	// can still appear — the AI500 / OI ranking / Hyperliquid combinations were
-	// removed with the source-type picker.
-	if len(sources) == 1 && sources[0] == "static" {
-		return " (Manual selection)"
+func hasSource(sources []string, target string) bool {
+	for _, s := range sources {
+		if s == target {
+			return true
+		}
 	}
-	return ""
+	return false
+}
+
+func (e *StrategyEngine) formatCoinSourceTag(coin CandidateCoin) string {
+	hasStatic := hasSource(coin.Sources, "static")
+	hasShort := hasSource(coin.Sources, "short_pool")
+	strategyLabel := ""
+	if coin.ShortPoolMeta != nil && coin.ShortPoolMeta.StrategyLabel != "" {
+		strategyLabel = ": " + coin.ShortPoolMeta.StrategyLabel
+	}
+	switch {
+	case hasStatic && hasShort:
+		return fmt.Sprintf(" (Manual + Short Pool%s)", strategyLabel)
+	case hasShort:
+		return fmt.Sprintf(" (Short Pool%s)", strategyLabel)
+	case hasStatic:
+		return " (Manual selection)"
+	default:
+		return ""
+	}
+}
+
+func formatShortPoolMetaLine(meta *market.ShortPoolCandidate) string {
+	if meta == nil {
+		return ""
+	}
+	extTag := ""
+	if meta.ExtendedDrop {
+		extTag = " | [Extended Drop <= -6%]"
+	}
+	return fmt.Sprintf(
+		"[Short Pool] %s | Triggered %s @ %s (since: %+.2f%%) | 24h vs BTC: %+.2f%% | 4h vs BTC: %+.2f%% | Funding: %+.4f%% | 4h OI: %+.2f%% | 1h TakerBuy: %.1f%%%s",
+		meta.StrategyLabel,
+		meta.TriggeredAt.UTC().Format("15:04 UTC"),
+		fmtPrice(meta.TriggerPrice),
+		meta.ChangeSincePct,
+		meta.RelBTC24hPct,
+		meta.RelBTC4hPct,
+		meta.FundingRatePct,
+		meta.OIChg4hPct,
+		meta.TakerBuy1hPct,
+		extTag,
+	)
 }
 
 // ============================================================================

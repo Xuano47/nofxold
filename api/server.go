@@ -164,6 +164,8 @@ func (s *Server) setupRoutes() {
 			protected.GET("/strategies/default-config", s.handleGetDefaultStrategyConfig)
 			protected.POST("/strategies/preview-prompt", s.handlePreviewPrompt)
 			protected.POST("/strategies/test-run", s.handleStrategyTestRun)
+			protected.GET("/short-pool", s.handleGetShortPool)
+			protected.POST("/short-pool/refresh", s.handleRefreshShortPool)
 			protected.GET("/strategies/:id", s.handleGetStrategy)
 			protected.POST("/strategies", s.handleCreateStrategy)
 			protected.PUT("/strategies/:id", s.handleUpdateStrategy)

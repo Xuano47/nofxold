@@ -878,11 +878,11 @@ func (at *AutoTrader) runCycle() error {
 	// NOTE: Must be called BEFORE candidate coins check to ensure equity is always recorded
 	at.saveEquitySnapshot(ctx)
 
-	// 如果没有候选币种，记录但不报错
-	if len(ctx.CandidateCoins) == 0 {
-		logger.Infof("ℹ️  No candidate coins available, skipping this cycle")
-		record.Success = true // 不是错误，只是没有候选币
-		record.ExecutionLog = append(record.ExecutionLog, "No candidate coins available, cycle skipped")
+	// 如果既没有候选币种也没有当前持仓，记录但不报错；只要有持仓就必须继续跑周期做风控
+	if len(ctx.CandidateCoins) == 0 && len(ctx.Positions) == 0 {
+		logger.Infof("ℹ️  No candidate coins or open positions available, skipping this cycle")
+		record.Success = true // 不是错误，只是没有候选币与持仓
+		record.ExecutionLog = append(record.ExecutionLog, "No candidate coins or open positions available, cycle skipped")
 		record.AccountState = store.AccountSnapshot{
 			TotalBalance:          ctx.Account.TotalEquity,
 			AvailableBalance:      ctx.Account.AvailableBalance,
@@ -1251,18 +1251,22 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 	}
 	at.positionMemoryMutex.Unlock()
 
-	// 3. Use strategy engine to get candidate coins (must have strategy engine)
+	// 3. Use strategy engine to get candidate coins (pass active positions so they occupy exposure slots first)
 	var candidateCoins []kernel.CandidateCoin
 	if at.strategyEngine == nil {
 		logger.Infof("⚠️ [%s] No strategy engine configured, skipping candidate coins", at.name)
 	} else {
-		coins, err := at.strategyEngine.GetCandidateCoins()
+		activePosSymbols := make([]string, 0, len(positionInfos))
+		for _, p := range positionInfos {
+			activePosSymbols = append(activePosSymbols, p.Symbol)
+		}
+		coins, err := at.strategyEngine.GetCandidateCoinsWithPositions(activePosSymbols)
 		if err != nil {
 			// Log warning but don't fail - equity snapshot should still be saved
 			logger.Infof("⚠️ [%s] Failed to get candidate coins: %v (will use empty list)", at.name, err)
 		} else {
 			candidateCoins = coins
-			logger.Infof("📋 [%s] Strategy engine fetched candidate coins: %d", at.name, len(candidateCoins))
+			logger.Infof("📋 [%s] Strategy engine fetched candidate coins: %d (active positions: %d)", at.name, len(candidateCoins), len(activePosSymbols))
 		}
 	}
 

@@ -383,9 +383,17 @@ export function TraderConfigModal({
                   </p>
                   <div className="grid grid-cols-2 gap-2 text-xs text-slate-500">
                     <div>
-                      {t('coinSource', language)}: {selectedStrategy.config.coin_source.source_type === 'static' ? '固定币种' :
-                        selectedStrategy.config.coin_source.source_type === 'ai500' ? 'AI500' :
-                        selectedStrategy.config.coin_source.source_type === 'oi_top' ? 'OI Top' : '混合'}
+                      {t('coinSource', language)}: {(() => {
+                        const cs = selectedStrategy.config.coin_source
+                        const limit = cs.short_pool_limit || 5
+                        if (cs.source_type === 'short_pool') {
+                          return language === 'zh' ? `做空推荐 (上限 ${limit})` : `Short Pool (Limit ${limit})`
+                        }
+                        if (cs.source_type === 'mixed') {
+                          return language === 'zh' ? `混合交易对 (做空上限 ${limit})` : `Mixed (Short Limit ${limit})`
+                        }
+                        return language === 'zh' ? '固定交易对' : 'Static Pairs'
+                      })()}
                     </div>
                     <div>
                       {t('marginLimit', language)}: {((selectedStrategy.config.risk_control?.max_margin_usage || 0.9) * 100).toFixed(0)}%
