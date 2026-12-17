@@ -393,15 +393,14 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
 
 ## 已知问题
 
-1. **小众交易所与 CoinAnk 兜底**
-   Binance、OKX、Gate 现均已直连各自原生行情与增量同步（仅 Gate 不支持的 `3m` 周期及三所均未上架的币种会回退 CoinAnk 兜底）；其余小众交易所仍主要依赖 24 小时窗口去重同步与 CoinAnk 兜底。
+1. **支持交易所收口与 CoinAnk 兜底**
+   现正式维护 **5 大主力交易所**：**Binance、OKX、Gate、Bitget、Hyperliquid**（已移除未完整适配强制止损与同步逻辑的 5 个长尾交易所代码）。行情优先直连原生公开接口，仅 Gate 不支持的 `3m` 周期及原生未上架标的回退 CoinAnk 免费中转；Bitget 与 Hyperliquid 的成交同步仍采用 24 小时窗口去重（Binance/OKX/Gate 为水位线增量同步）。
 
 2. **止损挂单失败会触发“开仓即平仓”**
    开仓后若交易所侧 `SetStopLoss` 因瞬时网络抖动失败，会立即紧急平掉刚开的仓位。若交易所止损接口持续不稳，可能出现“开→即平→再开”的反复，白交手续费与滑点。建议在止损接口可靠的环境使用；可关注日志中 `failed to set mandatory stop loss` 的出现频率。
 
-3. **指标周期输入不生效（UI 装饰性配置，暂不修改）**
-   策略 UI 中的 RSI / EMA / ATR / BOLL 周期输入框（默认 `7,14`、`20,50`、`14`、`20`）只影响提示词里的一行描述文字（`(periods: ...)`），**实际计算全部硬编码**：EMA20/EMA50、RSI7/RSI14、ATR14、BOLL(20,2)、MACD(12,26,9)，调用点集中在 `market/data.go` 的 `calculateTimeframeSeries` / `calculateIntradaySeries` / `calculateLongerTermData`。填写非默认周期不会改变计算结果，且提示词描述会与实际数据不一致——**建议保持默认值**。
-   将来若要支持自定义周期：底层 `calculateEMA` / `calculateRSI` / `calculateATR` / `calculateBOLL` 已支持传入 period 参数，主要工作是把策略配置透传到这些调用点，并同步改造展示标签与数据结构（`TimeframeSeriesData` 中 `RSI7Values` / `RSI14Values` / `EMA20Values` 等为固定字段，需改为动态结构）。
+3. **指标周期为内置固定默认参数（只读展示）**
+   策略 UI 的技术指标卡片现统一以**只读固定周期**展示后端实际口径：EMA（`20, 50`）、MACD（`12, 26, 9`）、RSI（`7, 14`）、ATR（`14`）、BOLL（`20, 2`），不再提供会误导用户的假周期输入框。
 
 ---
 

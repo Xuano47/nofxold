@@ -86,25 +86,15 @@ export const getExchangeIcon = (
   const lowerType = exchangeType.toLowerCase()
   const type = lowerType.includes('binance')
     ? 'binance'
-    : lowerType.includes('bybit')
-      ? 'bybit'
-      : lowerType.includes('okx')
-        ? 'okx'
-        : lowerType.includes('bitget')
-          ? 'bitget'
-          : lowerType.includes('gate')
-            ? 'gate'
-            : lowerType.includes('kucoin')
-              ? 'kucoin'
-              : lowerType.includes('hyperliquid')
-                ? 'hyperliquid'
-                : lowerType.includes('aster')
-                  ? 'aster'
-                  : lowerType.includes('lighter')
-                    ? 'lighter'
-                    : lowerType.includes('indodax')
-                      ? 'indodax'
-                      : lowerType
+    : lowerType.includes('okx')
+      ? 'okx'
+      : lowerType.includes('bitget')
+        ? 'bitget'
+        : lowerType.includes('gate')
+          ? 'gate'
+          : lowerType.includes('hyperliquid')
+            ? 'hyperliquid'
+            : lowerType
 
   const iconProps = {
     width: props.width || 24,

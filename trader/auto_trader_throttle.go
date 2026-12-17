@@ -23,16 +23,6 @@ const (
 	earlyCloseTakeProfitBypassPct = 8.0
 )
 
-// usesVergexSignalPolicy reports whether the strategy draws coins from the
-// paid Vergex signal source. The free build never uses it, so this is
-// effectively always false here; the check is kept so the throttle logic
-// stays faithful to the upstream implementation and degrades gracefully.
-func (at *AutoTrader) usesVergexSignalPolicy() bool {
-	return at != nil &&
-		at.config.StrategyConfig != nil &&
-		strings.EqualFold(strings.TrimSpace(at.config.StrategyConfig.CoinSource.SourceType), "vergex_signal")
-}
-
 // positionPricePnLPct converts the margin-based UnrealizedPnLPct reported for
 // a position into the underlying price-move percentage.
 func positionPricePnLPct(pos *kernel.PositionInfo) float64 {
@@ -155,7 +145,7 @@ func (at *AutoTrader) openThrottleReason(decision kernel.Decision, ctx *kernel.C
 	}
 
 	// If closed within cooldown window, block all re-entries (all directions locked)
-	if cooldownDuration > 0 && !at.usesVergexSignalPolicy() {
+	if cooldownDuration > 0 {
 		cutoff := time.Now().Add(-cooldownDuration)
 		if order := at.findRecentCloseOrder(symbol, cutoff); order != nil {
 			age := time.Since(time.UnixMilli(order.CreatedAt))
@@ -179,12 +169,6 @@ func (at *AutoTrader) openThrottleReason(decision kernel.Decision, ctx *kernel.C
 }
 
 func (at *AutoTrader) closeThrottleReason(decision kernel.Decision, ctx *kernel.Context) string {
-	// Vergex positions are closed by the direction state machine. A changed or
-	// vanished board signal must exit immediately, independent of hold duration.
-	if at.usesVergexSignalPolicy() {
-		return ""
-	}
-
 	minHoldMins := 0
 	if at != nil && at.config.StrategyConfig != nil {
 		minHoldMins = at.config.StrategyConfig.RiskControl.GetEffectiveMinHoldMinutes()

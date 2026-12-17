@@ -104,8 +104,6 @@ export interface TraderInfo {
   strategy_id?: string
   strategy_name?: string
   custom_prompt?: string
-  use_ai500?: boolean
-  use_oi_top?: boolean
   system_prompt_template?: string
 }
 
@@ -122,30 +120,21 @@ export interface AIModel {
 
 export interface Exchange {
   id: string                     // UUID (empty for supported exchange templates)
-  exchange_type: string          // "binance", "bybit", "okx", "hyperliquid", "aster", "lighter"
+  exchange_type: string          // "binance", "okx", "bitget", "gate", "hyperliquid"
   account_name: string           // User-defined account name
   name: string                   // Display name
   type: 'cex' | 'dex'
   enabled: boolean
   apiKey?: string
   secretKey?: string
-  passphrase?: string            // OKX specific
+  passphrase?: string            // OKX / Bitget specific
   testnet?: boolean
   // Hyperliquid specific
   hyperliquidWalletAddr?: string
-  // Aster specific
-  asterUser?: string
-  asterSigner?: string
-  asterPrivateKey?: string
-  // LIGHTER specific
-  lighterWalletAddr?: string
-  lighterPrivateKey?: string
-  lighterApiKeyPrivateKey?: string
-  lighterApiKeyIndex?: number
 }
 
 export interface CreateExchangeRequest {
-  exchange_type: string          // "binance", "bybit", "okx", "hyperliquid", "aster", "lighter"
+  exchange_type: string          // "binance", "okx", "bitget", "gate", "hyperliquid"
   account_name: string           // User-defined account name
   enabled: boolean
   api_key?: string
@@ -153,13 +142,6 @@ export interface CreateExchangeRequest {
   passphrase?: string
   testnet?: boolean
   hyperliquid_wallet_addr?: string
-  aster_user?: string
-  aster_signer?: string
-  aster_private_key?: string
-  lighter_wallet_addr?: string
-  lighter_private_key?: string
-  lighter_api_key_private_key?: string
-  lighter_api_key_index?: number
 }
 
 export interface CreateTraderRequest {
@@ -179,8 +161,6 @@ export interface CreateTraderRequest {
   custom_prompt?: string
   override_base_prompt?: boolean
   system_prompt_template?: string
-  use_ai500?: boolean
-  use_oi_top?: boolean
 }
 
 export interface UpdateModelConfigRequest {
@@ -206,15 +186,6 @@ export interface UpdateExchangeConfigRequest {
       testnet?: boolean
       // Hyperliquid 特定字段
       hyperliquid_wallet_addr?: string
-      // Aster 特定字段
-      aster_user?: string
-      aster_signer?: string
-      aster_private_key?: string
-      // LIGHTER 特定字段
-      lighter_wallet_addr?: string
-      lighter_private_key?: string
-      lighter_api_key_private_key?: string
-      lighter_api_key_index?: number
     }
   }
 }
@@ -259,8 +230,6 @@ export interface TraderConfigData {
   custom_prompt?: string
   override_base_prompt?: boolean
   system_prompt_template?: string
-  use_ai500?: boolean
-  use_oi_top?: boolean
 }
 
 // Strategy Studio Types
@@ -357,10 +326,6 @@ export interface CoinSourceConfig {
   static_coins?: string[];
   short_pool_limit?: number; // AI 暴露上限（后台池子不设上限；已有持仓无条件占名额）
   excluded_coins?: string[];   // 排除的币种列表
-  use_ai500: boolean;
-  ai500_limit?: number;
-  use_oi_top: boolean;
-  oi_top_limit?: number;
   use_oi_low: boolean;
   oi_low_limit?: number;
 }

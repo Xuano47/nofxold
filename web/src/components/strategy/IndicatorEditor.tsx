@@ -416,13 +416,13 @@ export function IndicatorEditor({
           {/* Indicator Grid */}
           <div className="grid grid-cols-2 gap-2">
             {[
-              { key: 'enable_ema', label: 'ema', desc: 'emaDesc', color: '#2563EB', periodKey: 'ema_periods', defaultPeriods: '20,50' },
-              { key: 'enable_macd', label: 'macd', desc: 'macdDesc', color: '#8B5CF6' },
-              { key: 'enable_rsi', label: 'rsi', desc: 'rsiDesc', color: '#DC2626', periodKey: 'rsi_periods', defaultPeriods: '7,14' },
-              { key: 'enable_atr', label: 'atr', desc: 'atrDesc', color: '#0284C7', periodKey: 'atr_periods', defaultPeriods: '14' },
-              { key: 'enable_boll', label: 'boll', desc: 'bollDesc', color: '#DB2777', periodKey: 'boll_periods', defaultPeriods: '20' },
+              { key: 'enable_ema', label: 'ema', desc: 'emaDesc', color: '#2563EB', fixedPeriods: '20, 50' },
+              { key: 'enable_macd', label: 'macd', desc: 'macdDesc', color: '#8B5CF6', fixedPeriods: '12, 26, 9' },
+              { key: 'enable_rsi', label: 'rsi', desc: 'rsiDesc', color: '#DC2626', fixedPeriods: '7, 14' },
+              { key: 'enable_atr', label: 'atr', desc: 'atrDesc', color: '#0284C7', fixedPeriods: '14' },
+              { key: 'enable_boll', label: 'boll', desc: 'bollDesc', color: '#DB2777', fixedPeriods: '20, 2' },
               { key: 'enable_order_flow', label: 'orderFlow', desc: 'orderFlowDesc', color: '#F59E0B' },
-            ].map(({ key, label, desc, color, periodKey, defaultPeriods }) => (
+            ].map(({ key, label, desc, color, fixedPeriods }) => (
               <div
                 key={key}
                 className="p-2.5 rounded-lg transition-all"
@@ -445,22 +445,14 @@ export function IndicatorEditor({
                   />
                 </div>
                 <p className="text-[10px] mb-1.5 text-slate-500">{t(desc)}</p>
-                {periodKey && config[key as keyof IndicatorConfig] && (
-                  <input
-                    type="text"
-                    value={(config[periodKey as keyof IndicatorConfig] as number[])?.join(',') || defaultPeriods}
-                    onChange={(e) => {
-                      if (disabled) return
-                      const periods = e.target.value
-                        .split(',')
-                        .map((s) => parseInt(s.trim()))
-                        .filter((n) => !isNaN(n) && n > 0)
-                      onChange({ ...config, [periodKey]: periods })
-                    }}
-                    disabled={disabled}
-                    placeholder={defaultPeriods}
-                    className="w-full px-2 py-1 rounded text-[10px] text-center bg-white border border-[#E2E8F0] text-slate-900 focus:border-blue-500 focus:outline-none"
-                  />
+                {fixedPeriods && config[key as keyof IndicatorConfig] && (
+                  <div className="flex items-center justify-between gap-1.5 px-2 py-1 rounded text-[10px] bg-slate-50 border border-[#E2E8F0] text-slate-600">
+                    <span className="inline-flex items-center gap-1 text-slate-500">
+                      <Lock className="w-2.5 h-2.5" />
+                      {language === 'zh' ? '固定周期' : 'Fixed'}
+                    </span>
+                    <span className="font-mono font-semibold text-slate-800">{fixedPeriods}</span>
+                  </div>
                 )}
               </div>
             ))}
