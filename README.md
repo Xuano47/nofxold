@@ -45,6 +45,15 @@ docker compose up -d --build                 # 改代码后本地重新构建
 
 生产环境建议启用 HTTPS（`.env` 中 `TRANSPORT_ENCRYPTION=true`，配合 Cloudflare / Caddy / Nginx 反代）。
 
+### 交易所持仓模式要求（开跑前必看）
+
+不同交易所的合约持仓模式实现不同，启动交易员前请先确认账户处于**空仓**状态并核对对应模式：
+
+- **Bitget**：**必须使用单向持仓（One-Way Mode）**。系统启动时会自动尝试切换 `one_way_mode`，开平仓均按单向持仓参数下单（不兼容双向持仓）；若账户当前有持仓会导致自动切换失败，请先空仓并在 Bitget 合约设置中手动切为单向持仓。
+- **Binance**：使用**双向持仓（Hedge Mode）**（启动时自动切换 `DualSide=true`）。
+- **OKX**：支持自动识别（默认 `long_short_mode` 双向持仓，兼容 `net_mode` 单向持仓）。
+- **Hyperliquid**：原生仅支持单向持仓。
+
 ---
 
 ## 核心特性
