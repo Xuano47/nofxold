@@ -235,8 +235,8 @@ export function CoinSourceEditor({
             <Info className="w-3.5 h-3.5 mt-0.5 shrink-0 text-nofx-gold" />
             <span>
               {isZh
-                ? '做多池：暂无合适的做多阿尔法形态（90 天全市场抗聚集回测均未稳定跑赢正期望，暂不提供做多推荐）。做空池采用纯机器学习 Meta-LGBM 模型（负费率逼空衰竭宽漏斗 + 18 维时序/OI/现合约比打分），触发后已跌超 6% 的标的自动降权防追空。'
-                : 'Long Pool: No validated long-side alpha pattern yet (omitted by design). Short Pool uses a pure-ML Meta-LGBM scorer (negative-funding exhaustion funnel + 18 causal price/OI/spot-perp features); drops >= 6% since trigger are deprioritized.'}
+                ? '做多池：未有灵感，请等更新。做空池：采用纯机器学习 Meta-LGBM 模型，每小时整点拉取近 80 根 1h K 线自动扫描评分，滚动保留 6 小时内触发标的（模型由作者不定时重训更新）。'
+                : 'Long Pool: No inspiration yet — stay tuned. Short Pool: Pure-ML Meta-LGBM model that scans the latest 80 1h K-lines every hour on the hour and keeps triggers over a 6h rolling window (model retrained periodically by the author).'}
             </span>
           </div>
 
