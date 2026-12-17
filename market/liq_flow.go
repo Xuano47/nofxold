@@ -717,11 +717,15 @@ func formatCoverageDur(minutes int) string {
 	if minutes < 60 {
 		return fmt.Sprintf("%dm", minutes)
 	}
-	hours := minutes / 60
-	if hours > 24 {
-		hours = 24
+	if minutes >= 1440 {
+		return "24h"
 	}
-	return fmt.Sprintf("%dh", hours)
+	hours := minutes / 60
+	rem := minutes % 60
+	if rem == 0 {
+		return fmt.Sprintf("%dh", hours)
+	}
+	return fmt.Sprintf("%dh%dm", hours, rem)
 }
 
 // FormatLiqFlowPrompt renders realized forced liquidation flows with explicit exchange scope & coverage window.

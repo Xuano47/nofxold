@@ -79,6 +79,19 @@ func TestLiqFlow_WindowAggregationPersistenceAndFormatting(t *testing.T) {
 		t.Fatalf("unexpected <1h warming prompt:\n%s", sWarm)
 	}
 
+	// Formatting: 100m coverage preserves minutes so 1h vs partial(1h40m) is unambiguous
+	s100m := FormatLiqFlowPrompt(&LiqFlowSnapshot{
+		Symbol:      "BTCUSDT",
+		Sources:     []string{"BN", "OKX", "BYB"},
+		CoverageMin: 100,
+		W1h:         LiqFlowWindow{LongUSD: 1_100_000, LongEvents: 95},
+		W4h:         LiqFlowWindow{LongUSD: 1_500_000, LongEvents: 120},
+		W24h:        LiqFlowWindow{LongUSD: 1_500_000, LongEvents: 120},
+	})
+	if s100m != "Liq Flow (BN+OKX+BYB, cov 1h40m): 1h L $1.1M (95) vs S $0.0 (0) [100% L] | partial(1h40m): L $1.5M / S $0.0 (4h/24h warming)" {
+		t.Fatalf("unexpected 100m warming prompt:\n%s", s100m)
+	}
+
 	// Formatting: 6h coverage marks 24h as partial
 	s6h := FormatLiqFlowPrompt(&LiqFlowSnapshot{
 		Symbol:      "BTCUSDT",
