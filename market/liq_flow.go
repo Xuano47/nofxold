@@ -739,6 +739,10 @@ func FormatLiqFlowPrompt(lf *LiqFlowSnapshot) string {
 		return fmt.Sprintf("Liq Flow (%s, cov %s): 0 recorded", srcLabel, covStr)
 	}
 
+	return fmt.Sprintf("Liq Flow (%s, cov %s): %s", srcLabel, covStr, formatLiqFlowWindows(lf, covStr))
+}
+
+func formatLiqFlowWindows(lf *LiqFlowSnapshot, covStr string) string {
 	dom1h := ""
 	tot1h := lf.W1h.LongUSD + lf.W1h.ShortUSD
 	if tot1h > 0 {
@@ -749,11 +753,39 @@ func FormatLiqFlowPrompt(lf *LiqFlowSnapshot) string {
 		}
 	}
 
-	return fmt.Sprintf("Liq Flow (%s, cov %s): 1h L %s (%d) vs S %s (%d)%s | 4h: L %s / S %s | 24h: L %s / S %s",
-		srcLabel, covStr,
-		formatUSDCompact(lf.W1h.LongUSD), lf.W1h.LongEvents,
-		formatUSDCompact(lf.W1h.ShortUSD), lf.W1h.ShortEvents,
-		dom1h,
-		formatUSDCompact(lf.W4h.LongUSD), formatUSDCompact(lf.W4h.ShortUSD),
-		formatUSDCompact(lf.W24h.LongUSD), formatUSDCompact(lf.W24h.ShortUSD))
+	cov := lf.CoverageMin
+	switch {
+	case cov < 60:
+		return fmt.Sprintf("%s L %s (%d) vs S %s (%d)%s (1h/4h/24h warming)",
+			covStr,
+			formatUSDCompact(lf.W1h.LongUSD), lf.W1h.LongEvents,
+			formatUSDCompact(lf.W1h.ShortUSD), lf.W1h.ShortEvents,
+			dom1h)
+	case cov < 240:
+		base := fmt.Sprintf("1h L %s (%d) vs S %s (%d)%s",
+			formatUSDCompact(lf.W1h.LongUSD), lf.W1h.LongEvents,
+			formatUSDCompact(lf.W1h.ShortUSD), lf.W1h.ShortEvents,
+			dom1h)
+		if cov >= 90 {
+			return fmt.Sprintf("%s | partial(%s): L %s / S %s (4h/24h warming)",
+				base, covStr,
+				formatUSDCompact(lf.W24h.LongUSD), formatUSDCompact(lf.W24h.ShortUSD))
+		}
+		return base + " (4h/24h warming)"
+	case cov < 1440:
+		return fmt.Sprintf("1h L %s (%d) vs S %s (%d)%s | 4h: L %s / S %s | 24h(partial %s): L %s / S %s",
+			formatUSDCompact(lf.W1h.LongUSD), lf.W1h.LongEvents,
+			formatUSDCompact(lf.W1h.ShortUSD), lf.W1h.ShortEvents,
+			dom1h,
+			formatUSDCompact(lf.W4h.LongUSD), formatUSDCompact(lf.W4h.ShortUSD),
+			covStr,
+			formatUSDCompact(lf.W24h.LongUSD), formatUSDCompact(lf.W24h.ShortUSD))
+	default:
+		return fmt.Sprintf("1h L %s (%d) vs S %s (%d)%s | 4h: L %s / S %s | 24h: L %s / S %s",
+			formatUSDCompact(lf.W1h.LongUSD), lf.W1h.LongEvents,
+			formatUSDCompact(lf.W1h.ShortUSD), lf.W1h.ShortEvents,
+			dom1h,
+			formatUSDCompact(lf.W4h.LongUSD), formatUSDCompact(lf.W4h.ShortUSD),
+			formatUSDCompact(lf.W24h.LongUSD), formatUSDCompact(lf.W24h.ShortUSD))
+	}
 }

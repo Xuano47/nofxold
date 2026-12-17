@@ -134,7 +134,7 @@ func TestComputeAndFormatDeribitOptionsContext(t *testing.T) {
 		"Options (Deribit, as of 00:00 UTC, exp 18DEC26 in 4.3d):",
 		"Front Expiry (OI 50.0k): MaxPain 48000 | CallWall 50000 (12.0k/30.0k, 40%) | PutWall 45000 (10.0k/20.0k, 50%)",
 		"Next Major (25DEC26, 11.3d, OI 120.0k): MaxPain 46000 | CallWall 52000 (40.0k/70.0k, 57%) | PutWall 44000 (30.0k/50.0k, 60%)",
-		"ATM IV 59.0% | DVOL 60.0% (90d pct 10%, 7d -10.0pt) | IV/RV 1.20 | 25d RR",
+		"ATM IV 59.0% | DVOL 60.0% (90d pct 10%, 7d -10.0pt) | DVOL/DeribitHV 1.20 (HV 50.0%) | 25d RR",
 		"Est. GEX (dealer-assumption): Net ",
 		"0-1DTE Share ",
 	} {

@@ -66,8 +66,21 @@ func TestLiqFlow_WindowAggregationPersistenceAndFormatting(t *testing.T) {
 		t.Fatalf("unexpected 24h window (30h old bar must be pruned): %+v", w24)
 	}
 
-	// Formatting: 3 exchanges
-	s3 := FormatLiqFlowPrompt(&LiqFlowSnapshot{
+	// Formatting: <1h warming (31m) omits 1h/4h/24h duplicates
+	sWarm := FormatLiqFlowPrompt(&LiqFlowSnapshot{
+		Symbol:      "BTCUSDT",
+		Sources:     []string{"BN", "OKX", "BYB"},
+		CoverageMin: 31,
+		W1h:         LiqFlowWindow{LongUSD: 229_400, LongEvents: 44},
+		W4h:         LiqFlowWindow{LongUSD: 229_400, LongEvents: 44},
+		W24h:        LiqFlowWindow{LongUSD: 229_400, LongEvents: 44},
+	})
+	if sWarm != "Liq Flow (BN+OKX+BYB, cov 31m): 31m L $229.4K (44) vs S $0.0 (0) [100% L] (1h/4h/24h warming)" {
+		t.Fatalf("unexpected <1h warming prompt:\n%s", sWarm)
+	}
+
+	// Formatting: 6h coverage marks 24h as partial
+	s6h := FormatLiqFlowPrompt(&LiqFlowSnapshot{
 		Symbol:      "BTCUSDT",
 		Sources:     []string{"BN", "OKX", "BYB"},
 		CoverageMin: 360,
@@ -75,8 +88,21 @@ func TestLiqFlow_WindowAggregationPersistenceAndFormatting(t *testing.T) {
 		W4h:         w4,
 		W24h:        w24,
 	})
-	if !strings.Contains(s3, "Liq Flow (BN+OKX+BYB, cov 6h): 1h L $1.0M (1) vs S $4.0M (1) [80% S]") {
-		t.Fatalf("unexpected 3-exchange prompt:\n%s", s3)
+	if !strings.Contains(s6h, "Liq Flow (BN+OKX+BYB, cov 6h): 1h L $1.0M (1) vs S $4.0M (1) [80% S] | 4h: L $3.0M / S $4.0M | 24h(partial 6h): L $3.0M / S $14.0M") {
+		t.Fatalf("unexpected 6h partial prompt:\n%s", s6h)
+	}
+
+	// Formatting: full 24h coverage omits partial tag
+	s24h := FormatLiqFlowPrompt(&LiqFlowSnapshot{
+		Symbol:      "BTCUSDT",
+		Sources:     []string{"BN", "OKX", "BYB"},
+		CoverageMin: 1440,
+		W1h:         w1,
+		W4h:         w4,
+		W24h:        w24,
+	})
+	if !strings.Contains(s24h, "Liq Flow (BN+OKX+BYB, cov 24h): 1h L $1.0M (1) vs S $4.0M (1) [80% S] | 4h: L $3.0M / S $4.0M | 24h: L $3.0M / S $14.0M") {
+		t.Fatalf("unexpected 24h full prompt:\n%s", s24h)
 	}
 
 	// Formatting: BN-only zero events
