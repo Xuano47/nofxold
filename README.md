@@ -148,27 +148,27 @@ Derived directly from Binance K-line taker-buy volume (also used as a deep-liqui
 ## Changelog
 
 ### v1.4.0 (2026-12-17)
-- **3-Mode Coin Source Selector & Pure-ML Hourly Short Pool**: Added `Static Pairs` / `Short Pool` / `Mixed` symbol source selector with AI exposure cap (`1–20`) and live preview (`GET /api/short-pool`, `POST /api/short-pool/refresh`). Backend runs an hourly (`HH:01 UTC`, 6h rolling window) Binance pure-ML Meta-LGBM scorer (`meta_lgbm.go`) combining negative-funding exhaustion filters with 18 price/OI/spot-perp features, automatically deprioritizing drops `<= -6%` after trigger and counting open positions against exposure slots first.
-- **Keyless Market Microstructure & Expanded Macro Context**:
-  - **Order Flow & Spot vs Perp**: Added closed `4h`/`24h` multi-TF CVD (`multi_tf_cvd_closed`) and Binance Spot vs Perp divergence (`Spot vs Perp` basis, volume ratio, taker delta alignment with `2%` threshold).
-  - **Live Multi-Exchange Liq Flow**: Added background WebSocket collector (`Binance !forceOrder@arr` + `OKX SWAP` + `Bybit Top50`) reporting `1h`/`4h`/`24h` realized liquidations with covered exchange tags and collection coverage (`cov` / `partial` / `warming`).
-  - **Cross-Exchange Funding & Quarterly Basis**: Added side-by-side Binance/Bybit/OKX perpetual funding comparison (`Cross-Exchange Funding`) and Binance dated quarterly futures basis (`Quarterly Basis`).
-  - **Volume Profile & Realized Vol**: Added 1h-approximated 30d `Volume Profile` (`POC`, `VA`, top-3 `HVN`) and annualized `Realized Vol` term structure (`1d`/`7d`/`30d` + `90d pct`) in `1D Context`, and clarified Deribit ratio as `DVOL/DeribitHV`.
-  - **Expanded Macro Risk & Crypto Rotation**: Extended `Macro Risk` to include `QQQ`, `DXY`, `VIX`, and `US10Y` (`[closed]` outside US hours) plus `Crypto Rotation` (`BTC.D` & `ETH/BTC`).
-- **Bitget V2 SL/TP & Plan Order Fix**: Switched to `/api/v2/mix/order/place-tpsl-order`, formatted trigger prices to contract `pricePlace`/`priceEndStep` ticks, added hedge-mode fallback on error `40774`, and fixed plan order cancellation (`profit_loss` query + `orderIdList`).
+- **Hourly Short Pool & 3-Mode Coin Picker**: You can now choose between trading your fixed coin list, an hourly AI Short Pool radar, or a mix of both. Every hour on the hour, the backend scans the market with a built-in ML model to spot overstretched short setups (keeping hits from the last 6 hours), with live scores and rankings visible right in the UI. Coins that already dropped more than 6% after triggering are automatically pushed down so the AI doesn't chase late shorts, and open positions always keep their slots.
+- **Richer Market Context (All Keyless)**:
+  - Order flow now adds 4h and 24h cumulative taker delta alongside Binance Spot vs Perp comparisons, so the AI can see if futures are pumping while spot is selling.
+  - Real-time forced liquidations across Binance, OKX, and Bybit are tracked in the background and summarized over 1h / 4h / 24h windows.
+  - Funding rates now compare Binance, Bybit, and OKX side by side, along with Binance quarterly futures premium and annualized basis.
+  - Every coin's daily summary now includes a 30-day volume profile (POC / Value Area) and realized volatility, with cleaner Deribit volatility labeling.
+  - Macro context expands beyond `QQQ` and `DXY` to include `VIX`, `US10Y` yields, and crypto rotation (`BTC.D` dominance and `ETH/BTC`).
+- **Bitget SL/TP & Plan Order Fixes**: Switched Bitget protective orders to the V2 SL/TP and plan-order endpoints with proper price tick rounding. Remember to keep Bitget accounts in One-Way Mode before starting (see notes above).
 
 ### v1.3.0 (2026-12-14)
-- **QQQ / DXY Macro Risk Context**: Keyless live Nasdaq-100 ETF (`QQQ`) and US Dollar Index (`DXY`) percentage changes injected into `Market Context` (5-minute cache, 1-minute error backoff, automatic weekend/closed-session stale-quote filtering, toggleable in Strategy Studio).
-- **Deribit BTC / ETH Options Structure, IV/Skew & Est. GEX**: Keyless Deribit public chain feeds for BTC and ETH covering `Front Expiry` / `Next Major` `MaxPain` & `CallWall/PutWall`, `DVOL` (with 90d percentile & 7d change), `IV/RV`, `25d RR` skew, and estimated dealer GEX (`Flip`, `Gamma Peaks`, `0-1DTE` share), toggleable in Strategy Studio.
-- **Closed-Bar `Range` Alignment & Per-Timeframe Lookbacks**: Aligned rolling `Range` extremes strictly to closed bars so live `<0%` / `>100%` breakouts stay visible, set tailored per-timeframe default counts (`5m:30 / 15m:30 / 30m:36 / 1h:48 / 4h:60 / 1d:30`), and kept schema conventions strictly factual.
+- **QQQ & DXY Macro Context**: Automatically pulls live Nasdaq-100 (`QQQ`) and US Dollar (`DXY`) moves into the market overview with no API keys required—hides itself outside market hours and can be toggled off in Strategy Studio.
+- **Deribit BTC / ETH Options Data**: Also keyless—shows Max Pain, Call/Put OI walls, implied volatility skew, and estimated dealer Gamma for BTC and ETH right in the prompt (optional toggle).
+- **Real Range Breakouts & Smarter Lookbacks**: Price range percentiles are now measured strictly against closed candles so live breakouts show up clearly above 100% or below 0%, and each timeframe comes with a sensible default candle count out of the box.
 
 ### v1.2.0 (2026-12-11)
-- **Windowless Windows System Tray App (`nofxold.exe`)**: Built with `-H=windowsgui` (no CMD window) and a pure-Go Win32 system tray (`CGO_ENABLED=0`) featuring quick WebUI / working-folder / daily-log shortcuts, a single-instance guard, GUI-safe daily logging (`data/nofx_YYYY-MM-DD.log`), native startup error popups, and a running-trader exit confirmation dialog.
-- **Multi-Language Strategy & Default Template Polish**: Fixed `ja`/`ko` system-schema routing and prompt JSON examples to follow `<User_Strategy>` language, enabled `EMA` + `ATR` by default, and aligned all 4-language default strategy templates with the live engine inputs.
+- **Windowless System Tray App (`nofxold.exe`)**: Double-clicking on Windows no longer pops up a black terminal window—it sits quietly in the system tray with right-click shortcuts to open the WebUI, data folder, or today's logs, prevents accidental double launches, and warns you if traders are still running before exiting.
+- **Multi-Language Polish & Default Templates**: Fixed Japanese and Korean strategies so AI explanations follow your strategy language, turned on `EMA` and `ATR` by default, and aligned all 4-language starter templates.
 
 ### v1.1.0 (2026-12-11)
-- **Windows Portable Single-File Executable (`nofxold.exe`)**: Embedded WebUI + pure-Go SQLite (`CGO_ENABLED=0`, zero Docker or external runtime needed). Double-click `nofxold.exe` to auto-initialize `.env` and `data/data.db` next to the binary and open `http://127.0.0.1:3000`. Added local packaging script (`scripts/build-windows.sh`) and automated GitHub Actions Release workflow; existing Docker / Nginx deployments remain unaffected.
-- **4-Language WebUI & Documentation**: Full localization support for English, Simplified Chinese, Japanese, and Korean across the WebUI and READMEs (English default with top language switcher).
+- **Windows Portable Single-File App (`nofxold.exe`)**: Drop one executable into any clean English folder and double-click to run—no Docker, Go, or Node.js required. Config and database stay right next to the binary, while existing Docker deployments work unchanged.
+- **4-Language WebUI & Docs**: Full support for English (default), Simplified Chinese, Japanese, and Korean with a one-click top switcher.
 
 ### v1.04 (2026-11-27)
 - **Removed frontend K-line chart in favor of direct equity curve**: Dropped `AdvancedChart` / `ChartTabs` and the `lightweight-charts` dependency; the trader detail page renders `EquityChart` directly, eliminating dead code and third-party chart error sources.
