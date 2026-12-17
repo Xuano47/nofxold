@@ -1298,12 +1298,28 @@ func (e *StrategyEngine) formatMarketData(data *market.Data) string {
 
 		if indicators.EnableFundingRate {
 			sb.WriteString(market.FormatFundingPromptLine(data.FundingRate, data.Funding))
+			if crossLine := market.FormatCrossExchangeFundingPrompt(data.CrossExchangeFunding); crossLine != "" {
+				sb.WriteString("\n")
+				sb.WriteString(crossLine)
+			}
 			sb.WriteString("\n\n")
 		}
 
 		if indicators.EnableOrderFlow && data.OrderFlow != nil {
 			sb.WriteString(market.FormatOrderFlowPrompt(data.OrderFlow))
 			sb.WriteString("\n\n")
+		}
+		if indicators.EnableOrderFlow && data.SpotPerp != nil {
+			if spBlock := market.FormatSpotPerpPrompt(data.SpotPerp); spBlock != "" {
+				sb.WriteString(spBlock)
+				sb.WriteString("\n\n")
+			}
+		}
+		if (indicators.EnableOrderFlow || indicators.EnableLiqMap) && data.LiqFlow != nil {
+			if lfLine := market.FormatLiqFlowPrompt(data.LiqFlow); lfLine != "" {
+				sb.WriteString(lfLine)
+				sb.WriteString("\n\n")
+			}
 		}
 
 		if indicators.EnableLiqMap {

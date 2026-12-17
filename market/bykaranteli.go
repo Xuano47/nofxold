@@ -6,6 +6,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -231,8 +232,17 @@ func GetLiquidationMapAtPrice(symbol string, apiKey string, currentPrice float64
 		NearestBelowDist:  raw.Highlights.DecisionSummary.NearestBelow.DistancePct,
 	}
 
-	// Find the major liquidation pool (highest notional USD) for shorts and longs
+	// Find the major liquidation pool (highest notional USD) for shorts and longs,
+	// and retain all non-zero bands for multi-band density distribution rendering.
+	levels := make([]LiquidationLevel, 0, len(raw.RealLevels.Levels))
 	for _, lvl := range raw.RealLevels.Levels {
+		if lvl.Price > 0 && lvl.NotionalUSD > 0 {
+			levels = append(levels, LiquidationLevel{
+				Price:       lvl.Price,
+				Side:        lvl.Side,
+				NotionalUSD: lvl.NotionalUSD,
+			})
+		}
 		if lvl.Side == "short" {
 			if lvl.NotionalUSD > data.MaxShortPoolUSD {
 				data.MaxShortPoolUSD = lvl.NotionalUSD
@@ -247,6 +257,7 @@ func GetLiquidationMapAtPrice(symbol string, apiKey string, currentPrice float64
 			}
 		}
 	}
+	data.Levels = levels
 
 	// 4. Update cache
 	liqCacheMutex.Lock()
@@ -365,5 +376,82 @@ func FormatLiquidationMapPromptAtPrice(liq *LiquidationMapData, currentPrice flo
 		}
 	}
 
+	if len(liq.Levels) > 0 && refPrice > 0 {
+		if aboveStr := formatLiqDensitySide(liq.Levels, refPrice, true, 6); aboveStr != "" {
+			sb.WriteString(fmt.Sprintf("  - Above Density (Short Liqs): %s\n", aboveStr))
+		}
+		if belowStr := formatLiqDensitySide(liq.Levels, refPrice, false, 6); belowStr != "" {
+			sb.WriteString(fmt.Sprintf("  - Below Density (Long Liqs):  %s\n", belowStr))
+		}
+	}
+
 	return strings.TrimRight(sb.String(), "\n")
+}
+
+func formatLiqDensitySide(levels []LiquidationLevel, refPrice float64, wantAbove bool, maxBands int) string {
+	type bandItem struct {
+		price    float64
+		distPct  float64
+		notional float64
+		cumPct   float64
+	}
+
+	side := make([]LiquidationLevel, 0, len(levels)/2)
+	sideTotal := 0.0
+	for _, lvl := range levels {
+		if lvl.Price <= 0 || lvl.NotionalUSD <= 0 {
+			continue
+		}
+		if wantAbove && lvl.Side == "short" && lvl.Price > refPrice {
+			side = append(side, lvl)
+			sideTotal += lvl.NotionalUSD
+		} else if !wantAbove && lvl.Side == "long" && lvl.Price < refPrice {
+			side = append(side, lvl)
+			sideTotal += lvl.NotionalUSD
+		}
+	}
+	if len(side) == 0 || sideTotal <= 0 {
+		return ""
+	}
+
+	sort.Slice(side, func(i, j int) bool {
+		if wantAbove {
+			return side[i].Price < side[j].Price
+		}
+		return side[i].Price > side[j].Price
+	})
+
+	// Walk outward from refPrice so cumulative % reflects liquidation mass cleared up to each level.
+	all := make([]bandItem, 0, len(side))
+	significant := make([]bandItem, 0, len(side))
+	cum := 0.0
+	minSig := sideTotal * 0.015
+	for _, lvl := range side {
+		cum += lvl.NotionalUSD
+		item := bandItem{
+			price:    lvl.Price,
+			distPct:  (lvl.Price - refPrice) / refPrice * 100,
+			notional: lvl.NotionalUSD,
+			cumPct:   (cum / sideTotal) * 100,
+		}
+		all = append(all, item)
+		if lvl.NotionalUSD >= minSig {
+			significant = append(significant, item)
+		}
+	}
+
+	chosen := significant
+	if len(chosen) < 3 {
+		chosen = all
+	}
+	if len(chosen) > maxBands {
+		chosen = chosen[:maxBands]
+	}
+
+	parts := make([]string, len(chosen))
+	for i, b := range chosen {
+		parts[i] = fmt.Sprintf("%s (%+.2f%%, %s, cum %.0f%%)",
+			formatPriceWithDynamicPrecision(b.price), b.distPct, formatUSDCompact(b.notional), b.cumPct)
+	}
+	return strings.Join(parts, " | ")
 }

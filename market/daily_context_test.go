@@ -275,3 +275,57 @@ func TestTimeframeSeries_ClosedRangeMatchesDailyContext(t *testing.T) {
 		t.Fatalf("expected exactly 30 closed bars when no forming bar exists, got %d", len(seriesClosed.Klines))
 	}
 }
+
+func TestDailyContext_RVTermStructureAndVolumeProfileFormatting(t *testing.T) {
+	dc := &DailyContextData{
+		RangeDays: 30,
+		RangeLow:  50000,
+		RangeHigh: 60000,
+		VolumeProfile: &VolumeProfileData{
+			WindowDays: 30,
+			POC:        55000,
+			VAL:        52000,
+			VAH:        58000,
+			HVNs:       []float64{51500, 58500},
+		},
+		RV: &RVTermStructure{
+			RV1d:        48.5,
+			HasRV1d:     true,
+			RV7d:        52.3,
+			HasRV7d:     true,
+			RV30d:       61.2,
+			HasRV30d:    true,
+			RV30dPct90d: 72.0,
+			HasRV30dPct: true,
+		},
+	}
+
+	out := FormatDailyContextPromptLine(dc, 55500)
+	for _, want := range []string{
+		"1D Context: Range(30d) [50000.00 ~ 60000.00] (pos 55%)",
+		"Volume Profile (30d, 1h-approx): POC 55000.00 (+0.9%) | VA [52000.00 ~ 58000.00] (inside VA) | HVN: 51500.00, 58500.00",
+		"Realized Vol: 1d 48.5% | 7d 52.3% | 30d 61.2% (90d pct 72%)",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("expected %q in formatted daily context, got:\n%s", want, out)
+		}
+	}
+
+	// Verify computeDailyRV computes 7d, 30d, and 90d pct when 130 alternating daily bars are given
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	closes := make([]float64, 130)
+	px := 100.0
+	for i := range closes {
+		if i%2 == 0 {
+			px *= 1.02
+		} else {
+			px *= 0.985
+		}
+		closes[i] = px
+	}
+	bars := makeSyntheticDailyKlines(closes, 1.0, 1.0, start, false)
+	rv := computeDailyRV(bars)
+	if rv == nil || !rv.HasRV7d || !rv.HasRV30d || !rv.HasRV30dPct || rv.RV30d <= 0 {
+		t.Fatalf("unexpected computeDailyRV output: %+v", rv)
+	}
+}

@@ -283,10 +283,11 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
 | BYOK | **通用 OpenAI 兼容协议接入**：提供 8 槽位平铺选择，支持自定义别名、BaseURL、Model Name 及 API Key，并附带主流厂商一键填充预设模板 |
 | 多交易所 | **Binance、OKX、Gate 均已达到完整支持度**（原生 K 线/费率/OI + 订单流补齐 + 水位线增量同步）；另兼容 Bybit、Bitget、KuCoin、Hyperliquid、Aster、Lighter、Indodax |
 | 自定义提示词 | **统一 Markdown 编辑器 + XML 作用域沙盒**：自由排版角色、入场、风控意图，支持纯 Markdown 或自定义 XML 标签；底层自动封装于 `<User_Strategy>` 沙盒内，与系统风控顶层严格隔离，支持热重载 |
-| 订单流分析 | **Order Flow / Bar Delta**：已收盘 + Forming 实时拆分（1h closed/forming + 15m 3-bar closed/forming），非币安交易所自动向币安拉取 1h/15m K 线补算，支持指标面板开关 |
-| 清算图分析 | **24H Liquidation Map (ByKaranteli)**：全网多所聚合清算热力，输出多空总量、Nearest 爆仓带与 Largest 磁吸池，内存缓存防刷，支持 UI 开关与 Key 配置 |
-| 宏观风向 (`Market Context`) | **BTC 4h 基准 + `QQQ`/`DXY` + ETF 与宏观日历**：BTC Benchmark 优先取 `4h` MACD/RSI；Yahoo 免费拉取 `QQQ`（1d/1h+时段）与 `DXY`（1d），5m 全局缓存且休市自动隐藏；ByKaranteli 提供现货 ETF 净流与 FOMC/CPI/NFP 日历（30m 缓存） |
-| 日线背景 (`1D Context`) | **每币种默认常驻（无 1D ATR）**：200 根已收盘日线算 `Range(30d)`、非截断破位 `pos %` 与 `EMA20`/`EMA50` 死区斜率，换日整段刷新 + 新币 4 档降级 |
+| 订单流与现合约背离 | **Order Flow + Spot/Perp + 强平流**：已收盘 + Forming 实时拆分（含 `4h/24h` 闭盘 CVD）；非 `xyz` 标的并发对比币安现货 `1h/4h` K 线（基差%、现合约量比与买卖共识/背离标签，不拉高权重 `aggTrades`）；后台常驻 Binance+OKX+Bybit(Top50) 三所强平 WS 流统计 `1h/4h/24h` 已发生强平（分钟级持久化至 `./data/liq_flow_state.json`，按覆盖集合显式标注 `BN+OKX+BYB` / `BN+OKX` / `BN-only sampled`） |
+| 跨所费率与基差 | **Binance / Bybit / OKX 费率对照 + 季度年化基差**：多所上市自动渲染 `(2/3)` / `(3/3)` 费率差值（自动标注 `/4h`、`/1h` 异常结算周期，单所独占不重复输出），主流币附加币安交割合约基差与年化收益（5m 缓存） |
+| 清算图分析 | **24H Liquidation Map (ByKaranteli)**：全网多所聚合清算热力，输出多空总量、Nearest 爆仓带、Largest 磁吸池，以及现价上下各最多 6 档显著带分布（含距现价%与同侧累计占比 `cum %`，自动剔除已穿破旧带） |
+| 宏观风向 (`Market Context`) | **BTC 4h 基准 + `QQQ`/`DXY`/`VIX`/`US10Y` + 加密轮动 + ETF/日历**：Yahoo 免费拉取 `QQQ`/`DXY`/`VIX`/`US10Y`（休市自动隐藏或标 `[closed]`）；同步拉取 `BTC.D`（15m 缓存）与 `ETH/BTC`；ByKaranteli 提供现货 ETF 净流与 FOMC/CPI/NFP 日历 |
+| 日线背景、VP 与波动率 | **1D Context + 30d Volume Profile + RV 期限结构**：已收盘日线算 `Range(30d)` 与 `EMA20`/`EMA50` 斜率；近 30 日 `1h` K 线近似构建 `POC / 70% VA / Top-3 HVN`（1h 缓存）；同步输出 `1d/7d/30d` 年化已实现波动率 `RV` 与 90 日分位 |
 | K 线展示模式 | **完整 / 精简 (5根) / 量化 (3根已收盘特征 + Forming 行)**：非破坏性三段开关，量化模式严格区分已收盘与正在走的 K 线，杜绝刚开盘缩量误判 |
 | 统一风控联动 | **统一杠杆（1~125X）与持仓倍数互锁**：滑动条自动 clamp 杜绝倒挂，提示词动态计算当前 USDT 名义持仓限额，后端硬核校验 |
 | 主周期 vs 勾选周期 | **主周期**（策略配置的 `PrimaryTimeframe`，UI 中带 ★ 双击设置）决定 `current_price` / `current_ema20` / `current_macd` / `current_rsi7` 从哪份 K 线计算（提示词中已随字段标注周期，如 `current_ema20 (1h)`；顶部 `BTC Benchmark` 优先用 `4h`，未选 `4h` 时回退主周期）；**勾选周期**（`SelectedTimeframes`）决定提示词里铺开哪些 `=== X Timeframe ===` 数据块。二者独立 —— 改主周期不会改变周期块列表，反之亦然 |

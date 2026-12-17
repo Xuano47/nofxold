@@ -770,7 +770,7 @@ func getCachedShortPoolActiveSymbols(ctx context.Context) (activeSet map[string]
 	}()
 	go func() {
 		defer wg.Done()
-		sErr = fetchJSONCtx(ctx, binanceSpotBase+"/api/v3/exchangeInfo", &spotInfo)
+		sErr = fetchJSONCtx(ctx, binanceSpotBase+"/api/v3/exchangeInfo?symbolStatus=TRADING", &spotInfo)
 	}()
 	wg.Wait()
 

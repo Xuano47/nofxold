@@ -177,3 +177,37 @@ func TestShouldRefreshLiqCache_DriftAndBreachCooldown(t *testing.T) {
 		t.Errorf("Expected true when NearestAbovePrice is breached after cooldown")
 	}
 }
+
+func TestFormatLiquidationMapPromptAtPrice_DensityDistribution(t *testing.T) {
+	liq := &LiquidationMapData{
+		Symbol:        "BTCUSDT",
+		SnapshotPrice: 45759.0,
+		LongTotalUSD:  400_000_000,
+		ShortTotalUSD: 300_000_000,
+		Levels: []LiquidationLevel{
+			// Above currentPrice (46000)
+			{Price: 45800, Side: "short", NotionalUSD: 90_000_000},  // breached at 46000 => excluded from Above Density
+			{Price: 46100, Side: "short", NotionalUSD: 1_000_000},   // <1.5% dust of remaining short notional (400M) => skipped
+			{Price: 46200, Side: "short", NotionalUSD: 100_000_000}, // first significant above (25% cum)
+			{Price: 46500, Side: "short", NotionalUSD: 200_000_000}, // second (75% cum)
+			{Price: 47000, Side: "short", NotionalUSD: 99_000_000},  // third (100% cum)
+			// Below currentPrice (46000)
+			{Price: 45900, Side: "long", NotionalUSD: 50_000_000},  // nearest below (25% cum)
+			{Price: 45500, Side: "long", NotionalUSD: 150_000_000}, // second (100% cum)
+		},
+	}
+
+	out := FormatLiquidationMapPromptAtPrice(liq, 46000.0)
+	if strings.Contains(out, "45800.00") {
+		t.Fatalf("breached level 45800 should not appear in Above Density:\n%s", out)
+	}
+	if strings.Contains(out, "46100.00") {
+		t.Fatalf("dust level 46100 (<1.5%%) should be skipped when >=3 significant bands exist:\n%s", out)
+	}
+	if !strings.Contains(out, "Above Density (Short Liqs): 46200.00 (+0.43%, $100.0M, cum 25%) | 46500.00 (+1.09%, $200.0M, cum 75%) | 47000.00 (+2.17%, $99.0M, cum 100%)") {
+		t.Fatalf("unexpected Above Density output:\n%s", out)
+	}
+	if !strings.Contains(out, "Below Density (Long Liqs):  45900.00 (-0.22%, $50.0M, cum 25%) | 45500.00 (-1.09%, $150.0M, cum 100%)") {
+		t.Fatalf("unexpected Below Density output:\n%s", out)
+	}
+}

@@ -12,10 +12,13 @@ type Data struct {
 	CurrentMACD       float64
 	CurrentRSI7       float64
 	OpenInterest      *OIData
-	FundingRate       float64 // current funding rate (fraction, e.g. 0.0001 = 0.01%)
-	Funding           *FundingStats
-	OrderFlow         *OrderFlowData // order flow statistics (taker buy/sell delta)
-	LiquidationMap    *LiquidationMapData // liquidation heatmap/distribution (ByKaranteli)
+	FundingRate         float64                   // current funding rate (fraction, e.g. 0.0001 = 0.01%)
+	Funding             *FundingStats
+	CrossExchangeFunding *CrossExchangeFundingData `json:"cross_exchange_funding,omitempty"`
+	OrderFlow           *OrderFlowData            // order flow statistics (taker buy/sell delta)
+	SpotPerp            *SpotPerpData             // spot vs perp volume, basis & taker delta divergence
+	LiqFlow             *LiqFlowSnapshot          `json:"liq_flow,omitempty"`
+	LiquidationMap      *LiquidationMapData       // liquidation heatmap/distribution (ByKaranteli)
 	DailyContext      *DailyContextData   // closed 1D range & EMA20/EMA50 context (always-on, no 1D ATR)
 	OptionsContext    *OptionsContextData `json:"options_context,omitempty"` // Deribit options context (BTC/ETH only)
 	IntradaySeries    *IntradayData
@@ -45,9 +48,95 @@ type DailyContextData struct {
 	EMA20SlopePct   float64 // 3-day % change of closed EMA20: (ema[n-1] - ema[n-4]) / ema[n-4] * 100
 	HasEMA50        bool    // True when >= 50 closed daily bars
 	EMA50           float64 // Latest closed 1D EMA50
-	HasEMA50Slope   bool    // True when >= 55 closed daily bars (5-day lookback available)
-	EMA50SlopePct   float64 // 5-day % change of closed EMA50: (ema[n-1] - ema[n-6]) / ema[n-6] * 100
-	LastClosedClose int64   // CloseTime (unix ms) of latest closed 1D bar for rollover invalidation
+	HasEMA50Slope   bool               // True when >= 55 closed daily bars (5-day lookback available)
+	EMA50SlopePct   float64            // 5-day % change of closed EMA50: (ema[n-1] - ema[n-6]) / ema[n-6] * 100
+	LastClosedClose int64              // CloseTime (unix ms) of latest closed 1D bar for rollover invalidation
+	VolumeProfile   *VolumeProfileData `json:"volume_profile,omitempty"`
+	RV              *RVTermStructure   `json:"rv,omitempty"`
+}
+
+// VolumeProfileData summarizes approximate 30d volume distribution derived from 1h OHLCV candles.
+type VolumeProfileData struct {
+	WindowDays      int       `json:"window_days"`
+	POC             float64   `json:"poc"`
+	VAH             float64   `json:"vah"`
+	VAL             float64   `json:"val"`
+	HVNs            []float64 `json:"hvns,omitempty"`
+	LastClosedClose int64     `json:"last_closed_close,omitempty"`
+}
+
+// RVTermStructure holds annualized realized volatility across 1d/7d/30d horizons and 90d rank.
+type RVTermStructure struct {
+	RV1d        float64 `json:"rv_1d_pct,omitempty"`
+	HasRV1d     bool    `json:"has_rv_1d,omitempty"`
+	RV7d        float64 `json:"rv_7d_pct,omitempty"`
+	HasRV7d     bool    `json:"has_rv_7d,omitempty"`
+	RV30d       float64 `json:"rv_30d_pct,omitempty"`
+	HasRV30d    bool    `json:"has_rv_30d,omitempty"`
+	RV30dPct90d float64 `json:"rv_30d_pct_90d,omitempty"`
+	HasRV30dPct bool    `json:"has_rv_30d_pct,omitempty"`
+}
+
+// SpotPerpData compares spot vs perpetual volume, basis, and taker delta on closed 1h/4h bars.
+type SpotPerpData struct {
+	SpotSymbol        string  `json:"spot_symbol"`
+	SpotPrice         float64 `json:"spot_price"`
+	PerpSpotBasisPct  float64 `json:"perp_spot_basis_pct"`
+	SpotVol1hUSD      float64 `json:"spot_vol_1h_usd"`
+	SpotVol4hUSD      float64 `json:"spot_vol_4h_usd,omitempty"`
+	SpotPerpVolRatio1 float64 `json:"spot_perp_vol_ratio_1h_pct"`
+	SpotPerpVolRatio4 float64 `json:"spot_perp_vol_ratio_4h_pct,omitempty"`
+	SpotDelta1hUSDT   float64 `json:"spot_delta_1h_usdt"`
+	SpotDelta1hRatio  float64 `json:"spot_delta_1h_ratio"`
+	SpotDelta4hUSDT   float64 `json:"spot_delta_4h_usdt,omitempty"`
+	SpotDelta4hRatio  float64 `json:"spot_delta_4h_ratio,omitempty"`
+	PerpDelta1hUSDT   float64 `json:"perp_delta_1h_usdt"`
+	PerpDelta4hUSDT   float64 `json:"perp_delta_4h_usdt,omitempty"`
+	Has4h             bool    `json:"has_4h,omitempty"`
+	Aligned1h         string  `json:"aligned_1h"`
+	Aligned4h         string  `json:"aligned_4h,omitempty"`
+}
+
+// ExchangeFundingPoint represents a perpetual funding rate snapshot on a single exchange.
+type ExchangeFundingPoint struct {
+	Exchange      string  `json:"exchange"`       // "BN", "BYB", "OKX"
+	Rate          float64 `json:"rate"`           // raw decimal fraction (e.g. 0.0001 = 0.01%)
+	IntervalHours int     `json:"interval_hours"` // 1, 2, 4, or 8
+}
+
+// QuarterlyBasisPoint holds Binance USDT-M dated quarterly contract basis & annualized yield.
+type QuarterlyBasisPoint struct {
+	Contract      string  `json:"contract"` // e.g. "BTCUSDT_270326"
+	DaysToExpiry  float64 `json:"days_to_expiry"`
+	MarkPrice     float64 `json:"mark_price"`
+	IndexPrice    float64 `json:"index_price"`
+	BasisPct      float64 `json:"basis_pct"`
+	AnnualizedPct float64 `json:"annualized_pct"`
+}
+
+// CrossExchangeFundingData aggregates funding rates across Binance/Bybit/OKX plus quarterly basis.
+type CrossExchangeFundingData struct {
+	Points    []ExchangeFundingPoint `json:"points,omitempty"`
+	Quarterly *QuarterlyBasisPoint   `json:"quarterly,omitempty"`
+}
+
+// LiqFlowWindow aggregates real-time liquidated USD notional and event count over a rolling horizon.
+type LiqFlowWindow struct {
+	LongUSD     float64 `json:"long_usd"`
+	ShortUSD    float64 `json:"short_usd"`
+	LongEvents  int     `json:"long_events"`
+	ShortEvents int     `json:"short_events"`
+}
+
+// LiqFlowSnapshot summarizes realized forced liquidations across monitored exchanges for one symbol.
+type LiqFlowSnapshot struct {
+	Symbol       string        `json:"symbol"`
+	Sources      []string      `json:"sources"`                  // e.g. ["BN","OKX","BYB"]
+	BNOnlySample bool          `json:"bn_only_sample"`           // True when only Binance feeds cover this symbol
+	CoverageMin  int           `json:"coverage_min"`             // Collected minutes in rolling 24h store (1..1440)
+	W1h          LiqFlowWindow `json:"w1h"`
+	W4h          LiqFlowWindow `json:"w4h"`
+	W24h         LiqFlowWindow `json:"w24h"`
 }
 
 // TimeframeSeriesData series data for a single timeframe
@@ -103,26 +192,40 @@ type OrderFlowData struct {
 	Forming15mDeltaUSDT  float64   `json:"forming_15m_delta_usdt"`  // Net taker volume in current forming 15m bar (USDT)
 	Forming15mElapsedPct int       `json:"forming_15m_elapsed_pct"` // Elapsed % of current 15m bar (0-100)
 	HasForming15m        bool      `json:"has_forming_15m"`         // True when an unclosed 15m bar exists
+	Delta4hUSDT          float64   `json:"delta_4h_usdt,omitempty"`   // Cumulative net taker delta over last 4 closed 1h bars
+	Delta4hRatio         float64   `json:"delta_4h_ratio,omitempty"`  // Cumulative 4h net delta as % of 4h quote volume
+	Has4hDelta           bool      `json:"has_4h_delta,omitempty"`    // True when >= 4 closed 1h bars with taker data exist
+	Delta24hUSDT         float64   `json:"delta_24h_usdt,omitempty"`  // Cumulative net taker delta over last 24 closed 1h bars
+	Delta24hRatio        float64   `json:"delta_24h_ratio,omitempty"` // Cumulative 24h net delta as % of 24h quote volume
+	Has24hDelta          bool      `json:"has_24h_delta,omitempty"`   // True when >= 24 closed 1h bars with taker data exist
+}
+
+// LiquidationLevel represents a single discrete price band from ByKaranteli's 24H liquidation map.
+type LiquidationLevel struct {
+	Price       float64 `json:"price"`
+	Side        string  `json:"side"` // "short" (above) or "long" (below)
+	NotionalUSD float64 `json:"notional_usd"`
 }
 
 // LiquidationMapData represents aggregated 24H liquidation heatmap intelligence from ByKaranteli
 type LiquidationMapData struct {
-	Symbol            string  `json:"symbol"`
-	BiasLabel         string  `json:"bias_label"`
-	SnapshotPrice     float64 `json:"snapshot_price,omitempty"`
-	AsOfUTC           string  `json:"as_of_utc,omitempty"`
-	LongTotalUSD      float64 `json:"long_total_usd"`
-	ShortTotalUSD     float64 `json:"short_total_usd"`
-	NearestAbovePrice float64 `json:"nearest_above_price"`
-	NearestAboveDist  float64 `json:"nearest_above_dist"`
-	NearestBelowPrice float64 `json:"nearest_below_price"`
-	NearestBelowDist  float64 `json:"nearest_below_dist"`
-	MaxShortPoolPrice float64 `json:"max_short_pool_price"`
-	MaxShortPoolDist  float64 `json:"max_short_pool_dist"`
-	MaxShortPoolUSD   float64 `json:"max_short_pool_usd"`
-	MaxLongPoolPrice  float64 `json:"max_long_pool_price"`
-	MaxLongPoolDist   float64 `json:"max_long_pool_dist"`
-	MaxLongPoolUSD    float64 `json:"max_long_pool_usd"`
+	Symbol            string             `json:"symbol"`
+	BiasLabel         string             `json:"bias_label"`
+	SnapshotPrice     float64            `json:"snapshot_price,omitempty"`
+	AsOfUTC           string             `json:"as_of_utc,omitempty"`
+	LongTotalUSD      float64            `json:"long_total_usd"`
+	ShortTotalUSD     float64            `json:"short_total_usd"`
+	NearestAbovePrice float64            `json:"nearest_above_price"`
+	NearestAboveDist  float64            `json:"nearest_above_dist"`
+	NearestBelowPrice float64            `json:"nearest_below_price"`
+	NearestBelowDist  float64            `json:"nearest_below_dist"`
+	MaxShortPoolPrice float64            `json:"max_short_pool_price"`
+	MaxShortPoolDist  float64            `json:"max_short_pool_dist"`
+	MaxShortPoolUSD   float64            `json:"max_short_pool_usd"`
+	MaxLongPoolPrice  float64            `json:"max_long_pool_price"`
+	MaxLongPoolDist   float64            `json:"max_long_pool_dist"`
+	MaxLongPoolUSD    float64            `json:"max_long_pool_usd"`
+	Levels            []LiquidationLevel `json:"levels,omitempty"`
 }
 
 // OptionsExpirySummary summarizes OI walls and Max Pain for a single Deribit expiry.

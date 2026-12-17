@@ -97,8 +97,9 @@ func main() {
 	// time.Sleep(500 * time.Millisecond)
 	logger.Info("📊 Using CoinAnk API for all market data (WebSocket cache disabled)")
 
-	// Start hourly Binance Short Pool scanner (warmups immediately, then scans at HH:01 UTC)
+	// Start hourly Binance Short Pool scanner & multi-exchange live liquidation collector
 	market.StartShortPoolScheduler()
+	market.StartLiqFlowCollector()
 
 	// Create TraderManager
 	traderManager := manager.NewTraderManager()

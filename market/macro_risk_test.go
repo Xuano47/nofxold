@@ -201,3 +201,58 @@ func TestTraditionalRisk_StaleTimestampTreatedAsClosed(t *testing.T) {
 		t.Fatalf("expected empty prompt output for stale DXY, got %q", got)
 	}
 }
+
+func TestTraditionalRisk_VIXUS10YAndCryptoRotation(t *testing.T) {
+	nowUnix := int64(1797200000)
+	payload := fmt.Sprintf(`{
+		"chart": {
+			"result": [{
+				"meta": {
+					"regularMarketPrice": 22.15,
+					"regularMarketTime": %d,
+					"previousClose": 21.00,
+					"currentTradingPeriod": {
+						"pre":     {"start": %d, "end": %d},
+						"regular": {"start": %d, "end": %d},
+						"post":    {"start": %d, "end": %d}
+					}
+				}
+			}]
+		}
+	}`,
+		nowUnix-10000, // >2h stale -> IsActive=false, still retains price with [closed]
+		nowUnix-60000, nowUnix-50000,
+		nowUnix-50000, nowUnix-30000,
+		nowUnix-30000, nowUnix-10000,
+	)
+
+	vix, err := parseYahooIndexQuote([]byte(payload), nowUnix)
+	if err != nil {
+		t.Fatalf("parseYahooIndexQuote error: %v", err)
+	}
+	if vix.IsActive || math.Abs(vix.Price-22.15) > 1e-6 {
+		t.Fatalf("expected closed VIX 22.15, got %+v", vix)
+	}
+
+	out := FormatTraditionalRiskContext(&TraditionalRiskContext{
+		QQQ:   &TraditionalRiskQuote{Price: 630.0, Change1d: -0.5, Session: "US Regular", IsActive: true},
+		VIX:   vix,
+		US10Y: &TraditionalRiskQuote{Price: 4.32, Change1d: 1.2, IsActive: true},
+		CryptoMacro: &CryptoMacroQuote{
+			BTCDominance:    58.42,
+			HasBTCD:         true,
+			ETHBTC:          0.03134,
+			ETHBTCChange24h: 0.19,
+			HasETHBTC:       true,
+		},
+	})
+	for _, want := range []string{
+		"VIX 22.15 (1d: +5.48%) [closed]",
+		"US10Y 4.32% (1d: +1.20%)",
+		"  - Crypto Rotation: BTC.D 58.42% | ETH/BTC 0.03134 (24h: +0.19%)",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("expected %q in macro output:\n%s", want, out)
+		}
+	}
+}
