@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"nofx/logger"
 	"strconv"
@@ -23,6 +24,9 @@ const (
 	bitgetAccountPath     = "/api/v2/mix/account/accounts"
 	bitgetPositionPath    = "/api/v2/mix/position/all-position"
 	bitgetOrderPath       = "/api/v2/mix/order/place-order"
+	bitgetPlaceTPSLPath   = "/api/v2/mix/order/place-tpsl-order"
+	bitgetPlanPendingPath = "/api/v2/mix/order/orders-plan-pending"
+	bitgetCancelPlanPath  = "/api/v2/mix/order/cancel-plan-order"
 	bitgetLeveragePath    = "/api/v2/mix/account/set-leverage"
 	bitgetTickerPath      = "/api/v2/mix/market/ticker"
 	bitgetContractsPath   = "/api/v2/mix/market/contracts"
@@ -38,9 +42,14 @@ type BitgetTrader struct {
 	apiKey     string
 	secretKey  string
 	passphrase string
+	baseURL    string // defaults to bitgetBaseURL when empty
 
 	// HTTP client
 	httpClient *http.Client
+
+	// Position mode tracking (true = hedge_mode, false = one_way_mode)
+	posModeMu   sync.RWMutex
+	isHedgeMode bool
 
 	// Balance cache
 	cachedBalance     map[string]interface{}
@@ -63,14 +72,27 @@ type BitgetTrader struct {
 
 // BitgetContract Bitget contract info
 type BitgetContract struct {
-	Symbol       string  // Symbol name
-	BaseCoin     string  // Base coin
-	QuoteCoin    string  // Quote coin
-	MinTradeNum  float64 // Minimum trade amount
-	MaxTradeNum  float64 // Maximum trade amount
+	Symbol         string  // Symbol name
+	BaseCoin       string  // Base coin
+	QuoteCoin      string  // Quote coin
+	MinTradeNum    float64 // Minimum trade amount
+	MaxTradeNum    float64 // Maximum trade amount
 	SizeMultiplier float64 // Contract size multiplier
-	PricePlace   int     // Price decimal places
-	VolumePlace  int     // Volume decimal places
+	PricePlace     int     // Price decimal places
+	PriceEndStep   int     // Minimum tick step in units of 10^-PricePlace
+	VolumePlace    int     // Volume decimal places
+}
+
+func (t *BitgetTrader) getHedgeMode() bool {
+	t.posModeMu.RLock()
+	defer t.posModeMu.RUnlock()
+	return t.isHedgeMode
+}
+
+func (t *BitgetTrader) setHedgeMode(v bool) {
+	t.posModeMu.Lock()
+	t.isHedgeMode = v
+	t.posModeMu.Unlock()
 }
 
 // BitgetResponse Bitget API response
@@ -171,7 +193,11 @@ func (t *BitgetTrader) doRequest(method, path string, body interface{}) ([]byte,
 	}
 	signature := t.sign(timestamp, method, path, signBody)
 
-	url := bitgetBaseURL + path
+	baseURL := t.baseURL
+	if baseURL == "" {
+		baseURL = bitgetBaseURL
+	}
+	url := baseURL + path
 	req, err := http.NewRequest(method, url, bytes.NewReader(bodyBytes))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
@@ -299,6 +325,7 @@ func (t *BitgetTrader) GetPositions() ([]map[string]interface{}, error) {
 	var positions []struct {
 		Symbol           string `json:"symbol"`
 		HoldSide         string `json:"holdSide"`         // long, short
+		PosMode          string `json:"posMode"`          // one_way_mode, hedge_mode
 		OpenPriceAvg     string `json:"openPriceAvg"`     // Average entry price
 		MarkPrice        string `json:"markPrice"`        // Mark price
 		Total            string `json:"total"`            // Total position size
@@ -317,6 +344,11 @@ func (t *BitgetTrader) GetPositions() ([]map[string]interface{}, error) {
 
 	var result []map[string]interface{}
 	for _, pos := range positions {
+		if pos.PosMode == "hedge_mode" {
+			t.setHedgeMode(true)
+		} else if pos.PosMode == "one_way_mode" {
+			t.setHedgeMode(false)
+		}
 		total, _ := strconv.ParseFloat(pos.Total, 64)
 		if total == 0 {
 			continue
@@ -390,6 +422,7 @@ func (t *BitgetTrader) getContract(symbol string) (*BitgetContract, error) {
 		MaxTradeNum    string `json:"maxTradeNum"`
 		SizeMultiplier string `json:"sizeMultiplier"`
 		PricePlace     string `json:"pricePlace"`
+		PriceEndStep   string `json:"priceEndStep"`
 		VolumePlace    string `json:"volumePlace"`
 	}
 
@@ -404,6 +437,10 @@ func (t *BitgetTrader) getContract(symbol string) (*BitgetContract, error) {
 			maxTrade, _ := strconv.ParseFloat(c.MaxTradeNum, 64)
 			sizeMult, _ := strconv.ParseFloat(c.SizeMultiplier, 64)
 			pricePlace, _ := strconv.Atoi(c.PricePlace)
+			priceEndStep, _ := strconv.Atoi(c.PriceEndStep)
+			if priceEndStep <= 0 {
+				priceEndStep = 1
+			}
 			volumePlace, _ := strconv.Atoi(c.VolumePlace)
 
 			contract := &BitgetContract{
@@ -414,6 +451,7 @@ func (t *BitgetTrader) getContract(symbol string) (*BitgetContract, error) {
 				MaxTradeNum:    maxTrade,
 				SizeMultiplier: sizeMult,
 				PricePlace:     pricePlace,
+				PriceEndStep:   priceEndStep,
 				VolumePlace:    volumePlace,
 			}
 
@@ -759,113 +797,130 @@ func (t *BitgetTrader) GetMarketPrice(symbol string) (float64, error) {
 	return price, nil
 }
 
-// SetStopLoss sets stop loss order
-func (t *BitgetTrader) SetStopLoss(symbol string, positionSide string, quantity, stopPrice float64) error {
-	// Bitget V2 uses plan order for stop loss
+func (t *BitgetTrader) formatPrice(symbol string, price float64) string {
+	contract, err := t.getContract(symbol)
+	if err != nil || contract == nil {
+		return strconv.FormatFloat(price, 'f', -1, 64)
+	}
+	pricePlace := contract.PricePlace
+	if pricePlace < 0 {
+		pricePlace = 0
+	}
+	endStep := contract.PriceEndStep
+	if endStep <= 0 {
+		endStep = 1
+	}
+	step := float64(endStep) / math.Pow10(pricePlace)
+	rounded := math.Round(price/step) * step
+	return fmt.Sprintf("%.*f", pricePlace, rounded)
+}
+
+func bitgetTPSLHoldSide(positionSide string, hedgeMode bool) string {
+	isShort := strings.EqualFold(positionSide, "SHORT")
+	if hedgeMode {
+		if isShort {
+			return "short"
+		}
+		return "long"
+	}
+	if isShort {
+		return "sell"
+	}
+	return "buy"
+}
+
+func isBitgetHoldSideError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	for _, kw := range []string{"holdside", "posmode", "position mode", "one-way", "hedge", "40774", "40808"} {
+		if strings.Contains(msg, kw) {
+			return true
+		}
+	}
+	return false
+}
+
+func (t *BitgetTrader) placeTPSLOrder(symbol, positionSide, planType string, triggerPrice float64) error {
 	symbol = t.convertSymbol(symbol)
+	priceStr := t.formatPrice(symbol, triggerPrice)
+	hedgeMode := t.getHedgeMode()
 
-	side := "sell"
-	holdSide := "long"
-	if strings.ToUpper(positionSide) == "SHORT" {
-		side = "buy"
-		holdSide = "short"
+	buildBody := func(holdSide string) map[string]interface{} {
+		return map[string]interface{}{
+			"planType":     planType,
+			"symbol":       symbol,
+			"productType":  "USDT-FUTURES",
+			"marginCoin":   "USDT",
+			"triggerPrice": priceStr,
+			"triggerType":  "mark_price",
+			"holdSide":     holdSide,
+			"clientOid":    genBitgetClientOid(),
+		}
 	}
 
-	qtyStr, _ := t.FormatQuantity(symbol, quantity)
-
-	body := map[string]interface{}{
-		"planType":     "loss_plan",
-		"symbol":       symbol,
-		"productType":  "USDT-FUTURES",
-		"marginMode":   "crossed",
-		"marginCoin":   "USDT",
-		"triggerPrice": fmt.Sprintf("%.8f", stopPrice),
-		"triggerType":  "mark_price",
-		"side":         side,
-		"tradeSide":    "close",
-		"orderType":    "market",
-		"size":         qtyStr,
-		"holdSide":     holdSide,
-		"clientOid":    genBitgetClientOid(),
+	holdSide := bitgetTPSLHoldSide(positionSide, hedgeMode)
+	_, err := t.doRequest("POST", bitgetPlaceTPSLPath, buildBody(holdSide))
+	if err != nil && isBitgetHoldSideError(err) {
+		altHedge := !hedgeMode
+		altHoldSide := bitgetTPSLHoldSide(positionSide, altHedge)
+		if _, retryErr := t.doRequest("POST", bitgetPlaceTPSLPath, buildBody(altHoldSide)); retryErr == nil {
+			t.setHedgeMode(altHedge)
+			logger.Infof("  ✓ [Bitget] Auto-detected hedgeMode=%v for TPSL holdSide=%s (%s)", altHedge, altHoldSide, symbol)
+			return nil
+		}
 	}
+	return err
+}
 
-	_, err := t.doRequest("POST", "/api/v2/mix/order/place-plan-order", body)
-	if err != nil {
+// SetStopLoss sets stop loss order using Bitget V2 place-tpsl-order
+func (t *BitgetTrader) SetStopLoss(symbol string, positionSide string, quantity, stopPrice float64) error {
+	if err := t.placeTPSLOrder(symbol, positionSide, "pos_loss", stopPrice); err != nil {
 		return fmt.Errorf("failed to set stop loss: %w", err)
 	}
-
-	logger.Infof("  ✓ [Bitget] Stop loss set: %s @ %.4f", symbol, stopPrice)
+	logger.Infof("  ✓ [Bitget] Stop loss set: %s @ %s", t.convertSymbol(symbol), t.formatPrice(symbol, stopPrice))
 	return nil
 }
 
-// SetTakeProfit sets take profit order
+// SetTakeProfit sets take profit order using Bitget V2 place-tpsl-order
 func (t *BitgetTrader) SetTakeProfit(symbol string, positionSide string, quantity, takeProfitPrice float64) error {
-	// Bitget V2 uses plan order for take profit
-	symbol = t.convertSymbol(symbol)
-
-	side := "sell"
-	holdSide := "long"
-	if strings.ToUpper(positionSide) == "SHORT" {
-		side = "buy"
-		holdSide = "short"
-	}
-
-	qtyStr, _ := t.FormatQuantity(symbol, quantity)
-
-	body := map[string]interface{}{
-		"planType":     "profit_plan",
-		"symbol":       symbol,
-		"productType":  "USDT-FUTURES",
-		"marginMode":   "crossed",
-		"marginCoin":   "USDT",
-		"triggerPrice": fmt.Sprintf("%.8f", takeProfitPrice),
-		"triggerType":  "mark_price",
-		"side":         side,
-		"tradeSide":    "close",
-		"orderType":    "market",
-		"size":         qtyStr,
-		"holdSide":     holdSide,
-		"clientOid":    genBitgetClientOid(),
-	}
-
-	_, err := t.doRequest("POST", "/api/v2/mix/order/place-plan-order", body)
-	if err != nil {
+	if err := t.placeTPSLOrder(symbol, positionSide, "pos_profit", takeProfitPrice); err != nil {
 		return fmt.Errorf("failed to set take profit: %w", err)
 	}
-
-	logger.Infof("  ✓ [Bitget] Take profit set: %s @ %.4f", symbol, takeProfitPrice)
+	logger.Infof("  ✓ [Bitget] Take profit set: %s @ %s", t.convertSymbol(symbol), t.formatPrice(symbol, takeProfitPrice))
 	return nil
 }
 
 // CancelStopLossOrders cancels stop loss orders
 func (t *BitgetTrader) CancelStopLossOrders(symbol string) error {
-	return t.cancelPlanOrders(symbol, "loss_plan")
+	return t.cancelPlanOrders(symbol, "loss")
 }
 
 // CancelTakeProfitOrders cancels take profit orders
 func (t *BitgetTrader) CancelTakeProfitOrders(symbol string) error {
-	return t.cancelPlanOrders(symbol, "profit_plan")
+	return t.cancelPlanOrders(symbol, "profit")
 }
 
-// cancelPlanOrders cancels plan orders
-func (t *BitgetTrader) cancelPlanOrders(symbol string, planType string) error {
+// cancelPlanOrders queries pending TP/SL plan orders (profit_loss) and cancels matching ones.
+func (t *BitgetTrader) cancelPlanOrders(symbol string, kind string) error {
 	symbol = t.convertSymbol(symbol)
 
-	// Get pending plan orders
 	params := map[string]interface{}{
 		"symbol":      symbol,
 		"productType": "USDT-FUTURES",
-		"planType":    planType,
+		"planType":    "profit_loss",
 	}
 
-	data, err := t.doRequest("GET", "/api/v2/mix/order/orders-plan-pending", params)
+	data, err := t.doRequest("GET", bitgetPlanPendingPath, params)
 	if err != nil {
 		return err
 	}
 
 	var orders struct {
 		EntrustedList []struct {
-			OrderId string `json:"orderId"`
+			OrderId  string `json:"orderId"`
+			PlanType string `json:"planType"`
 		} `json:"entrustedList"`
 	}
 
@@ -873,18 +928,37 @@ func (t *BitgetTrader) cancelPlanOrders(symbol string, planType string) error {
 		return err
 	}
 
-	// Cancel each order
+	var firstErr error
 	for _, order := range orders.EntrustedList {
+		switch kind {
+		case "loss":
+			if order.PlanType != "pos_loss" && order.PlanType != "loss_plan" {
+				continue
+			}
+		case "profit":
+			if order.PlanType != "pos_profit" && order.PlanType != "profit_plan" {
+				continue
+			}
+		}
+
 		body := map[string]interface{}{
 			"symbol":      symbol,
 			"productType": "USDT-FUTURES",
 			"marginCoin":  "USDT",
-			"orderId":     order.OrderId,
+			"planType":    order.PlanType,
+			"orderIdList": []map[string]string{
+				{"orderId": order.OrderId},
+			},
 		}
-		t.doRequest("POST", "/api/v2/mix/order/cancel-plan-order", body)
+		if _, cancelErr := t.doRequest("POST", bitgetCancelPlanPath, body); cancelErr != nil {
+			logger.Warnf("[Bitget] Failed to cancel plan order %s (%s): %v", order.OrderId, order.PlanType, cancelErr)
+			if firstErr == nil {
+				firstErr = cancelErr
+			}
+		}
 	}
 
-	return nil
+	return firstErr
 }
 
 // CancelAllOrders cancels all pending orders
@@ -923,18 +997,15 @@ func (t *BitgetTrader) CancelAllOrders(symbol string) error {
 		t.doRequest("POST", bitgetCancelOrderPath, body)
 	}
 
-	// Also cancel plan orders
-	t.cancelPlanOrders(symbol, "loss_plan")
-	t.cancelPlanOrders(symbol, "profit_plan")
+	// Also cancel TP/SL plan orders
+	t.cancelPlanOrders(symbol, "all")
 
 	return nil
 }
 
 // CancelStopOrders cancels stop loss and take profit orders
 func (t *BitgetTrader) CancelStopOrders(symbol string) error {
-	t.CancelStopLossOrders(symbol)
-	t.CancelTakeProfitOrders(symbol)
-	return nil
+	return t.cancelPlanOrders(symbol, "all")
 }
 
 // FormatQuantity formats quantity
@@ -1188,7 +1259,7 @@ func (t *BitgetTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 				var triggerPrice float64
 				orderType := "STOP_MARKET"
 
-				if order.PlanType == "pos_profit" {
+				if order.PlanType == "pos_profit" || order.PlanType == "profit_plan" {
 					// Take profit order
 					orderType = "TAKE_PROFIT_MARKET"
 					if order.StopSurplusTriggerPrice != "" {
@@ -1257,7 +1328,7 @@ func (t *BitgetTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Lim
 		"side":        side,
 		"orderType":   "limit",
 		"size":        qtyStr,
-		"price":       fmt.Sprintf("%.8f", req.Price),
+		"price":       t.formatPrice(symbol, req.Price),
 		"force":       "GTC", // Good Till Cancel
 		"clientOid":   genBitgetClientOid(),
 	}
