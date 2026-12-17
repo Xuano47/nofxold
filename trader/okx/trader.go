@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"nofx/logger"
 	"strconv"
@@ -42,6 +43,7 @@ type OKXTrader struct {
 	apiKey     string
 	secretKey  string
 	passphrase string
+	baseURL    string // defaults to okxBaseURL when empty
 
 	// Margin mode setting
 	isCrossMargin bool
@@ -205,7 +207,11 @@ func (t *OKXTrader) doRequest(method, path string, body interface{}) ([]byte, er
 	timestamp := time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
 	signature := t.sign(timestamp, method, path, string(bodyBytes))
 
-	req, err := http.NewRequest(method, okxBaseURL+path, bytes.NewReader(bodyBytes))
+	baseURL := t.baseURL
+	if baseURL == "" {
+		baseURL = okxBaseURL
+	}
+	req, err := http.NewRequest(method, baseURL+path, bytes.NewReader(bodyBytes))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
@@ -610,11 +616,13 @@ func (t *OKXTrader) OpenLong(symbol string, quantity float64, leverage int) (map
 		"instId":  instId,
 		"tdMode":  "cross",
 		"side":    "buy",
-		"posSide": "long",
 		"ordType": "market",
 		"sz":      szStr,
 		"clOrdId": genOkxClOrdID(),
 		"tag":     okxTag,
+	}
+	if t.positionMode == "" || t.positionMode == "long_short_mode" {
+		body["posSide"] = "long"
 	}
 
 	data, err := t.doRequest("POST", okxOrderPath, body)
@@ -687,11 +695,13 @@ func (t *OKXTrader) OpenShort(symbol string, quantity float64, leverage int) (ma
 		"instId":  instId,
 		"tdMode":  "cross",
 		"side":    "sell",
-		"posSide": "short",
 		"ordType": "market",
 		"sz":      szStr,
 		"clOrdId": genOkxClOrdID(),
 		"tag":     okxTag,
+	}
+	if t.positionMode == "" || t.positionMode == "long_short_mode" {
+		body["posSide"] = "short"
 	}
 
 	data, err := t.doRequest("POST", okxOrderPath, body)
@@ -983,21 +993,31 @@ func (t *OKXTrader) GetMarketPrice(symbol string) (float64, error) {
 	return price, nil
 }
 
-// SetStopLoss sets stop loss order
-func (t *OKXTrader) SetStopLoss(symbol string, positionSide string, quantity, stopPrice float64) error {
+func (t *OKXTrader) formatPrice(price float64, inst *OKXInstrument) string {
+	if inst == nil || inst.TickSz <= 0 {
+		return strconv.FormatFloat(price, 'f', -1, 64)
+	}
+	tickStr := strconv.FormatFloat(inst.TickSz, 'f', -1, 64)
+	decimals := 0
+	if dot := strings.IndexByte(tickStr, '.'); dot != -1 {
+		decimals = len(tickStr) - dot - 1
+	}
+	rounded := math.Round(price/inst.TickSz) * inst.TickSz
+	return fmt.Sprintf("%.*f", decimals, rounded)
+}
+
+func (t *OKXTrader) placeTPSLAlgoOrder(symbol, positionSide string, quantity, triggerPrice float64, isTP bool) (string, error) {
 	instId := t.convertSymbol(symbol)
 
-	// Get instrument info
 	inst, err := t.getInstrument(symbol)
 	if err != nil {
-		return fmt.Errorf("failed to get instrument info: %w", err)
+		return "", fmt.Errorf("failed to get instrument info: %w", err)
 	}
 
-	// Calculate contract size: quantity (in base asset) / ctVal (asset per contract)
 	sz := quantity / inst.CtVal
 	szStr := t.formatSize(sz, inst)
+	priceStr := t.formatPrice(triggerPrice, inst)
 
-	// Determine direction
 	side := "sell"
 	posSide := "long"
 	if strings.ToUpper(positionSide) == "SHORT" {
@@ -1006,66 +1026,66 @@ func (t *OKXTrader) SetStopLoss(symbol string, positionSide string, quantity, st
 	}
 
 	body := map[string]interface{}{
-		"instId":      instId,
-		"tdMode":      "cross",
-		"side":        side,
-		"posSide":     posSide,
-		"ordType":     "conditional",
-		"sz":          szStr,
-		"slTriggerPx": fmt.Sprintf("%.8f", stopPrice),
-		"slOrdPx":     "-1", // Market price
-		"tag":         okxTag,
+		"instId":  instId,
+		"tdMode":  "cross",
+		"side":    side,
+		"ordType": "conditional",
+		"sz":      szStr,
+		"tag":     okxTag,
+	}
+	if t.positionMode == "net_mode" {
+		body["reduceOnly"] = true
+	} else {
+		body["posSide"] = posSide
 	}
 
-	_, err = t.doRequest("POST", okxAlgoOrderPath, body)
+	if isTP {
+		body["tpTriggerPx"] = priceStr
+		body["tpOrdPx"] = "-1"
+	} else {
+		body["slTriggerPx"] = priceStr
+		body["slOrdPx"] = "-1"
+	}
+
+	data, err := t.doRequest("POST", okxAlgoOrderPath, body)
+	if err != nil {
+		return "", err
+	}
+
+	var resp []struct {
+		AlgoId string `json:"algoId"`
+		SCode  string `json:"sCode"`
+		SMsg   string `json:"sMsg"`
+	}
+	if err := json.Unmarshal(data, &resp); err != nil {
+		return "", fmt.Errorf("failed to parse algo order response: %w", err)
+	}
+	if len(resp) == 0 {
+		return "", fmt.Errorf("empty algo order response")
+	}
+	if resp[0].SCode != "0" {
+		return "", fmt.Errorf("OKX algo order rejected: code=%s, msg=%s", resp[0].SCode, resp[0].SMsg)
+	}
+	return priceStr, nil
+}
+
+// SetStopLoss sets stop loss order
+func (t *OKXTrader) SetStopLoss(symbol string, positionSide string, quantity, stopPrice float64) error {
+	priceStr, err := t.placeTPSLAlgoOrder(symbol, positionSide, quantity, stopPrice, false)
 	if err != nil {
 		return fmt.Errorf("failed to set stop loss: %w", err)
 	}
-
-	logger.Infof("  Stop loss price set: %.4f", stopPrice)
+	logger.Infof("  Stop loss price set: %s", priceStr)
 	return nil
 }
 
 // SetTakeProfit sets take profit order
 func (t *OKXTrader) SetTakeProfit(symbol string, positionSide string, quantity, takeProfitPrice float64) error {
-	instId := t.convertSymbol(symbol)
-
-	// Get instrument info
-	inst, err := t.getInstrument(symbol)
-	if err != nil {
-		return fmt.Errorf("failed to get instrument info: %w", err)
-	}
-
-	// Calculate contract size: quantity (in base asset) / ctVal (asset per contract)
-	sz := quantity / inst.CtVal
-	szStr := t.formatSize(sz, inst)
-
-	// Determine direction
-	side := "sell"
-	posSide := "long"
-	if strings.ToUpper(positionSide) == "SHORT" {
-		side = "buy"
-		posSide = "short"
-	}
-
-	body := map[string]interface{}{
-		"instId":      instId,
-		"tdMode":      "cross",
-		"side":        side,
-		"posSide":     posSide,
-		"ordType":     "conditional",
-		"sz":          szStr,
-		"tpTriggerPx": fmt.Sprintf("%.8f", takeProfitPrice),
-		"tpOrdPx":     "-1", // Market price
-		"tag":         okxTag,
-	}
-
-	_, err = t.doRequest("POST", okxAlgoOrderPath, body)
+	priceStr, err := t.placeTPSLAlgoOrder(symbol, positionSide, quantity, takeProfitPrice, true)
 	if err != nil {
 		return fmt.Errorf("failed to set take profit: %w", err)
 	}
-
-	logger.Infof("  Take profit price set: %.4f", takeProfitPrice)
+	logger.Infof("  Take profit price set: %s", priceStr)
 	return nil
 }
 
@@ -1079,7 +1099,7 @@ func (t *OKXTrader) CancelTakeProfitOrders(symbol string) error {
 	return t.cancelAlgoOrders(symbol, "tp")
 }
 
-// cancelAlgoOrders cancels algo orders
+// cancelAlgoOrders cancels algo orders selectively ("sl", "tp", or "" for all conditional orders)
 func (t *OKXTrader) cancelAlgoOrders(symbol string, orderType string) error {
 	instId := t.convertSymbol(symbol)
 
@@ -1091,8 +1111,10 @@ func (t *OKXTrader) cancelAlgoOrders(symbol string, orderType string) error {
 	}
 
 	var orders []struct {
-		AlgoId string `json:"algoId"`
-		InstId string `json:"instId"`
+		AlgoId      string `json:"algoId"`
+		InstId      string `json:"instId"`
+		SlTriggerPx string `json:"slTriggerPx"`
+		TpTriggerPx string `json:"tpTriggerPx"`
 	}
 
 	if err := json.Unmarshal(data, &orders); err != nil {
@@ -1100,7 +1122,22 @@ func (t *OKXTrader) cancelAlgoOrders(symbol string, orderType string) error {
 	}
 
 	canceledCount := 0
+	var firstErr error
 	for _, order := range orders {
+		switch orderType {
+		case "sl":
+			if order.SlTriggerPx == "" && order.TpTriggerPx != "" {
+				continue
+			}
+			if order.SlTriggerPx == "" && order.TpTriggerPx == "" {
+				// generic conditional fallback
+			}
+		case "tp":
+			if order.TpTriggerPx == "" {
+				continue
+			}
+		}
+
 		body := []map[string]interface{}{
 			{
 				"algoId": order.AlgoId,
@@ -1108,9 +1145,26 @@ func (t *OKXTrader) cancelAlgoOrders(symbol string, orderType string) error {
 			},
 		}
 
-		_, err := t.doRequest("POST", okxCancelAlgoPath, body)
+		respData, err := t.doRequest("POST", okxCancelAlgoPath, body)
 		if err != nil {
-			logger.Infof("  ⚠️ Failed to cancel algo order: %v", err)
+			logger.Infof("  ⚠️ Failed to cancel algo order %s: %v", order.AlgoId, err)
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+
+		var cancelResps []struct {
+			AlgoId string `json:"algoId"`
+			SCode  string `json:"sCode"`
+			SMsg   string `json:"sMsg"`
+		}
+		if len(respData) > 0 && json.Unmarshal(respData, &cancelResps) == nil && len(cancelResps) > 0 && cancelResps[0].SCode != "0" {
+			cancelErr := fmt.Errorf("OKX cancel algo rejected: code=%s, msg=%s", cancelResps[0].SCode, cancelResps[0].SMsg)
+			logger.Infof("  ⚠️ %v (algoId=%s)", cancelErr, order.AlgoId)
+			if firstErr == nil {
+				firstErr = cancelErr
+			}
 			continue
 		}
 		canceledCount++
@@ -1120,7 +1174,7 @@ func (t *OKXTrader) cancelAlgoOrders(symbol string, orderType string) error {
 		logger.Infof("  ✓ Canceled %d algo orders for %s", canceledCount, symbol)
 	}
 
-	return nil
+	return firstErr
 }
 
 // CancelAllOrders cancels all pending orders
@@ -1563,12 +1617,14 @@ func (t *OKXTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.LimitO
 		"instId":  instId,
 		"tdMode":  "cross",
 		"side":    side,
-		"posSide": posSide,
 		"ordType": "limit",
 		"sz":      szStr,
-		"px":      fmt.Sprintf("%.8f", req.Price),
+		"px":      t.formatPrice(req.Price, inst),
 		"clOrdId": genOkxClOrdID(),
 		"tag":     okxTag,
+	}
+	if t.positionMode == "" || t.positionMode == "long_short_mode" {
+		body["posSide"] = posSide
 	}
 
 	// Add reduce only if specified

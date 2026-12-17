@@ -1,13 +1,16 @@
 package gate
 
 import (
+	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/gateio/gateapi-go/v6"
 	"github.com/stretchr/testify/assert"
 	"nofx/trader/testutil"
 	"nofx/trader/types"
@@ -334,4 +337,129 @@ func TestGateTrader_MockServerResponseFormat(t *testing.T) {
 	// Verify mock server is running
 	assert.NotNil(t, suite.mockServer)
 	assert.NotEmpty(t, suite.mockServer.URL)
+}
+
+func newTestGateTraderWithServer(srv *httptest.Server) *GateTrader {
+	cfg := gateapi.NewConfiguration()
+	cfg.BasePath = srv.URL + "/api/v4"
+	client := gateapi.NewAPIClient(cfg)
+	return &GateTrader{
+		apiKey:         "test-key",
+		secretKey:      "test-secret",
+		client:         client,
+		ctx:            context.Background(),
+		contractsCache: make(map[string]*gateapi.Contract),
+		cacheDuration:  15 * time.Second,
+	}
+}
+
+func TestGateSetStopLossAndTakeProfit_RuleDirectionSizeAndRounding(t *testing.T) {
+	var created []gateapi.FuturesPriceTriggeredOrder
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.Contains(r.URL.Path, "/futures/usdt/contracts/"):
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
+				"name":              "BTC_USDT",
+				"quanto_multiplier": "0.001",
+				"order_price_round": "0.1",
+			})
+		case strings.Contains(r.URL.Path, "/futures/usdt/price_orders") && r.Method == "POST":
+			raw, _ := io.ReadAll(r.Body)
+			var req gateapi.FuturesPriceTriggeredOrder
+			if err := json.Unmarshal(raw, &req); err != nil {
+				t.Fatalf("decode gate trigger order: %v", err)
+			}
+			created = append(created, req)
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"id": len(created)})
+		default:
+			t.Fatalf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+
+	tr := newTestGateTraderWithServer(srv)
+	assert.NoError(t, tr.SetStopLoss("BTCUSDT", "LONG", 0.01, 45123.47))
+	assert.NoError(t, tr.SetStopLoss("BTCUSDT", "SHORT", 0.01, 48000.12))
+	assert.NoError(t, tr.SetTakeProfit("BTCUSDT", "LONG", 0.01, 52000.88))
+	assert.NoError(t, tr.SetTakeProfit("BTCUSDT", "SHORT", 0.01, 41000.03))
+
+	if assert.Len(t, created, 4) {
+		// LONG SL: size=-10, reduce_only=true, close=false, rule=2 (<=), rounded price 45123.5
+		assert.Equal(t, int64(-10), created[0].Initial.Size)
+		assert.True(t, created[0].Initial.ReduceOnly)
+		assert.False(t, created[0].Initial.Close)
+		assert.Equal(t, int32(2), created[0].Trigger.Rule)
+		assert.Equal(t, "45123.5", created[0].Trigger.Price)
+
+		// SHORT SL: size=10, reduce_only=true, close=false, rule=1 (>=)
+		assert.Equal(t, int64(10), created[1].Initial.Size)
+		assert.True(t, created[1].Initial.ReduceOnly)
+		assert.False(t, created[1].Initial.Close)
+		assert.Equal(t, int32(1), created[1].Trigger.Rule)
+		assert.Equal(t, "48000.1", created[1].Trigger.Price)
+
+		// LONG TP: size=-10, rule=1 (>=)
+		assert.Equal(t, int64(-10), created[2].Initial.Size)
+		assert.Equal(t, int32(1), created[2].Trigger.Rule)
+		assert.Equal(t, "52000.9", created[2].Trigger.Price)
+
+		// SHORT TP: size=10, rule=2 (<=)
+		assert.Equal(t, int64(10), created[3].Initial.Size)
+		assert.Equal(t, int32(2), created[3].Trigger.Rule)
+		assert.Equal(t, "41000.0", created[3].Trigger.Price)
+	}
+}
+
+func TestGateGetOpenOrdersAndCancelTriggerOrders_LongAndShortSelective(t *testing.T) {
+	var canceledIDs []string
+	triggerFixtures := []map[string]interface{}{
+		{"id": 101, "initial": map[string]interface{}{"contract": "BTC_USDT", "size": -10}, "trigger": map[string]interface{}{"price": "43000", "rule": 2}}, // LONG SL
+		{"id": 102, "initial": map[string]interface{}{"contract": "BTC_USDT", "size": -10}, "trigger": map[string]interface{}{"price": "52000", "rule": 1}}, // LONG TP
+		{"id": 201, "initial": map[string]interface{}{"contract": "BTC_USDT", "size": 10}, "trigger": map[string]interface{}{"price": "49000", "rule": 1}},  // SHORT SL
+		{"id": 202, "initial": map[string]interface{}{"contract": "BTC_USDT", "size": 10}, "trigger": map[string]interface{}{"price": "41000", "rule": 2}},  // SHORT TP
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.Contains(r.URL.Path, "/futures/usdt/contracts/"):
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
+				"name":              "BTC_USDT",
+				"quanto_multiplier": "0.001",
+				"order_price_round": "0.1",
+			})
+		case strings.Contains(r.URL.Path, "/futures/usdt/orders") && r.Method == "GET":
+			_ = json.NewEncoder(w).Encode([]interface{}{})
+		case strings.Contains(r.URL.Path, "/futures/usdt/price_orders/") && r.Method == "DELETE":
+			parts := strings.Split(strings.TrimSuffix(r.URL.Path, "/"), "/")
+			canceledIDs = append(canceledIDs, parts[len(parts)-1])
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"id": 0})
+		case strings.Contains(r.URL.Path, "/futures/usdt/price_orders") && r.Method == "GET":
+			_ = json.NewEncoder(w).Encode(triggerFixtures)
+		default:
+			t.Fatalf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+
+	tr := newTestGateTraderWithServer(srv)
+
+	orders, err := tr.GetOpenOrders("BTCUSDT")
+	assert.NoError(t, err)
+	if assert.Len(t, orders, 4) {
+		assert.Equal(t, "STOP_MARKET", orders[0].Type)
+		assert.Equal(t, "TAKE_PROFIT_MARKET", orders[1].Type)
+		assert.Equal(t, "STOP_MARKET", orders[2].Type)
+		assert.Equal(t, "TAKE_PROFIT_MARKET", orders[3].Type)
+		assert.Equal(t, "BOTH", orders[0].PositionSide)
+	}
+
+	assert.NoError(t, tr.CancelStopLossOrders("BTCUSDT"))
+	assert.Equal(t, []string{"101", "201"}, canceledIDs)
+
+	canceledIDs = nil
+	assert.NoError(t, tr.CancelTakeProfitOrders("BTCUSDT"))
+	assert.Equal(t, []string{"102", "202"}, canceledIDs)
 }
