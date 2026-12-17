@@ -23,16 +23,6 @@ const (
 	earlyCloseTakeProfitBypassPct = 8.0
 )
 
-// usesVergexSignalPolicy reports whether the strategy draws coins from the
-// paid Vergex signal source. The free build never uses it, so this is
-// effectively always false here; the check is kept so the throttle logic
-// stays faithful to the upstream implementation and degrades gracefully.
-func (at *AutoTrader) usesVergexSignalPolicy() bool {
-	return at != nil &&
-		at.config.StrategyConfig != nil &&
-		strings.EqualFold(strings.TrimSpace(at.config.StrategyConfig.CoinSource.SourceType), "vergex_signal")
-}
-
 // reentryCooldown returns the effective same-direction re-entry cooldown duration.
 // Returns 0 if disabled in strategy configuration (set to 0).
 func (at *AutoTrader) reentryCooldown() time.Duration {
@@ -142,7 +132,7 @@ func (at *AutoTrader) openThrottleReason(decision kernel.Decision, ctx *kernel.C
 		return fmt.Sprintf("trade throttle: %s already has an open %s position; manage or close it before opening another side", symbol, pos.Side)
 	}
 
-	if cooldown > 0 && !at.usesVergexSignalPolicy() {
+	if cooldown > 0 {
 		if order := at.findRecentCloseOrder(symbol, time.Now().Add(-cooldown)); order != nil {
 			// Only a same-direction re-entry is throttled. An opposite-direction
 			// open is a reversal the AI already committed to when it closed, and
@@ -162,11 +152,6 @@ func (at *AutoTrader) openThrottleReason(decision kernel.Decision, ctx *kernel.C
 }
 
 func (at *AutoTrader) closeThrottleReason(decision kernel.Decision, ctx *kernel.Context) string {
-	// Vergex positions are closed by the direction state machine. A changed or
-	// vanished board signal must exit immediately, independent of hold duration.
-	if at.usesVergexSignalPolicy() {
-		return ""
-	}
 	symbol := normalizedDecisionSymbol(decision.Symbol)
 	side := closeActionSide(decision.Action)
 	if symbol == "" || side == "" {

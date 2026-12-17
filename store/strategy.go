@@ -182,14 +182,6 @@ type CoinSourceConfig struct {
 	ShortPoolLimit int `json:"short_pool_limit,omitempty"`
 	// excluded coins list (filtered out from all sources)
 	ExcludedCoins []string `json:"excluded_coins,omitempty"`
-	// whether to use AI500 coin pool
-	UseAI500 bool `json:"use_ai500"`
-	// AI500 coin pool maximum count
-	AI500Limit int `json:"ai500_limit,omitempty"`
-	// whether to use OI Top (持仓增加榜，适合做多)
-	UseOITop bool `json:"use_oi_top"`
-	// OI Top maximum count
-	OITopLimit int `json:"oi_top_limit,omitempty"`
 	// whether to use OI Low (持仓减少榜，适合做空)
 	UseOILow bool `json:"use_oi_low"`
 	// OI Low maximum count

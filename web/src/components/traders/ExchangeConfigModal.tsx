@@ -12,25 +12,19 @@ import {
   type WebCryptoCheckStatus,
 } from '../WebCryptoEnvironmentCheck'
 import {
-  BookOpen, Trash2, HelpCircle, ExternalLink, UserPlus,
+  BookOpen, Trash2, ExternalLink, UserPlus,
   Key, Shield, ChevronLeft, Check, Copy, ArrowRight
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { Tooltip } from './Tooltip'
 import { getShortName } from './utils'
 
 // Supported exchange templates
 const SUPPORTED_EXCHANGE_TEMPLATES = [
   { exchange_type: 'binance', name: 'Binance Futures', type: 'cex' as const },
-  { exchange_type: 'bybit', name: 'Bybit Futures', type: 'cex' as const },
   { exchange_type: 'okx', name: 'OKX Futures', type: 'cex' as const },
   { exchange_type: 'bitget', name: 'Bitget Futures', type: 'cex' as const },
   { exchange_type: 'gate', name: 'Gate.io Futures', type: 'cex' as const },
-  { exchange_type: 'kucoin', name: 'KuCoin Futures', type: 'cex' as const },
   { exchange_type: 'hyperliquid', name: 'Hyperliquid', type: 'dex' as const },
-  { exchange_type: 'aster', name: 'Aster DEX', type: 'dex' as const },
-  { exchange_type: 'lighter', name: 'Lighter', type: 'dex' as const },
-  { exchange_type: 'indodax', name: 'Indodax', type: 'cex' as const },
 ]
 
 interface ExchangeConfigModalProps {
@@ -44,14 +38,7 @@ interface ExchangeConfigModalProps {
     secretKey?: string,
     passphrase?: string,
     testnet?: boolean,
-    hyperliquidWalletAddr?: string,
-    asterUser?: string,
-    asterSigner?: string,
-    asterPrivateKey?: string,
-    lighterWalletAddr?: string,
-    lighterPrivateKey?: string,
-    lighterApiKeyPrivateKey?: string,
-    lighterApiKeyIndex?: number
+    hyperliquidWalletAddr?: string
   ) => Promise<void>
   onDelete: (exchangeId: string) => void
   onClose: () => void
@@ -165,21 +152,11 @@ export function ExchangeConfigModal({
   const [webCryptoStatus, setWebCryptoStatus] = useState<WebCryptoCheckStatus>('idle')
   const [showBinanceGuide, setShowBinanceGuide] = useState(false)
 
-  // Aster fields
-  const [asterUser, setAsterUser] = useState('')
-  const [asterSigner, setAsterSigner] = useState('')
-  const [asterPrivateKey, setAsterPrivateKey] = useState('')
-
   // Hyperliquid fields
   const [hyperliquidWalletAddr, setHyperliquidWalletAddr] = useState('')
 
-  // Lighter fields
-  const [lighterWalletAddr, setLighterWalletAddr] = useState('')
-  const [lighterApiKeyPrivateKey, setLighterApiKeyPrivateKey] = useState('')
-  const [lighterApiKeyIndex, setLighterApiKeyIndex] = useState(0)
-
   // Other state
-  const [secureInputTarget, setSecureInputTarget] = useState<null | 'hyperliquid' | 'aster' | 'lighter'>(null)
+  const [secureInputTarget, setSecureInputTarget] = useState<null | 'hyperliquid'>(null)
   const [isSaving, setIsSaving] = useState(false)
   const [accountName, setAccountName] = useState('')
 
@@ -198,14 +175,9 @@ export function ExchangeConfigModal({
   const exchangeRegistrationLinks: Record<string, { url: string; hasReferral?: boolean }> = {
     binance: { url: 'https://www.binance.com' },
     okx: { url: 'https://www.okx.com' },
-    bybit: { url: 'https://www.bybit.com' },
     bitget: { url: 'https://www.bitget.com' },
     gate: { url: 'https://www.gate.io' },
-    kucoin: { url: 'https://www.kucoin.com' },
     hyperliquid: { url: 'https://app.hyperliquid.xyz' },
-    aster: { url: 'https://www.asterdex.com' },
-    lighter: { url: 'https://app.lighter.xyz' },
-    indodax: { url: 'https://indodax.com' },
   }
 
   // Initialize form when editing
@@ -216,13 +188,7 @@ export function ExchangeConfigModal({
       setSecretKey(selectedExchange.secretKey || '')
       setPassphrase('')
       setTestnet(selectedExchange.testnet || false)
-      setAsterUser(selectedExchange.asterUser || '')
-      setAsterSigner(selectedExchange.asterSigner || '')
-      setAsterPrivateKey('')
       setHyperliquidWalletAddr(selectedExchange.hyperliquidWalletAddr || '')
-      setLighterWalletAddr(selectedExchange.lighterWalletAddr || '')
-      setLighterApiKeyPrivateKey('')
-      setLighterApiKeyIndex(selectedExchange.lighterApiKeyIndex || 0)
     }
   }, [editingExchangeId, selectedExchange])
 
@@ -268,18 +234,11 @@ export function ExchangeConfigModal({
   }
 
   const secureInputContextLabel =
-    secureInputTarget === 'aster' ? t('asterExchangeName', language)
-      : secureInputTarget === 'hyperliquid' ? t('hyperliquidExchangeName', language)
-        : undefined
+    secureInputTarget === 'hyperliquid' ? t('hyperliquidExchangeName', language) : undefined
 
   const handleSecureInputComplete = ({ value }: TwoStageKeyModalResult) => {
     const trimmed = value.trim()
     if (secureInputTarget === 'hyperliquid') setApiKey(trimmed)
-    if (secureInputTarget === 'aster') setAsterPrivateKey(trimmed)
-    if (secureInputTarget === 'lighter') {
-      setLighterApiKeyPrivateKey(trimmed)
-      toast.success(t('lighterApiKeyImported', language))
-    }
     setSecureInputTarget(null)
   }
 
@@ -324,21 +283,15 @@ export function ExchangeConfigModal({
 
     setIsSaving(true)
     try {
-      if (currentExchangeType === 'binance' || currentExchangeType === 'bybit' || currentExchangeType === 'indodax') {
+      if (currentExchangeType === 'binance' || currentExchangeType === 'gate') {
         if (!apiKey.trim() || !secretKey.trim()) return
         await onSave(exchangeId, exchangeType, trimmedAccountName, apiKey.trim(), secretKey.trim(), '', testnet)
-      } else if (currentExchangeType === 'okx' || currentExchangeType === 'bitget' || currentExchangeType === 'kucoin') {
+      } else if (currentExchangeType === 'okx' || currentExchangeType === 'bitget') {
         if (!apiKey.trim() || !secretKey.trim() || !passphrase.trim()) return
         await onSave(exchangeId, exchangeType, trimmedAccountName, apiKey.trim(), secretKey.trim(), passphrase.trim(), testnet)
       } else if (currentExchangeType === 'hyperliquid') {
         if (!apiKey.trim() || !hyperliquidWalletAddr.trim()) return
         await onSave(exchangeId, exchangeType, trimmedAccountName, apiKey.trim(), '', '', testnet, hyperliquidWalletAddr.trim())
-      } else if (currentExchangeType === 'aster') {
-        if (!asterUser.trim() || !asterSigner.trim() || !asterPrivateKey.trim()) return
-        await onSave(exchangeId, exchangeType, trimmedAccountName, '', '', '', testnet, undefined, asterUser.trim(), asterSigner.trim(), asterPrivateKey.trim())
-      } else if (currentExchangeType === 'lighter') {
-        if (!lighterWalletAddr.trim() || !lighterApiKeyPrivateKey.trim()) return
-        await onSave(exchangeId, exchangeType, trimmedAccountName, '', '', '', testnet, undefined, undefined, undefined, undefined, lighterWalletAddr.trim(), '', lighterApiKeyPrivateKey.trim(), lighterApiKeyIndex)
       } else {
         if (!apiKey.trim() || !secretKey.trim()) return
         await onSave(exchangeId, exchangeType, trimmedAccountName, apiKey.trim(), secretKey.trim(), '', testnet)
@@ -511,7 +464,7 @@ export function ExchangeConfigModal({
               </div>
 
               {/* CEX Fields */}
-              {(currentExchangeType === 'binance' || currentExchangeType === 'bybit' || currentExchangeType === 'okx' || currentExchangeType === 'bitget' || currentExchangeType === 'gate' || currentExchangeType === 'kucoin' || currentExchangeType === 'indodax') && (
+              {(currentExchangeType === 'binance' || currentExchangeType === 'okx' || currentExchangeType === 'bitget' || currentExchangeType === 'gate') && (
                 <>
                   {currentExchangeType === 'binance' && (
                     <div
@@ -578,7 +531,7 @@ export function ExchangeConfigModal({
                     />
                   </div>
 
-                  {(currentExchangeType === 'okx' || currentExchangeType === 'bitget' || currentExchangeType === 'kucoin') && (
+                  {(currentExchangeType === 'okx' || currentExchangeType === 'bitget') && (
                     <div className="space-y-2">
                       <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
                         <Key className="w-4 h-4 text-blue-600" />
@@ -623,48 +576,6 @@ export function ExchangeConfigModal({
                 </>
               )}
 
-              {/* Aster Fields */}
-              {currentExchangeType === 'aster' && (
-                <>
-                  <div className="p-4 rounded-xl bg-purple-50/60 border border-purple-200">
-                    <div className="flex items-start gap-2">
-                      <span style={{ fontSize: '16px' }}>🔐</span>
-                      <div>
-                        <div className="text-sm font-semibold mb-1 text-purple-900">{t('asterApiProTitle', language)}</div>
-                        <div className="text-xs text-slate-600">{t('asterApiProDesc', language)}</div>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
-                      {t('asterUserLabel', language)}
-                      <Tooltip content={t('asterUserDesc', language)}>
-                        <HelpCircle className="w-4 h-4 cursor-help text-purple-600" />
-                      </Tooltip>
-                    </label>
-                    <input type="text" value={asterUser} onChange={(e) => setAsterUser(e.target.value)} placeholder={t('enterAsterUser', language)} className="w-full px-4 py-3 rounded-xl bg-white border border-[#E2E8F0] text-slate-900 focus:border-blue-500 focus:outline-none" required />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
-                      {t('asterSignerLabel', language)}
-                      <Tooltip content={t('asterSignerDesc', language)}>
-                        <HelpCircle className="w-4 h-4 cursor-help text-purple-600" />
-                      </Tooltip>
-                    </label>
-                    <input type="text" value={asterSigner} onChange={(e) => setAsterSigner(e.target.value)} placeholder={t('enterAsterSigner', language)} className="w-full px-4 py-3 rounded-xl bg-white border border-[#E2E8F0] text-slate-900 focus:border-blue-500 focus:outline-none" required />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
-                      {t('asterPrivateKeyLabel', language)}
-                      <Tooltip content={t('asterPrivateKeyDesc', language)}>
-                        <HelpCircle className="w-4 h-4 cursor-help text-purple-600" />
-                      </Tooltip>
-                    </label>
-                    <input type="password" value={asterPrivateKey} onChange={(e) => setAsterPrivateKey(e.target.value)} placeholder={t('enterAsterPrivateKey', language)} className="w-full px-4 py-3 rounded-xl bg-white border border-[#E2E8F0] text-slate-900 focus:border-blue-500 focus:outline-none" required />
-                  </div>
-                </>
-              )}
-
               {/* Hyperliquid Fields */}
               {currentExchangeType === 'hyperliquid' && (
                 <>
@@ -689,55 +600,6 @@ export function ExchangeConfigModal({
                   <div className="space-y-2">
                     <label className="text-sm font-semibold text-slate-700">{t('hyperliquidMainWalletAddress', language)}</label>
                     <input type="text" value={hyperliquidWalletAddr} onChange={(e) => setHyperliquidWalletAddr(e.target.value)} placeholder={t('enterHyperliquidMainWalletAddress', language)} className="w-full px-4 py-3 rounded-xl bg-white border border-[#E2E8F0] text-slate-900 focus:border-blue-500 focus:outline-none" required />
-                  </div>
-                </>
-              )}
-
-              {/* Lighter Fields */}
-              {currentExchangeType === 'lighter' && (
-                <>
-                  <div className="p-4 rounded-xl bg-blue-50/60 border border-blue-200">
-                    <div className="flex items-start gap-2">
-                      <span style={{ fontSize: '16px' }}>🔐</span>
-                      <div>
-                        <div className="text-sm font-semibold mb-1 text-blue-900">
-                          {pickLang(language, { zh: 'Lighter API Key 配置', en: 'Lighter API Key Setup', ja: 'Lighter APIキー設定', ko: 'Lighter API 키 설정' })}
-                        </div>
-                        <div className="text-xs text-slate-600">
-                          {pickLang(language, {
-                            zh: '请在 Lighter 网站生成 API Key',
-                            en: 'Generate an API Key on Lighter website',
-                            ja: 'Lighter公式サイトでAPIキーを生成してください',
-                            ko: 'Lighter 웹사이트에서 API 키를 생성하세요',
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold text-slate-700">{t('lighterWalletAddress', language)} *</label>
-                    <input type="text" value={lighterWalletAddr} onChange={(e) => setLighterWalletAddr(e.target.value)} placeholder={t('enterLighterWalletAddress', language)} className="w-full px-4 py-3 rounded-xl bg-white border border-[#E2E8F0] text-slate-900 focus:border-blue-500 focus:outline-none" required />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
-                      {t('lighterApiKeyPrivateKey', language)} *
-                      <button type="button" onClick={() => setSecureInputTarget('lighter')} className="text-xs underline text-blue-600">{t('secureInputButton', language)}</button>
-                    </label>
-                    <input type="password" value={lighterApiKeyPrivateKey} onChange={(e) => setLighterApiKeyPrivateKey(e.target.value)} placeholder={t('enterLighterApiKeyPrivateKey', language)} className="w-full px-4 py-3 rounded-xl font-mono bg-white border border-[#E2E8F0] text-slate-900 focus:border-blue-500 focus:outline-none" required />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
-                      {pickLang(language, { zh: 'API Key 索引', en: 'API Key Index', ja: 'APIキーインデックス', ko: 'API 키 인덱스' })}
-                      <Tooltip content={pickLang(language, {
-                        zh: 'API Key 索引从0开始',
-                        en: 'API Key index starts from 0',
-                        ja: 'APIキーインデックスは0から始まります',
-                        ko: 'API 키 인덱스는 0부터 시작합니다',
-                      })}>
-                        <HelpCircle className="w-4 h-4 cursor-help text-blue-600" />
-                      </Tooltip>
-                    </label>
-                    <input type="number" min={0} max={255} value={lighterApiKeyIndex} onChange={(e) => setLighterApiKeyIndex(parseInt(e.target.value) || 0)} className="w-full px-4 py-3 rounded-xl bg-white border border-[#E2E8F0] text-slate-900 focus:border-blue-500 focus:outline-none" />
                   </div>
                 </>
               )}

@@ -51,6 +51,10 @@ type BitgetTrader struct {
 	posModeMu   sync.RWMutex
 	isHedgeMode bool
 
+	// Margin mode cache per symbol ("crossed" or "isolated", defaults to "crossed")
+	marginModeMu sync.RWMutex
+	marginModes  map[string]string
+
 	// Balance cache
 	cachedBalance     map[string]interface{}
 	balanceCacheTime  time.Time
@@ -95,6 +99,31 @@ func (t *BitgetTrader) setHedgeMode(v bool) {
 	t.posModeMu.Unlock()
 }
 
+func (t *BitgetTrader) getMarginMode(symbol string) string {
+	symbol = t.convertSymbol(symbol)
+	t.marginModeMu.RLock()
+	defer t.marginModeMu.RUnlock()
+	if t.marginModes != nil {
+		if mode, ok := t.marginModes[symbol]; ok && (mode == "crossed" || mode == "isolated") {
+			return mode
+		}
+	}
+	return "crossed"
+}
+
+func (t *BitgetTrader) setMarginModeCache(symbol, mode string) {
+	if mode != "crossed" && mode != "isolated" {
+		return
+	}
+	symbol = t.convertSymbol(symbol)
+	t.marginModeMu.Lock()
+	if t.marginModes == nil {
+		t.marginModes = make(map[string]string)
+	}
+	t.marginModes[symbol] = mode
+	t.marginModeMu.Unlock()
+}
+
 // BitgetResponse Bitget API response
 type BitgetResponse struct {
 	Code    string          `json:"code"`
@@ -117,6 +146,7 @@ func NewBitgetTrader(apiKey, secretKey, passphrase string) *BitgetTrader {
 		httpClient:     httpClient,
 		cacheDuration:  15 * time.Second,
 		contractsCache: make(map[string]*BitgetContract),
+		marginModes:    make(map[string]string),
 	}
 
 	// Set one-way position mode (net mode)
@@ -326,6 +356,7 @@ func (t *BitgetTrader) GetPositions() ([]map[string]interface{}, error) {
 		Symbol           string `json:"symbol"`
 		HoldSide         string `json:"holdSide"`         // long, short
 		PosMode          string `json:"posMode"`          // one_way_mode, hedge_mode
+		MarginMode       string `json:"marginMode"`       // crossed, isolated
 		OpenPriceAvg     string `json:"openPriceAvg"`     // Average entry price
 		MarkPrice        string `json:"markPrice"`        // Mark price
 		Total            string `json:"total"`            // Total position size
@@ -348,6 +379,9 @@ func (t *BitgetTrader) GetPositions() ([]map[string]interface{}, error) {
 			t.setHedgeMode(true)
 		} else if pos.PosMode == "one_way_mode" {
 			t.setHedgeMode(false)
+		}
+		if pos.MarginMode != "" {
+			t.setMarginModeCache(pos.Symbol, pos.MarginMode)
 		}
 		total, _ := strconv.ParseFloat(pos.Total, 64)
 		if total == 0 {
@@ -487,6 +521,7 @@ func (t *BitgetTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 	_, err := t.doRequest("POST", bitgetMarginModePath, body)
 	if err != nil {
 		if strings.Contains(err.Error(), "same") || strings.Contains(err.Error(), "already") {
+			t.setMarginModeCache(symbol, marginMode)
 			return nil
 		}
 		if strings.Contains(err.Error(), "position") {
@@ -496,6 +531,7 @@ func (t *BitgetTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 		return err
 	}
 
+	t.setMarginModeCache(symbol, marginMode)
 	logger.Infof("  ✓ %s margin mode set to %s", symbol, marginMode)
 	return nil
 }
@@ -537,12 +573,15 @@ func (t *BitgetTrader) OpenLong(symbol string, quantity float64, leverage int) (
 	}
 
 	// Format quantity
-	qtyStr, _ := t.FormatQuantity(symbol, quantity)
+	qtyStr, err := t.FormatQuantity(symbol, quantity)
+	if err != nil {
+		return nil, err
+	}
 
 	body := map[string]interface{}{
 		"symbol":      symbol,
 		"productType": "USDT-FUTURES",
-		"marginMode":  "crossed",
+		"marginMode":  t.getMarginMode(symbol),
 		"marginCoin":  "USDT",
 		"side":        "buy",
 		"orderType":   "market",
@@ -591,12 +630,15 @@ func (t *BitgetTrader) OpenShort(symbol string, quantity float64, leverage int) 
 	}
 
 	// Format quantity
-	qtyStr, _ := t.FormatQuantity(symbol, quantity)
+	qtyStr, err := t.FormatQuantity(symbol, quantity)
+	if err != nil {
+		return nil, err
+	}
 
 	body := map[string]interface{}{
 		"symbol":      symbol,
 		"productType": "USDT-FUTURES",
-		"marginMode":  "crossed",
+		"marginMode":  t.getMarginMode(symbol),
 		"marginCoin":  "USDT",
 		"side":        "sell",
 		"orderType":   "market",
@@ -654,12 +696,15 @@ func (t *BitgetTrader) CloseLong(symbol string, quantity float64) (map[string]in
 	}
 
 	// Format quantity
-	qtyStr, _ := t.FormatQuantity(symbol, quantity)
+	qtyStr, err := t.FormatQuantity(symbol, quantity)
+	if err != nil {
+		return nil, err
+	}
 
 	body := map[string]interface{}{
 		"symbol":      symbol,
 		"productType": "USDT-FUTURES",
-		"marginMode":  "crossed",
+		"marginMode":  t.getMarginMode(symbol),
 		"marginCoin":  "USDT",
 		"side":        "sell",
 		"orderType":   "market",
@@ -722,12 +767,15 @@ func (t *BitgetTrader) CloseShort(symbol string, quantity float64) (map[string]i
 	}
 
 	// Format quantity
-	qtyStr, _ := t.FormatQuantity(symbol, quantity)
+	qtyStr, err := t.FormatQuantity(symbol, quantity)
+	if err != nil {
+		return nil, err
+	}
 
 	body := map[string]interface{}{
 		"symbol":      symbol,
 		"productType": "USDT-FUTURES",
-		"marginMode":  "crossed",
+		"marginMode":  t.getMarginMode(symbol),
 		"marginCoin":  "USDT",
 		"side":        "buy",
 		"orderType":   "market",
@@ -1008,16 +1056,33 @@ func (t *BitgetTrader) CancelStopOrders(symbol string) error {
 	return t.cancelPlanOrders(symbol, "all")
 }
 
-// FormatQuantity formats quantity
+// FormatQuantity formats quantity aligned to contract SizeMultiplier and validates MinTradeNum.
 func (t *BitgetTrader) FormatQuantity(symbol string, quantity float64) (string, error) {
+	if quantity <= 0 {
+		return "", fmt.Errorf("invalid quantity %.8f for %s", quantity, symbol)
+	}
+
 	contract, err := t.getContract(symbol)
-	if err != nil {
+	if err != nil || contract == nil {
 		return fmt.Sprintf("%.4f", quantity), nil
 	}
 
-	// Format according to volume precision
-	format := fmt.Sprintf("%%.%df", contract.VolumePlace)
-	return fmt.Sprintf(format, quantity), nil
+	volumePlace := contract.VolumePlace
+	if volumePlace < 0 {
+		volumePlace = 0
+	}
+
+	step := contract.SizeMultiplier
+	if step <= 0 {
+		step = math.Pow10(-volumePlace)
+	}
+
+	adjusted := math.Floor((quantity+1e-12)/step) * step
+	if contract.MinTradeNum > 0 && adjusted+1e-12 < contract.MinTradeNum {
+		return "", fmt.Errorf("quantity %.8f (aligned %.8f) below minTradeNum %.8f for %s", quantity, adjusted, contract.MinTradeNum, symbol)
+	}
+
+	return fmt.Sprintf("%.*f", volumePlace, adjusted), nil
 }
 
 // GetOrderStatus gets order status
@@ -1151,15 +1216,21 @@ func (t *BitgetTrader) GetClosedPnL(startTime time.Time, limit int) ([]types.Clo
 	return records, nil
 }
 
+// InvalidatePositionCache clears the cached positions so the next GetPositions call fetches fresh data.
+func (t *BitgetTrader) InvalidatePositionCache() {
+	t.positionsCacheMutex.Lock()
+	t.cachedPositions = nil
+	t.positionsCacheTime = time.Time{}
+	t.positionsCacheMutex.Unlock()
+}
+
 // clearCache clears all caches
 func (t *BitgetTrader) clearCache() {
 	t.balanceCacheMutex.Lock()
 	t.cachedBalance = nil
 	t.balanceCacheMutex.Unlock()
 
-	t.positionsCacheMutex.Lock()
-	t.cachedPositions = nil
-	t.positionsCacheMutex.Unlock()
+	t.InvalidatePositionCache()
 }
 
 // genBitgetClientOid generates unique client order ID
@@ -1239,6 +1310,7 @@ func (t *BitgetTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 				OrderId                 string `json:"orderId"`
 				Symbol                  string `json:"symbol"`
 				Side                    string `json:"side"`
+				HoldSide                string `json:"holdSide"`
 				PosSide                 string `json:"posSide"`
 				PlanType                string `json:"planType"` // pos_loss, pos_profit
 				TriggerPrice            string `json:"triggerPrice"`
@@ -1278,7 +1350,7 @@ func (t *BitgetTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 
 				quantity, _ := strconv.ParseFloat(order.Size, 64)
 				side := strings.ToUpper(order.Side)
-				positionSide := strings.ToUpper(order.PosSide)
+				positionSide := normalizeBitgetPositionSide(order.HoldSide, order.PosSide)
 
 				result = append(result, types.OpenOrder{
 					OrderID:      order.OrderId,
@@ -1312,7 +1384,10 @@ func (t *BitgetTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Lim
 	}
 
 	// Format quantity
-	qtyStr, _ := t.FormatQuantity(symbol, req.Quantity)
+	qtyStr, err := t.FormatQuantity(symbol, req.Quantity)
+	if err != nil {
+		return nil, err
+	}
 
 	// Determine side
 	side := "buy"
@@ -1323,7 +1398,7 @@ func (t *BitgetTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Lim
 	body := map[string]interface{}{
 		"symbol":      symbol,
 		"productType": "USDT-FUTURES",
-		"marginMode":  "crossed",
+		"marginMode":  t.getMarginMode(symbol),
 		"marginCoin":  "USDT",
 		"side":        side,
 		"orderType":   "limit",
@@ -1428,4 +1503,19 @@ func (t *BitgetTrader) GetOrderBook(symbol string, depth int) (bids, asks [][]fl
 	}
 
 	return bids, asks, nil
+}
+
+func normalizeBitgetPositionSide(holdSide, posSide string) string {
+	raw := strings.TrimSpace(holdSide)
+	if raw == "" {
+		raw = strings.TrimSpace(posSide)
+	}
+	switch strings.ToLower(raw) {
+	case "long", "buy":
+		return "LONG"
+	case "short", "sell":
+		return "SHORT"
+	default:
+		return strings.ToUpper(raw)
+	}
 }

@@ -80,14 +80,6 @@ type CandidateCoin struct {
 	ShortPoolMeta *market.ShortPoolCandidate `json:"short_pool_meta,omitempty"`
 }
 
-// OITopData open interest growth top data (for AI decision reference)
-type OITopData struct {
-	Rank              int     // OI Top ranking
-	OIDeltaPercent    float64 // Open interest change percentage (1 hour)
-	OIDeltaValue      float64 // Open interest change value
-	PriceDeltaPercent float64 // Price change percentage
-}
-
 // TradingStats trading statistics (for AI input)
 type TradingStats struct {
 	TotalTrades    int     `json:"total_trades"`     // Total number of trades (closed)
@@ -127,7 +119,6 @@ type Context struct {
 	RecentOrders       []RecentOrder                      `json:"recent_orders,omitempty"`
 	MarketDataMap      map[string]*market.Data            `json:"-"`
 	MultiTFMarket      map[string]map[string]*market.Data `json:"-"`
-	OITopDataMap       map[string]*OITopData              `json:"-"`
 	TraditionalRisk    *market.TraditionalRiskContext     `json:"traditional_risk,omitempty"`
 	BTCETHLeverage     int                                `json:"-"`
 	AltcoinLeverage    int                                `json:"-"`
@@ -249,13 +240,6 @@ func GetFullDecisionWithStrategy(ctx *Context, mcpClient mcp.AIClient, engine *S
 		if err := fetchMarketDataWithStrategy(ctx, engine); err != nil {
 			return nil, fmt.Errorf("failed to fetch market data: %w", err)
 		}
-	}
-
-	// OI Top annotations came from a removed third-party data provider, which is no
-	// longer used (the coin sources that consumed them were removed). Keep the
-	// map empty so downstream formatting stays nil-safe.
-	if ctx.OITopDataMap == nil {
-		ctx.OITopDataMap = make(map[string]*OITopData)
 	}
 
 	// 2. Build System Prompt using strategy engine

@@ -117,24 +117,16 @@ function getExchangeDisplayName(exchangeId: string | undefined, exchanges: Excha
 // Helper function to check if exchange is a perp-dex type (wallet-based)
 function isPerpDexExchange(exchangeType: string | undefined): boolean {
   if (!exchangeType) return false
-  const perpDexTypes = ['hyperliquid', 'lighter', 'aster']
-  return perpDexTypes.includes(exchangeType.toLowerCase())
+  return exchangeType.toLowerCase() === 'hyperliquid'
 }
 
 // Helper function to get wallet address for perp-dex exchanges
 function getWalletAddress(exchange: Exchange | undefined): string | undefined {
   if (!exchange) return undefined
-  const type = exchange.exchange_type?.toLowerCase()
-  switch (type) {
-    case 'hyperliquid':
-      return exchange.hyperliquidWalletAddr
-    case 'lighter':
-      return exchange.lighterWalletAddr
-    case 'aster':
-      return exchange.asterSigner
-    default:
-      return undefined
+  if (exchange.exchange_type?.toLowerCase() === 'hyperliquid') {
+    return exchange.hyperliquidWalletAddr
   }
+  return undefined
 }
 
 // Helper function to truncate wallet address for display
@@ -248,10 +240,6 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
     }) || []
   const configuredExchanges =
     allExchanges?.filter((e) => {
-      // Aster 交易所检查特殊字段
-      if (e.id === 'aster') {
-        return e.asterUser && e.asterUser.trim() !== ''
-      }
       // Hyperliquid 需要检查钱包地址（后端会返回这个字段）
       if (e.id === 'hyperliquid') {
         return e.hyperliquidWalletAddr && e.hyperliquidWalletAddr.trim() !== ''
@@ -266,16 +254,6 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
   const enabledExchanges =
     allExchanges?.filter((e) => {
       if (!e.enabled) return false
-
-      // Aster 交易所需要特殊字段（后端会返回这些非敏感字段）
-      if (e.id === 'aster') {
-        return (
-          e.asterUser &&
-          e.asterUser.trim() !== '' &&
-          e.asterSigner &&
-          e.asterSigner.trim() !== ''
-        )
-      }
 
       // Hyperliquid 需要钱包地址（后端会返回这个字段）
       if (e.id === 'hyperliquid') {
@@ -720,14 +698,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
     secretKey?: string,
     passphrase?: string,
     testnet?: boolean,
-    hyperliquidWalletAddr?: string,
-    asterUser?: string,
-    asterSigner?: string,
-    asterPrivateKey?: string,
-    lighterWalletAddr?: string,
-    lighterPrivateKey?: string,
-    lighterApiKeyPrivateKey?: string,
-    lighterApiKeyIndex?: number
+    hyperliquidWalletAddr?: string
   ) => {
     try {
       if (exchangeId) {
@@ -747,13 +718,6 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
               passphrase: passphrase || '',
               testnet: testnet || false,
               hyperliquid_wallet_addr: hyperliquidWalletAddr || '',
-              aster_user: asterUser || '',
-              aster_signer: asterSigner || '',
-              aster_private_key: asterPrivateKey || '',
-              lighter_wallet_addr: lighterWalletAddr || '',
-              lighter_private_key: lighterPrivateKey || '',
-              lighter_api_key_private_key: lighterApiKeyPrivateKey || '',
-              lighter_api_key_index: lighterApiKeyIndex || 0,
             },
           },
         }
@@ -774,13 +738,6 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
           passphrase: passphrase || '',
           testnet: testnet || false,
           hyperliquid_wallet_addr: hyperliquidWalletAddr || '',
-          aster_user: asterUser || '',
-          aster_signer: asterSigner || '',
-          aster_private_key: asterPrivateKey || '',
-          lighter_wallet_addr: lighterWalletAddr || '',
-          lighter_private_key: lighterPrivateKey || '',
-          lighter_api_key_private_key: lighterApiKeyPrivateKey || '',
-          lighter_api_key_index: lighterApiKeyIndex || 0,
         }
 
         await toast.promise(api.createExchangeEncrypted(createRequest), {
@@ -980,7 +937,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                     <div className="flex flex-col items-end gap-1">
                       {/* Wallet Address Display Logic */}
                       {(() => {
-                        const walletAddr = exchange.hyperliquidWalletAddr || exchange.asterUser || exchange.lighterWalletAddr
+                        const walletAddr = exchange.hyperliquidWalletAddr
                         if (exchange.type !== 'dex' || !walletAddr) return null
                         const isVisible = visibleExchangeAddresses.has(exchange.id)
                         const isCopied = copiedId === `exchange-${exchange.id}`

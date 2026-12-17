@@ -14,17 +14,9 @@ type positionCacheInvalidator interface {
 	InvalidatePositionCache()
 }
 
-// usesSignalManagedExit keeps ordinary profit-taking under the direction
-// state machine. The free build never draws from the paid signal source, so
-// this is effectively always false here; the hook is kept so the open logic
-// stays faithful to the upstream implementation.
-func (at *AutoTrader) usesSignalManagedExit() bool {
-	return at.usesVergexSignalPolicy()
-}
-
 // validateProtectionPrices rejects opens whose stop loss / take profit would be
 // placed on the wrong side of the market, before any exposure is created.
-func validateProtectionPrices(action string, marketPrice, stopLoss, takeProfit float64, signalManaged bool) error {
+func validateProtectionPrices(action string, marketPrice, stopLoss, takeProfit float64) error {
 	if marketPrice <= 0 || stopLoss <= 0 {
 		return fmt.Errorf("market price and stop loss must be positive")
 	}
@@ -35,7 +27,7 @@ func validateProtectionPrices(action string, marketPrice, stopLoss, takeProfit f
 		}
 		// A missing take profit (0) is allowed — the prompt only recommends one.
 		// A provided take profit must sit above the market.
-		if !signalManaged && takeProfit != 0 && takeProfit <= marketPrice {
+		if takeProfit != 0 && takeProfit <= marketPrice {
 			return fmt.Errorf("long take profit %.8f must be above market price %.8f", takeProfit, marketPrice)
 		}
 	case "open_short":
@@ -44,14 +36,11 @@ func validateProtectionPrices(action string, marketPrice, stopLoss, takeProfit f
 		}
 		// A missing take profit (0) is allowed; a provided one must be positive
 		// and below the market.
-		if !signalManaged && takeProfit != 0 && (takeProfit < 0 || takeProfit >= marketPrice) {
+		if takeProfit != 0 && (takeProfit < 0 || takeProfit >= marketPrice) {
 			return fmt.Errorf("short take profit %.8f must be positive and below market price %.8f", takeProfit, marketPrice)
 		}
 	default:
 		return fmt.Errorf("unsupported open action %q", action)
-	}
-	if signalManaged && takeProfit != 0 {
-		return fmt.Errorf("signal-managed take profit must be 0")
 	}
 	return nil
 }

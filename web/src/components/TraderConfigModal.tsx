@@ -16,10 +16,9 @@ function getShortName(fullName: string): string {
 const EXCHANGE_REGISTRATION_LINKS: Record<string, { url: string; hasReferral?: boolean }> = {
   binance: { url: 'https://www.binance.com' },
   okx: { url: 'https://www.okx.com' },
-  bybit: { url: 'https://www.bybit.com' },
+  bitget: { url: 'https://www.bitget.com' },
+  gate: { url: 'https://www.gate.io' },
   hyperliquid: { url: 'https://app.hyperliquid.xyz' },
-  aster: { url: 'https://www.asterdex.com' },
-  lighter: { url: 'https://app.lighter.xyz' },
 }
 
 import type { TraderConfigData } from '../types'

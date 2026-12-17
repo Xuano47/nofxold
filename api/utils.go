@@ -41,11 +41,6 @@ func SanitizeExchangeConfigForLog(exchanges map[string]struct {
 	SecretKey             string `json:"secret_key"`
 	Testnet               bool   `json:"testnet"`
 	HyperliquidWalletAddr string `json:"hyperliquid_wallet_addr"`
-	AsterUser             string `json:"aster_user"`
-	AsterSigner           string `json:"aster_signer"`
-	AsterPrivateKey       string `json:"aster_private_key"`
-	LighterWalletAddr     string `json:"lighter_wallet_addr"`
-	LighterPrivateKey     string `json:"lighter_private_key"`
 }) map[string]interface{} {
 	safe := make(map[string]interface{})
 	for exchangeID, cfg := range exchanges {
@@ -61,25 +56,10 @@ func SanitizeExchangeConfigForLog(exchanges map[string]struct {
 		if cfg.SecretKey != "" {
 			safeExchange["secret_key"] = MaskSensitiveString(cfg.SecretKey)
 		}
-		if cfg.AsterPrivateKey != "" {
-			safeExchange["aster_private_key"] = MaskSensitiveString(cfg.AsterPrivateKey)
-		}
-		if cfg.LighterPrivateKey != "" {
-			safeExchange["lighter_private_key"] = MaskSensitiveString(cfg.LighterPrivateKey)
-		}
 
 		// Add non-sensitive fields directly
 		if cfg.HyperliquidWalletAddr != "" {
 			safeExchange["hyperliquid_wallet_addr"] = cfg.HyperliquidWalletAddr
-		}
-		if cfg.AsterUser != "" {
-			safeExchange["aster_user"] = cfg.AsterUser
-		}
-		if cfg.AsterSigner != "" {
-			safeExchange["aster_signer"] = cfg.AsterSigner
-		}
-		if cfg.LighterWalletAddr != "" {
-			safeExchange["lighter_wallet_addr"] = cfg.LighterWalletAddr
 		}
 
 		safe[exchangeID] = safeExchange

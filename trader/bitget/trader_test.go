@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func writeBitgetJSON(t *testing.T, w http.ResponseWriter, code, msg string, data interface{}) {
@@ -32,6 +33,7 @@ func newTestBitgetTrader(srv *httptest.Server) *BitgetTrader {
 		baseURL:        srv.URL,
 		httpClient:     srv.Client(),
 		contractsCache: make(map[string]*BitgetContract),
+		marginModes:    make(map[string]string),
 	}
 }
 
@@ -243,5 +245,182 @@ func TestBitgetGetOpenOrders_ClassifiesBothPosProfitAndProfitPlan(t *testing.T) 
 	}
 	if orders[0].Type != "TAKE_PROFIT_MARKET" || orders[1].Type != "TAKE_PROFIT_MARKET" || orders[2].Type != "STOP_MARKET" {
 		t.Fatalf("unexpected order type classification: %+v", orders)
+	}
+}
+
+func TestBitgetFormatQuantity_SizeMultiplierAndMinTradeNum(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != bitgetContractsPath {
+			t.Fatalf("unexpected request path: %s", r.URL.Path)
+		}
+		switch r.URL.Query().Get("symbol") {
+		case "PEPEUSDT":
+			writeBitgetJSON(t, w, "00000", "success", []map[string]string{{
+				"symbol": "PEPEUSDT", "baseCoin": "PEPE", "quoteCoin": "USDT",
+				"minTradeNum": "10", "maxTradeNum": "1000000", "sizeMultiplier": "10",
+				"pricePlace": "6", "priceEndStep": "1", "volumePlace": "0",
+			}})
+		case "ETHUSDT":
+			writeBitgetJSON(t, w, "00000", "success", []map[string]string{{
+				"symbol": "ETHUSDT", "baseCoin": "ETH", "quoteCoin": "USDT",
+				"minTradeNum": "0.001", "maxTradeNum": "1000", "sizeMultiplier": "0.001",
+				"pricePlace": "2", "priceEndStep": "1", "volumePlace": "3",
+			}})
+		default:
+			t.Fatalf("unexpected symbol query: %s", r.URL.Query().Get("symbol"))
+		}
+	}))
+	defer srv.Close()
+
+	tr := newTestBitgetTrader(srv)
+
+	if got, err := tr.FormatQuantity("PEPEUSDT", 27.9); err != nil || got != "20" {
+		t.Fatalf("PEPEUSDT 27.9 => got=%q err=%v, want \"20\", nil", got, err)
+	}
+	if got, err := tr.FormatQuantity("PEPEUSDT", 30.0); err != nil || got != "30" {
+		t.Fatalf("PEPEUSDT 30.0 => got=%q err=%v, want \"30\", nil", got, err)
+	}
+	if _, err := tr.FormatQuantity("PEPEUSDT", 5); err == nil {
+		t.Fatalf("expected minTradeNum error for PEPEUSDT qty=5")
+	}
+	if got, err := tr.FormatQuantity("ETHUSDT", 0.003); err != nil || got != "0.003" {
+		t.Fatalf("ETHUSDT 0.003 => got=%q err=%v, want \"0.003\", nil", got, err)
+	}
+	if got, err := tr.FormatQuantity("ETHUSDT", 0.0039); err != nil || got != "0.003" {
+		t.Fatalf("ETHUSDT 0.0039 => got=%q err=%v, want \"0.003\", nil", got, err)
+	}
+}
+
+func TestBitgetMarginMode_TracksSetMarginModeAndPositions(t *testing.T) {
+	var orderBodies []map[string]interface{}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case bitgetMarginModePath:
+			writeBitgetJSON(t, w, "00000", "success", map[string]string{})
+		case bitgetPendingPath:
+			writeBitgetJSON(t, w, "00000", "success", map[string]interface{}{"entrustedList": []interface{}{}})
+		case bitgetPlanPendingPath:
+			writeBitgetJSON(t, w, "00000", "success", map[string]interface{}{"entrustedList": []interface{}{}})
+		case bitgetLeveragePath:
+			writeBitgetJSON(t, w, "00000", "success", map[string]string{})
+		case bitgetContractsPath:
+			sym := r.URL.Query().Get("symbol")
+			writeBitgetJSON(t, w, "00000", "success", []map[string]string{{
+				"symbol": sym, "baseCoin": "COIN", "quoteCoin": "USDT",
+				"minTradeNum": "0.001", "maxTradeNum": "1000", "sizeMultiplier": "0.001",
+				"pricePlace": "2", "priceEndStep": "1", "volumePlace": "3",
+			}})
+		case bitgetPositionPath:
+			writeBitgetJSON(t, w, "00000", "success", []map[string]string{{
+				"symbol": "ETHUSDT", "holdSide": "long", "posMode": "one_way_mode",
+				"marginMode": "isolated", "openPriceAvg": "3000", "markPrice": "3050",
+				"total": "0.5", "available": "0.5", "unrealizedPL": "25",
+				"leverage": "5", "liquidationPrice": "2500", "cTime": "1760000000000", "uTime": "1760000001000",
+			}})
+		case bitgetOrderPath:
+			raw, _ := io.ReadAll(r.Body)
+			var body map[string]interface{}
+			if err := json.Unmarshal(raw, &body); err != nil {
+				t.Fatalf("decode place-order body: %v", err)
+			}
+			orderBodies = append(orderBodies, body)
+			writeBitgetJSON(t, w, "00000", "success", map[string]string{"orderId": "ord-1", "clientOid": "c-1"})
+		default:
+			t.Fatalf("unexpected request path: %s", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+
+	tr := newTestBitgetTrader(srv)
+
+	if err := tr.SetMarginMode("BTCUSDT", false); err != nil {
+		t.Fatalf("SetMarginMode BTCUSDT isolated failed: %v", err)
+	}
+	if _, err := tr.OpenLong("BTCUSDT", 0.01, 5); err != nil {
+		t.Fatalf("OpenLong BTCUSDT failed: %v", err)
+	}
+	if _, err := tr.GetPositions(); err != nil {
+		t.Fatalf("GetPositions failed: %v", err)
+	}
+	if _, err := tr.CloseLong("ETHUSDT", 0); err != nil {
+		t.Fatalf("CloseLong ETHUSDT failed: %v", err)
+	}
+	if _, err := tr.OpenShort("SOLUSDT", 1.0, 3); err != nil {
+		t.Fatalf("OpenShort SOLUSDT failed: %v", err)
+	}
+
+	if len(orderBodies) != 3 {
+		t.Fatalf("expected 3 order calls, got %d", len(orderBodies))
+	}
+	if orderBodies[0]["symbol"] != "BTCUSDT" || orderBodies[0]["marginMode"] != "isolated" {
+		t.Fatalf("BTCUSDT OpenLong expected isolated, got %+v", orderBodies[0])
+	}
+	if orderBodies[1]["symbol"] != "ETHUSDT" || orderBodies[1]["marginMode"] != "isolated" {
+		t.Fatalf("ETHUSDT CloseLong expected isolated, got %+v", orderBodies[1])
+	}
+	if orderBodies[2]["symbol"] != "SOLUSDT" || orderBodies[2]["marginMode"] != "crossed" {
+		t.Fatalf("SOLUSDT OpenShort expected default crossed, got %+v", orderBodies[2])
+	}
+}
+
+func TestBitgetGetOpenOrders_MapsHoldSideAndInvalidatePositionCache(t *testing.T) {
+	posCalls := 0
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case bitgetPendingPath:
+			writeBitgetJSON(t, w, "00000", "success", map[string]interface{}{"entrustedList": []interface{}{}})
+		case bitgetPlanPendingPath:
+			writeBitgetJSON(t, w, "00000", "success", map[string]interface{}{
+				"entrustedList": []map[string]string{
+					{"orderId": "o1", "symbol": "BTCUSDT", "side": "sell", "holdSide": "buy", "planType": "pos_loss", "triggerPrice": "42000", "size": "0.1"},
+					{"orderId": "o2", "symbol": "BTCUSDT", "side": "buy", "holdSide": "short", "planType": "pos_profit", "triggerPrice": "38000", "size": "0.1"},
+				},
+			})
+		case bitgetPositionPath:
+			posCalls++
+			writeBitgetJSON(t, w, "00000", "success", []map[string]string{{
+				"symbol": "BTCUSDT", "holdSide": "long", "posMode": "one_way_mode",
+				"marginMode": "crossed", "openPriceAvg": "50000", "markPrice": "50100",
+				"total": "0.1", "available": "0.1", "unrealizedPL": "10",
+				"leverage": "5", "liquidationPrice": "40000", "cTime": "1760000000000", "uTime": "1760000001000",
+			}})
+		default:
+			t.Fatalf("unexpected request path: %s", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+
+	tr := newTestBitgetTrader(srv)
+	tr.cacheDuration = 15 * time.Second
+
+	orders, err := tr.GetOpenOrders("BTCUSDT")
+	if err != nil {
+		t.Fatalf("GetOpenOrders failed: %v", err)
+	}
+	if len(orders) != 2 {
+		t.Fatalf("expected 2 orders, got %d", len(orders))
+	}
+	if orders[0].PositionSide != "LONG" || orders[1].PositionSide != "SHORT" {
+		t.Fatalf("unexpected PositionSide mapping: %+v", orders)
+	}
+
+	if _, err := tr.GetPositions(); err != nil {
+		t.Fatalf("first GetPositions failed: %v", err)
+	}
+	if _, err := tr.GetPositions(); err != nil {
+		t.Fatalf("second (cached) GetPositions failed: %v", err)
+	}
+	if posCalls != 1 {
+		t.Fatalf("expected 1 GetPositions HTTP call before invalidation, got %d", posCalls)
+	}
+
+	tr.InvalidatePositionCache()
+	if _, err := tr.GetPositions(); err != nil {
+		t.Fatalf("third GetPositions after invalidation failed: %v", err)
+	}
+	if posCalls != 2 {
+		t.Fatalf("expected 2 GetPositions HTTP calls after InvalidatePositionCache, got %d", posCalls)
 	}
 }

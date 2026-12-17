@@ -81,10 +81,10 @@ docker compose up -d --build
 | **Binance** | **Full Support** | Direct market feeds + accurate incremental sync | ⭐⭐⭐⭐⭐ (Recommended) |
 | **OKX** | **Full Support** | Direct market feeds + accurate incremental sync | ⭐⭐⭐⭐⭐ |
 | **Gate** | **Full Support** | Direct market feeds + accurate incremental sync | ⭐⭐⭐⭐ |
-| Bybit | Supported | Order execution + 24h auto reconciliation | ⭐⭐⭐⭐ |
+| Bitget | Supported | V2 SL/TP & plan-order support | ⭐⭐⭐⭐ |
 | Hyperliquid | Supported | Native Agent Wallet signing | ⭐⭐⭐⭐ |
 
-> **Note**: Primarily tested on Binance, OKX, Gate, Bybit, and Hyperliquid (other exchanges exist in the codebase but haven't been live-tested, so they are omitted here). **Gate perpetuals do not support native `3m` candles** (auto-falls back), so use `5m` / `15m` / `1h` / `4h` on Gate.
+> **Note**: Trading execution supports 5 maintained exchanges: **Binance, OKX, Gate, Bitget, and Hyperliquid**. **Gate perpetuals do not support native `3m` candles** (auto-falls back), so use `5m` / `15m` / `1h` / `4h` on Gate.
 
 ### Exchange Position Mode Requirements (Read Before Starting)
 
@@ -93,7 +93,7 @@ Make sure you have **no open positions** and match your exchange's position mode
 - **Binance**: Uses **Hedge Mode** (automatically enabled on startup).
 - **OKX**: Supports both modes automatically (prefers Hedge Mode by default, works in One-Way Mode too).
 - **Gate**: Uses **One-Way Mode**.
-- **Bybit**: Uses **One-Way Mode** (switch to One-Way Mode in Bybit Futures settings before starting).
+- **Bitget**: Uses **One-Way Mode** (if auto-switch fails, close any open positions and switch manually in Bitget Futures settings).
 - **Hyperliquid**: Native **One-Way Mode** only.
 
 ---
@@ -136,6 +136,10 @@ Make sure you have **no open positions** and match your exchange's position mode
 ---
 
 ## Changelog
+
+### v1.5.0 (2026-12-18)
+- **Focused on 5 Exchanges (Binance / OKX / Gate / Bitget / Hyperliquid)**: Removed 5 unmaintained exchange adapters (`Bybit`, `KuCoin`, `Aster`, `Lighter`, `Indodax`) along with dead legacy hooks (`ai500`, `oi_top`, `vergex`) and unused Go dependencies.
+- **Locked Indicator Periods in Strategy Studio**: Indicator parameters are now fixed in the UI (`EMA 20/50`, `MACD 12/26/9`, `RSI 7/14`, `ATR 14`, `BOLL 20/2.0`, `Order Flow 1h/15m`) to stay in sync with backend calculations and prompt formatting.
 
 ### v1.4.1 (2026-12-18)
 - **OKX, Gate & Hyperliquid SL/TP Fixes**: Fixed trigger rule checks, price tick rounding, inner order-rejection validation on OKX (preventing silent SL/TP drops), and selective cancellation so updating SL no longer clears TP orders by mistake. Also tightened Gate One-Way Mode notes above.

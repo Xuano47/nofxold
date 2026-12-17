@@ -9,15 +9,10 @@ interface IconProps {
 // 本地图标路径映射
 const ICON_PATHS: Record<string, string> = {
   binance: '/exchange-icons/binance.jpg',
-  bybit: '/exchange-icons/bybit.png',
   okx: '/exchange-icons/okx.svg',
   bitget: '/exchange-icons/bitget.svg',
   gate: '/exchange-icons/gate.svg',
-  kucoin: '/exchange-icons/kucoin.svg',
   hyperliquid: '/exchange-icons/hyperliquid.png',
-  aster: '/exchange-icons/aster.svg',
-  lighter: '/exchange-icons/lighter.png',
-  indodax: '/exchange-icons/indodax.png',
 }
 
 // 通用图标组件
@@ -86,25 +81,15 @@ export const getExchangeIcon = (
   const lowerType = exchangeType.toLowerCase()
   const type = lowerType.includes('binance')
     ? 'binance'
-    : lowerType.includes('bybit')
-      ? 'bybit'
-      : lowerType.includes('okx')
-        ? 'okx'
-        : lowerType.includes('bitget')
-          ? 'bitget'
-          : lowerType.includes('gate')
-            ? 'gate'
-            : lowerType.includes('kucoin')
-              ? 'kucoin'
-              : lowerType.includes('hyperliquid')
-                ? 'hyperliquid'
-                : lowerType.includes('aster')
-                  ? 'aster'
-                  : lowerType.includes('lighter')
-                    ? 'lighter'
-                    : lowerType.includes('indodax')
-                      ? 'indodax'
-                      : lowerType
+    : lowerType.includes('okx')
+      ? 'okx'
+      : lowerType.includes('bitget')
+        ? 'bitget'
+        : lowerType.includes('gate')
+          ? 'gate'
+          : lowerType.includes('hyperliquid')
+            ? 'hyperliquid'
+            : lowerType
 
   const iconProps = {
     width: props.width || 24,

@@ -456,7 +456,8 @@ export function IndicatorEditor({
                   <div className="flex items-center gap-1.5 min-w-0">
                     <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: color }} />
                     <span className="text-xs font-semibold text-slate-800 truncate">{t(label)}</span>
-                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200 flex-shrink-0">
+                    <span className="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200 flex-shrink-0">
+                      <Lock className="w-2.5 h-2.5" />
                       {params}
                     </span>
                   </div>
