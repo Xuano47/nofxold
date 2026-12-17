@@ -116,7 +116,7 @@ docker compose up -d --build
 ### v1.4.0 (2026-12-17)
 - **Hourly Short Pool & 3-Mode Coin Picker**: Added Fixed / Short Pool / Mixed symbol modes, AI slot caps (`1–20`), and live radar scores with automatic deprioritization if a coin already dropped > 6%.
 - **Richer Keyless Market Data**: Added 4h/24h taker delta + Spot-vs-Perp divergence, live Binance/OKX/Bybit liquidation tracking, cross-exchange funding + quarterly futures basis, 30d volume profile & volatility, plus `VIX`, `US10Y`, `BTC.D`, and `ETH/BTC` in macro context.
-- **Bitget SL/TP & Plan Order Fix**: Switched to Bitget V2 SL/TP and plan-order endpoints with proper price tick rounding (remember to set Bitget accounts to One-Way Mode—see notes below).
+- **Bitget SL/TP & Plan Order Fix**: Switched to Bitget V2 SL/TP and plan-order endpoints with proper price tick rounding (Bitget requires One-Way Mode).
 
 ### v1.3.0 (2026-12-14)
 - **QQQ / DXY & Deribit Options (Both Keyless)**: Injected live Nasdaq-100 / US Dollar moves (hidden outside market hours) and BTC/ETH options walls, Max Pain, skew & dealer Gamma (both toggleable).
@@ -177,22 +177,16 @@ Data Sources
 | **OKX** | **Full Support** | Direct market feeds + accurate incremental sync | ⭐⭐⭐⭐⭐ |
 | **Gate** | **Full Support** | Direct market feeds + accurate incremental sync | ⭐⭐⭐⭐ |
 | Bybit | Supported | Order execution + 24h auto reconciliation | ⭐⭐⭐⭐ |
-| Bitget | Supported | Order execution + 24h auto reconciliation | ⭐⭐⭐⭐ |
-| KuCoin | Supported | Order execution + 24h auto reconciliation | ⭐⭐⭐ |
-| Hyperliquid | Supported | Native Agent Wallet signing | ⭐⭐⭐⭐ |
-| Aster | Supported | Direct wallet-signature integration | ⭐⭐⭐ |
-| Lighter | Supported | Mainnet direct wallet integration only | ⭐⭐⭐ |
 
-> **Note**: Primarily tested on Binance Futures. **Gate perpetuals do not support native `3m` candles** (auto-falls back), so use `5m` / `15m` / `1h` / `4h` on Gate.
+> **Note**: Primarily tested on Binance, OKX, Gate, and Bybit (other exchanges exist in the codebase but haven't been live-tested, so they are omitted here). **Gate perpetuals do not support native `3m` candles** (auto-falls back), so use `5m` / `15m` / `1h` / `4h` on Gate.
 
 ### Exchange Position Mode Requirements (Read Before Starting)
 
 Make sure you have **no open positions** and match your exchange's position mode before starting a trader:
 
-- **Bitget**: **One-Way Mode required**. The bot tries to switch automatically on startup, but open positions will block the switch—close positions first and switch to One-Way Mode manually in Bitget Futures settings if needed.
 - **Binance**: Uses **Hedge Mode** (automatically enabled on startup).
 - **OKX**: Supports both modes automatically (prefers Hedge Mode by default, works in One-Way Mode too).
-- **Hyperliquid**: Native One-Way Mode only.
+- **Bybit**: Uses **One-Way Mode** (switch to One-Way Mode in Bybit Futures settings before starting).
 
 ---
 
