@@ -145,7 +145,6 @@ func (s *Server) setupRoutes() {
 			protected.POST("/traders/:id/sync-balance", s.handleSyncBalance)
 			protected.POST("/traders/:id/close-position", s.handleClosePosition)
 			protected.PUT("/traders/:id/competition", s.handleToggleCompetition)
-			protected.GET("/traders/:id/grid-risk", s.handleGetGridRiskInfo)
 
 			// AI model configuration
 			protected.GET("/models", s.handleGetModelConfigs)
@@ -1088,20 +1087,6 @@ func (s *Server) handleToggleCompetition(c *gin.Context) {
 		"message":             "Competition visibility updated",
 		"show_in_competition": req.ShowInCompetition,
 	})
-}
-
-// handleGetGridRiskInfo returns current risk information for a grid trader
-func (s *Server) handleGetGridRiskInfo(c *gin.Context) {
-	traderID := c.Param("id")
-
-	autoTrader, err := s.traderManager.GetTrader(traderID)
-	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "trader not found"})
-		return
-	}
-
-	riskInfo := autoTrader.GetGridRiskInfo()
-	c.JSON(http.StatusOK, riskInfo)
 }
 
 // handleSyncBalance Sync exchange balance to initial_balance (Option B: Manual Sync + Option C: Smart Detection)
