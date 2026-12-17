@@ -133,7 +133,6 @@ type AutoTrader struct {
 	peakPnLCacheMutex     sync.RWMutex       // Cache read-write lock
 	lastBalanceSyncTime   time.Time          // Last balance sync time
 	userID                string             // User ID
-	gridState             *GridState         // Grid trading state (only used when StrategyType == "grid_trading")
 
 	// AI model fallback: nil/empty when the trader runs with a single model
 	fallbackClient mcp.AIClient
@@ -542,25 +541,9 @@ func (at *AutoTrader) Run() error {
 	ticker := time.NewTicker(at.config.ScanInterval)
 	defer ticker.Stop()
 
-	// Check if this is a grid trading strategy
-	isGridStrategy := at.IsGridStrategy()
-	if isGridStrategy {
-		logger.Infof("🔲 [%s] Grid trading strategy detected, initializing grid...", at.name)
-		if err := at.InitializeGrid(); err != nil {
-			logger.Errorf("❌ [%s] Failed to initialize grid: %v", at.name, err)
-			return fmt.Errorf("grid initialization failed: %w", err)
-		}
-	}
-
 	// Execute immediately on first run
-	if isGridStrategy {
-		if err := at.RunGridCycle(); err != nil {
-			logger.Infof("❌ Grid execution failed: %v", err)
-		}
-	} else {
-		if err := at.runCycle(); err != nil {
-			logger.Infof("❌ Execution failed: %v", err)
-		}
+	if err := at.runCycle(); err != nil {
+		logger.Infof("❌ Execution failed: %v", err)
 	}
 
 	for {
@@ -574,14 +557,8 @@ func (at *AutoTrader) Run() error {
 
 		select {
 		case <-ticker.C:
-			if isGridStrategy {
-				if err := at.RunGridCycle(); err != nil {
-					logger.Infof("❌ Grid execution failed: %v", err)
-				}
-			} else {
-				if err := at.runCycle(); err != nil {
-					logger.Infof("❌ Execution failed: %v", err)
-				}
+			if err := at.runCycle(); err != nil {
+				logger.Infof("❌ Execution failed: %v", err)
 			}
 		case <-stopCh:
 			logger.Infof("[%s] ⏹ Stop signal received, exiting automatic trading main loop", at.name)
@@ -2010,7 +1987,7 @@ func (at *AutoTrader) GetID() string {
 }
 
 // GetUnderlyingTrader returns the underlying Trader interface implementation
-// This is used by grid trading and other components that need direct exchange access
+// This is used by components that need direct exchange access
 func (at *AutoTrader) GetUnderlyingTrader() Trader {
 	return at.trader
 }
@@ -2137,14 +2114,6 @@ func (at *AutoTrader) GetStatus() map[string]interface{} {
 		"stop_until":      at.stopUntil.Format(time.RFC3339),
 		"last_reset_time": at.lastResetTime.Format(time.RFC3339),
 		"ai_provider":     aiProvider,
-	}
-
-	// Add strategy info
-	if at.config.StrategyConfig != nil {
-		result["strategy_type"] = at.config.StrategyConfig.StrategyType
-		if at.config.StrategyConfig.GridConfig != nil {
-			result["grid_symbol"] = at.config.StrategyConfig.GridConfig.Symbol
-		}
 	}
 
 	return result

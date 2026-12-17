@@ -164,22 +164,6 @@ func (s *TraderStore) Delete(userID, id string) error {
 	s.db.Where("trader_id = ?", id).Delete(&TraderFill{})
 	s.db.Where("trader_id = ?", id).Delete(&DecisionRecordDB{})
 
-	// Grid data: configs belong to the trader, while instances/levels/events
-	// hang off the config through config_id / instance_id.
-	var configIDs []string
-	s.db.Model(&GridConfigModel{}).Where("trader_id = ?", id).Pluck("id", &configIDs)
-	if len(configIDs) > 0 {
-		var instanceIDs []string
-		s.db.Model(&GridInstanceModel{}).Where("config_id IN ?", configIDs).Pluck("id", &instanceIDs)
-		if len(instanceIDs) > 0 {
-			s.db.Where("instance_id IN ?", instanceIDs).Delete(&GridLevelModel{})
-			s.db.Where("instance_id IN ?", instanceIDs).Delete(&GridEventModel{})
-			s.db.Where("instance_id IN ?", instanceIDs).Delete(&GridRegimeAssessmentModel{})
-			s.db.Where("id IN ?", instanceIDs).Delete(&GridInstanceModel{})
-		}
-		s.db.Where("trader_id = ?", id).Delete(&GridConfigModel{})
-	}
-
 	// Delete the trader
 	return s.db.Where("id = ? AND user_id = ?", id, userID).Delete(&Trader{}).Error
 }

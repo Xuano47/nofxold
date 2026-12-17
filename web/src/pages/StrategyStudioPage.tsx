@@ -34,7 +34,6 @@ import { CoinSourceEditor } from '../components/strategy/CoinSourceEditor'
 import { IndicatorEditor } from '../components/strategy/IndicatorEditor'
 import { RiskControlEditor } from '../components/strategy/RiskControlEditor'
 import { SystemPromptEditor } from '../components/strategy/SystemPromptEditor'
-import { GridConfigEditor, defaultGridConfig } from '../components/strategy/GridConfigEditor'
 import { DeepVoidBackground } from '../components/DeepVoidBackground'
 
 const API_BASE = import.meta.env.VITE_API_BASE || ''
@@ -57,7 +56,6 @@ export function StrategyStudioPage() {
 
   // Accordion states for left panel
   const [expandedSections, setExpandedSections] = useState({
-    gridConfig: true,
     coinSource: true,
     indicators: false,
     riskControl: false,
@@ -402,27 +400,6 @@ export function StrategyStudioPage() {
     setHasChanges(true)
   }
 
-  // Switch strategy type atomically
-  const handleSwitchStrategyType = (type: 'ai_trading' | 'grid_trading') => {
-    if (!editingConfig || selectedStrategy?.is_default) return
-    setEditingConfig((prev) => {
-      if (!prev) return prev
-      if (type === 'ai_trading') {
-        return {
-          ...prev,
-          strategy_type: 'ai_trading',
-        }
-      } else {
-        return {
-          ...prev,
-          strategy_type: 'grid_trading',
-          grid_config: prev.grid_config || defaultGridConfig,
-        }
-      }
-    })
-    setHasChanges(true)
-  }
-
   // Fetch prompt preview
   const fetchPromptPreview = async () => {
     if (!token || !editingConfig) return
@@ -487,12 +464,6 @@ export function StrategyStudioPage() {
       subtitle: { zh: '可视化配置和测试交易策略', en: 'Configure and test trading strategies' },
       strategies: { zh: '策略', en: 'Strategies' },
       newStrategy: { zh: '新建', en: 'New' },
-      strategyType: { zh: '策略类型', en: 'Strategy Type' },
-      aiTrading: { zh: 'AI 智能交易', en: 'AI Trading' },
-      aiTradingDesc: { zh: 'AI 分析市场并自主决策买卖', en: 'AI analyzes market and makes trading decisions' },
-      gridTrading: { zh: 'AI 网格交易', en: 'AI Grid Trading' },
-      gridTradingDesc: { zh: 'AI 控制网格策略，在震荡市场获利', en: 'AI-controlled grid strategy for ranging markets' },
-      gridConfig: { zh: '网格配置', en: 'Grid Configuration' },
       coinSource: { zh: '币种来源', en: 'Coin Source' },
       indicators: { zh: '技术指标', en: 'Indicators' },
       riskControl: { zh: '风控参数', en: 'Risk Control' },
@@ -538,33 +509,12 @@ export function StrategyStudioPage() {
     )
   }
 
-  // Get current strategy type (default to ai_trading if not set)
-  const currentStrategyType = editingConfig?.strategy_type || 'ai_trading'
-
   const configSections = [
-    // Grid Config - only for grid_trading
-    {
-      key: 'gridConfig' as const,
-      icon: Activity,
-      color: '#0ECB81',
-      title: t('gridConfig'),
-      forStrategyType: 'grid_trading' as const,
-      content: (
-        <GridConfigEditor
-          config={editingConfig?.grid_config || defaultGridConfig}
-          onChange={(gridConfig) => updateConfig('grid_config', gridConfig)}
-          disabled={selectedStrategy?.is_default}
-          language={language}
-        />
-      ),
-    },
-    // AI Trading sections
     {
       key: 'coinSource' as const,
       icon: Target,
       color: '#2563EB',
       title: t('coinSource'),
-      forStrategyType: 'ai_trading' as const,
       content: editingConfig && (
         <CoinSourceEditor
           config={editingConfig.coin_source}
@@ -579,7 +529,6 @@ export function StrategyStudioPage() {
       icon: BarChart3,
       color: '#0ECB81',
       title: t('indicators'),
-      forStrategyType: 'ai_trading' as const,
       content: editingConfig && (
         <IndicatorEditor
           config={editingConfig.indicators}
@@ -594,7 +543,6 @@ export function StrategyStudioPage() {
       icon: Shield,
       color: '#F6465D',
       title: t('riskControl'),
-      forStrategyType: 'ai_trading' as const,
       content: editingConfig && (
         <RiskControlEditor
           config={editingConfig.risk_control}
@@ -609,7 +557,6 @@ export function StrategyStudioPage() {
       icon: FileText,
       color: '#a855f7',
       title: language === 'zh' ? 'System Prompt (系统提示词)' : 'System Prompt',
-      forStrategyType: 'ai_trading' as const,
       content: editingConfig && (
         <SystemPromptEditor
           value={editingConfig.system_prompt}
@@ -619,9 +566,7 @@ export function StrategyStudioPage() {
         />
       ),
     },
-  ].filter(section =>
-    section.forStrategyType === currentStrategyType
-  )
+  ]
 
   return (
     <DeepVoidBackground className="h-[calc(100vh-64px)] flex flex-col bg-nofx-bg relative overflow-hidden">
@@ -781,48 +726,6 @@ export function StrategyStudioPage() {
                   )}
                 </div>
               </div>
-
-              {/* Strategy Type Selector */}
-              {editingConfig && (
-                <div className="mb-4 p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-                  <div className="flex items-center gap-2 mb-3">
-                    <Zap className="w-4 h-4 text-blue-600" />
-                    <span className="text-sm font-semibold text-slate-900">{t('strategyType')}</span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <button
-                      onClick={() => handleSwitchStrategyType('ai_trading')}
-                      disabled={selectedStrategy?.is_default}
-                      className={`p-3 rounded-lg border transition-all ${
-                        (!editingConfig.strategy_type || editingConfig.strategy_type === 'ai_trading')
-                          ? 'border-blue-600 bg-blue-50/70 shadow-sm'
-                          : 'border-[#E2E8F0] hover:border-blue-300 bg-white'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 mb-1">
-                        <Bot className="w-4 h-4 text-blue-600" />
-                        <span className="text-sm font-semibold text-slate-800">{t('aiTrading')}</span>
-                      </div>
-                      <p className="text-xs text-slate-500 text-left">{t('aiTradingDesc')}</p>
-                    </button>
-                    <button
-                      onClick={() => handleSwitchStrategyType('grid_trading')}
-                      disabled={selectedStrategy?.is_default}
-                      className={`p-3 rounded-lg border transition-all ${
-                        editingConfig.strategy_type === 'grid_trading'
-                          ? 'border-blue-600 bg-blue-50/70 shadow-sm'
-                          : 'border-[#E2E8F0] hover:border-blue-300 bg-white'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 mb-1">
-                        <Activity className="w-4 h-4 text-emerald-600" />
-                        <span className="text-sm font-semibold text-slate-800">{t('gridTrading')}</span>
-                      </div>
-                      <p className="text-xs text-slate-500 text-left">{t('gridTradingDesc')}</p>
-                    </button>
-                  </div>
-                </div>
-              )}
 
               {/* Config Sections */}
               <div className="space-y-2">
