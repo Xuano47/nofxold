@@ -57,9 +57,14 @@ func TestComputeSpotPerpDivergence_DivergenceAndAlignment(t *testing.T) {
 	if sp.Aligned1h != "div_perp_buy_spot_sell" || sp.Aligned4h != "div_perp_buy_spot_sell" {
 		t.Fatalf("expected div_perp_buy_spot_sell, got 1h=%q 4h=%q", sp.Aligned1h, sp.Aligned4h)
 	}
+	if math.Abs(sp.PerpDelta1hRatio-10.0) > 1e-6 || math.Abs(sp.PerpDelta4hRatio-10.0) > 1e-6 {
+		t.Fatalf("expected perp delta ratios +10.0%%, got 1h=%.4f 4h=%.4f", sp.PerpDelta1hRatio, sp.PerpDelta4hRatio)
+	}
 
 	out := FormatSpotPerpPrompt(sp)
-	if !strings.Contains(out, "Spot vs Perp (BTCUSDT, closed 1h/4h):") || !strings.Contains(out, "div_perp_buy_spot_sell") {
+	if !strings.Contains(out, "Spot vs Perp (BTCUSDT, closed 1h/4h):") ||
+		!strings.Contains(out, "vs perp +10.00M (+10.0%) [div_perp_buy_spot_sell]") ||
+		!strings.Contains(out, "vs perp +40.00M (+10.0%) [div_perp_buy_spot_sell]") {
 		t.Fatalf("unexpected prompt formatting:\n%s", out)
 	}
 

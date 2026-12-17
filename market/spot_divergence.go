@@ -248,6 +248,7 @@ func ComputeSpotPerpDivergence(spotSymbol string, perpCurrentPrice float64, perp
 		SpotDelta1hUSDT:   spot1hDelta,
 		SpotDelta1hRatio:  spot1hRatio,
 		PerpDelta1hUSDT:   perp1hDelta,
+		PerpDelta1hRatio:  perp1hRatio,
 		Aligned1h:         classifySpotPerpAlignment(spot1hRatio, perp1hRatio),
 	}
 
@@ -276,6 +277,7 @@ func ComputeSpotPerpDivergence(spotSymbol string, perpCurrentPrice float64, perp
 				out.SpotDelta4hUSDT = sDelta4
 				out.SpotDelta4hRatio = sRatio4
 				out.PerpDelta4hUSDT = pDelta4
+				out.PerpDelta4hRatio = pRatio4
 				out.Aligned4h = classifySpotPerpAlignment(sRatio4, pRatio4)
 			}
 		}
@@ -317,19 +319,19 @@ func FormatSpotPerpPrompt(sp *SpotPerpData) string {
 			formatPriceWithDynamicPrecision(sp.SpotPrice),
 			formatUSDCompact(sp.SpotVol1hUSD), sp.SpotPerpVolRatio1,
 			formatUSDCompact(sp.SpotVol4hUSD), sp.SpotPerpVolRatio4))
-		sb.WriteString(fmt.Sprintf("  1h_delta: spot %s (%+.1f%%) vs perp %s [%s] | 4h_delta: spot %s (%+.1f%%) vs perp %s [%s]",
+		sb.WriteString(fmt.Sprintf("  1h_delta: spot %s (%+.1f%%) vs perp %s (%+.1f%%) [%s] | 4h_delta: spot %s (%+.1f%%) vs perp %s (%+.1f%%) [%s]",
 			FormatCompactUSDT(sp.SpotDelta1hUSDT), sp.SpotDelta1hRatio,
-			FormatCompactUSDT(sp.PerpDelta1hUSDT), sp.Aligned1h,
+			FormatCompactUSDT(sp.PerpDelta1hUSDT), sp.PerpDelta1hRatio, sp.Aligned1h,
 			FormatCompactUSDT(sp.SpotDelta4hUSDT), sp.SpotDelta4hRatio,
-			FormatCompactUSDT(sp.PerpDelta4hUSDT), sp.Aligned4h))
+			FormatCompactUSDT(sp.PerpDelta4hUSDT), sp.PerpDelta4hRatio, sp.Aligned4h))
 	} else {
 		sb.WriteString(fmt.Sprintf("  basis: %+.3f%% (spot %s) | spot_vol_1h: %s (%.1f%% of perp)\n",
 			sp.PerpSpotBasisPct,
 			formatPriceWithDynamicPrecision(sp.SpotPrice),
 			formatUSDCompact(sp.SpotVol1hUSD), sp.SpotPerpVolRatio1))
-		sb.WriteString(fmt.Sprintf("  1h_delta: spot %s (%+.1f%%) vs perp %s [%s]",
+		sb.WriteString(fmt.Sprintf("  1h_delta: spot %s (%+.1f%%) vs perp %s (%+.1f%%) [%s]",
 			FormatCompactUSDT(sp.SpotDelta1hUSDT), sp.SpotDelta1hRatio,
-			FormatCompactUSDT(sp.PerpDelta1hUSDT), sp.Aligned1h))
+			FormatCompactUSDT(sp.PerpDelta1hUSDT), sp.PerpDelta1hRatio, sp.Aligned1h))
 	}
 	return sb.String()
 }

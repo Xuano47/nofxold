@@ -91,7 +91,9 @@ type SpotPerpData struct {
 	SpotDelta4hUSDT   float64 `json:"spot_delta_4h_usdt,omitempty"`
 	SpotDelta4hRatio  float64 `json:"spot_delta_4h_ratio,omitempty"`
 	PerpDelta1hUSDT   float64 `json:"perp_delta_1h_usdt"`
+	PerpDelta1hRatio  float64 `json:"perp_delta_1h_ratio"`
 	PerpDelta4hUSDT   float64 `json:"perp_delta_4h_usdt,omitempty"`
+	PerpDelta4hRatio  float64 `json:"perp_delta_4h_ratio,omitempty"`
 	Has4h             bool    `json:"has_4h,omitempty"`
 	Aligned1h         string  `json:"aligned_1h"`
 	Aligned4h         string  `json:"aligned_4h,omitempty"`
