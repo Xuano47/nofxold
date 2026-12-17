@@ -290,7 +290,7 @@ func GetWithExchange(symbol, exchange string) (*Data, error) {
 	longerTermData := calculateLongerTermData(klines4h)
 
 	// Daily context (closed 30d range + closed EMA20/EMA50, no 1D ATR)
-	dailyContext := getDailyContextWithExchange(symbol, exchange, nil)
+	dailyContext := getDailyContextWithExchange(symbol, exchange, false, nil)
 
 	return &Data{
 		Symbol:            symbol,
@@ -307,6 +307,10 @@ func GetWithExchange(symbol, exchange string) (*Data, error) {
 		IntradaySeries:    intradayData,
 		LongerTermContext: longerTermData,
 	}, nil
+}
+
+func marketCacheKey(exchange, symbol string) string {
+	return normalizeMarketExchange(exchange) + ":" + Normalize(symbol)
 }
 
 // GetWithTimeframes retrieves market data for specified multiple timeframes (defaults to Binance)
@@ -423,14 +427,49 @@ func getWithTimeframes(symbol, exchange string, timeframes []string, primaryTime
 	priceChange1h := calculatePriceChangeByBars(primaryKlines, primaryTimeframe, 60) // 1 hour
 	priceChange4h := calculatePriceChangeByBars(primaryKlines, primaryTimeframe, 240) // 4 hours
 
-	// Get OI data
-	oiData, err := getOpenInterestDataWithExchange(symbol, exchange)
-	if err != nil {
-		oiData = &OIData{}
-	}
+	isXyzAsset := IsXyzDexAsset(symbol)
 
-	// Get Funding Rate
-	fundingRate, fundingStats, _ := getFundingRateWithExchange(symbol, exchange)
+	// Get OI, Funding Rate, DailyContext+VP/RV, Cross-Exchange Funding, and SpotPerp concurrently (bounded per symbol).
+	var (
+		oiData               *OIData
+		fundingRate          float64
+		fundingStats         *FundingStats
+		crossExchangeFunding *CrossExchangeFundingData
+		dailyContext         *DailyContextData
+		spotPerp             *SpotPerpData
+		auxWG                sync.WaitGroup
+	)
+	auxWG.Add(4)
+	go func() {
+		defer auxWG.Done()
+		var err error
+		oiData, err = getOpenInterestDataWithExchange(symbol, exchange)
+		if err != nil {
+			oiData = &OIData{}
+		}
+	}()
+	go func() {
+		defer auxWG.Done()
+		fundingRate, fundingStats, _ = getFundingRateWithExchange(symbol, exchange)
+	}()
+	go func() {
+		defer auxWG.Done()
+		crossExchangeFunding = GetCrossExchangeFunding(symbol, isXyzAsset)
+	}()
+	go func() {
+		defer auxWG.Done()
+		dailyContext = getDailyContextWith1h(symbol, exchange, isXyzAsset, klines1d, klines1h)
+	}()
+	if !isXyzAsset && len(klines1h) > 0 {
+		auxWG.Add(1)
+		go func() {
+			defer auxWG.Done()
+			spotPerp = FetchSpotPerpDivergence(symbol, currentPrice, klines1h)
+		}()
+	}
+	auxWG.Wait()
+
+	liqFlow := GetLiqFlowSnapshot(symbol, isXyzAsset)
 
 	// Calculate Order Flow (native when K-lines carry taker volume; otherwise
 	// borrow Binance 1h/15m taker volume so OKX/Gate still get Order Flow).
@@ -442,23 +481,23 @@ func getWithTimeframes(symbol, exchange string, timeframes []string, primaryTime
 		orderFlow = fetchBinanceOrderFlow(symbol)
 	}
 
-	// Daily context (closed 30d range + closed EMA20/EMA50, no 1D ATR; reuses 1d only when >=200 bars fetched)
-	dailyContext := getDailyContextWithExchange(symbol, exchange, klines1d)
-
 	return &Data{
-		Symbol:        symbol,
-		CurrentPrice:  currentPrice,
-		PriceChange1h: priceChange1h,
-		PriceChange4h: priceChange4h,
-		CurrentEMA20:  currentEMA20,
-		CurrentMACD:   currentMACD,
-		CurrentRSI7:   currentRSI7,
-		OpenInterest:  oiData,
-		FundingRate:   fundingRate,
-		Funding:       fundingStats,
-		OrderFlow:     orderFlow,
-		DailyContext:  dailyContext,
-		TimeframeData: timeframeData,
+		Symbol:               symbol,
+		CurrentPrice:         currentPrice,
+		PriceChange1h:        priceChange1h,
+		PriceChange4h:        priceChange4h,
+		CurrentEMA20:         currentEMA20,
+		CurrentMACD:          currentMACD,
+		CurrentRSI7:          currentRSI7,
+		OpenInterest:         oiData,
+		FundingRate:          fundingRate,
+		Funding:              fundingStats,
+		CrossExchangeFunding: crossExchangeFunding,
+		OrderFlow:            orderFlow,
+		SpotPerp:             spotPerp,
+		LiqFlow:              liqFlow,
+		DailyContext:         dailyContext,
+		TimeframeData:        timeframeData,
 	}, nil
 }
 
@@ -1237,8 +1276,8 @@ func formatShortDuration(d time.Duration) string {
 	return fmt.Sprintf("%dm", int(d.Minutes()))
 }
 
-// fetchBinanceOrderFlow fetches minimal 1h (2 bars: 1 closed + 1 forming) and 15m (4 bars: 3 closed + 1 forming)
-// Binance K-lines solely to compute Order Flow for exchanges whose K-lines lack taker volume.
+// fetchBinanceOrderFlow fetches 1h (26 bars: up to 24 closed + 1 forming for 1h/4h/24h CVD)
+// and 15m (4 bars: 3 closed + 1 forming) Binance K-lines solely to compute Order Flow for exchanges whose K-lines lack taker volume.
 func fetchBinanceOrderFlow(symbol string) *OrderFlowData {
 	symbol = Normalize(symbol)
 	if isBinanceUnlisted(symbol) {
@@ -1246,7 +1285,7 @@ func fetchBinanceOrderFlow(symbol string) *OrderFlowData {
 	}
 
 	var bn1h, bn15m []Kline
-	if k1h, err := getKlinesFromBinance(symbol, "1h", 2); err == nil {
+	if k1h, err := getKlinesFromBinance(symbol, "1h", 26); err == nil {
 		bn1h = k1h
 	} else if errors.Is(err, errBinanceSymbolNotListed) {
 		markBinanceUnlisted(symbol)
@@ -1369,6 +1408,18 @@ func CalculateOrderFlow(klines1h, klines15m []Kline) *OrderFlowData {
 		latest15mDelta = trend[len(trend)-1]
 	}
 
+	var delta4h, ratio4h float64
+	var has4h bool
+	if len(closed1h) >= 4 {
+		delta4h, ratio4h, has4h = aggregateClosedDelta(closed1h[len(closed1h)-4:])
+	}
+
+	var delta24h, ratio24h float64
+	var has24h bool
+	if len(closed1h) >= 24 {
+		delta24h, ratio24h, has24h = aggregateClosedDelta(closed1h[len(closed1h)-24:])
+	}
+
 	return &OrderFlowData{
 		Latest1hDeltaUSDT:    latest1hDeltaUSDT,
 		Latest1hDeltaRatio:   latest1hDeltaRatio,
@@ -1380,7 +1431,32 @@ func CalculateOrderFlow(klines1h, klines15m []Kline) *OrderFlowData {
 		Forming15mDeltaUSDT:  forming15mDelta,
 		Forming15mElapsedPct: elapsed15m,
 		HasForming15m:        hasForming15m,
+		Delta4hUSDT:          delta4h,
+		Delta4hRatio:         ratio4h,
+		Has4hDelta:           has4h,
+		Delta24hUSDT:         delta24h,
+		Delta24hRatio:        ratio24h,
+		Has24hDelta:          has24h,
 	}
+}
+
+func aggregateClosedDelta(bars []Kline) (deltaUSDT, ratioPct float64, ok bool) {
+	if len(bars) == 0 {
+		return 0, 0, false
+	}
+	var sumDelta, sumVol float64
+	for _, b := range bars {
+		d, _, barOK := calcKlineDelta(b)
+		if !barOK {
+			return 0, 0, false
+		}
+		sumDelta += d
+		sumVol += b.QuoteVolume
+	}
+	if sumVol <= 0 {
+		return 0, 0, false
+	}
+	return sumDelta, (sumDelta / sumVol) * 100.0, true
 }
 
 // FormatCompactUSDT formats a dollar value with sign and compact scale (K, M, B).
@@ -1426,6 +1502,16 @@ func FormatOrderFlowPrompt(of *OrderFlowData) string {
 	if of.HasForming15m {
 		sb.WriteString(fmt.Sprintf("\n  15m_forming_delta: %s USDT (elapsed %d%%)",
 			FormatCompactUSDT(of.Forming15mDeltaUSDT), of.Forming15mElapsedPct))
+	}
+	if of.Has4hDelta || of.Has24hDelta {
+		var cvdParts []string
+		if of.Has4hDelta {
+			cvdParts = append(cvdParts, fmt.Sprintf("4h %s (%+.1f%%)", FormatCompactUSDT(of.Delta4hUSDT), of.Delta4hRatio))
+		}
+		if of.Has24hDelta {
+			cvdParts = append(cvdParts, fmt.Sprintf("24h %s (%+.1f%%)", FormatCompactUSDT(of.Delta24hUSDT), of.Delta24hRatio))
+		}
+		sb.WriteString("\n  multi_tf_cvd_closed: " + strings.Join(cvdParts, " | "))
 	}
 
 	return sb.String()

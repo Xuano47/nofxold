@@ -410,13 +410,11 @@ export function TraderConfigModal({
                   <div className="grid grid-cols-2 gap-2 text-xs text-slate-500">
                     <div>
                       {t('coinSource', language)}:{' '}
-                      {selectedStrategy.config.coin_source.source_type === 'static'
-                        ? pickLang(language, { zh: '固定币种', en: 'Custom', ja: '固定銘柄', ko: '사용자 지정' })
-                        : selectedStrategy.config.coin_source.source_type === 'ai500'
-                          ? 'AI500'
-                          : selectedStrategy.config.coin_source.source_type === 'oi_top'
-                            ? 'OI Top'
-                            : pickLang(language, { zh: '混合', en: 'Mixed', ja: '複合', ko: '혼합' })}
+                      {selectedStrategy.config.coin_source.source_type === 'short_pool'
+                        ? pickLang(language, { zh: '做空推荐', en: 'Short Pool', ja: 'ショート候補', ko: '숏 추천' })
+                        : selectedStrategy.config.coin_source.source_type === 'mixed'
+                          ? pickLang(language, { zh: '混合交易对', en: 'Mixed', ja: 'ミックス', ko: '혼합' })
+                          : pickLang(language, { zh: '固定币种', en: 'Static Pairs', ja: '固定銘柄', ko: '고정 페어' })}
                     </div>
                     <div>
                       {t('marginLimit', language)}: {((selectedStrategy.config.risk_control?.max_margin_usage || 0.9) * 100).toFixed(0)}%

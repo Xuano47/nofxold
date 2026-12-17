@@ -352,8 +352,9 @@ export interface GridStrategyConfig {
 }
 
 export interface CoinSourceConfig {
-  source_type: 'static' | 'ai500' | 'oi_top' | 'oi_low' | 'mixed';
+  source_type: 'static' | 'short_pool' | 'mixed' | 'ai500' | 'oi_top' | 'oi_low';
   static_coins?: string[];
+  short_pool_limit?: number;
   excluded_coins?: string[];   // 排除的币种列表
   use_ai500: boolean;
   ai500_limit?: number;
@@ -361,6 +362,42 @@ export interface CoinSourceConfig {
   oi_top_limit?: number;
   use_oi_low: boolean;
   oi_low_limit?: number;
+}
+
+export interface ShortPoolCandidate {
+  symbol: string;
+  strategy: string;
+  strategy_label: string;
+  meta_score: number;
+  triggered_at: string;
+  trigger_price: number;
+  current_price: number;
+  change_since_pct: number;
+  rel_btc_24h_pct: number;
+  rel_btc_4h_pct: number;
+  funding_rate_pct: number;
+  oi_chg_4h_pct: number;
+  oi_chg_24h_pct: number;
+  spot_perp_ratio_4h_pct: number;
+  high_24h_drawdown_pct: number;
+  vol_compress: number;
+  taker_buy_1h_pct: number;
+  taker_buy_4h_pct: number;
+  vol_ratio_1h: number;
+  quote_vol_24h_usd: number;
+  extended_drop: boolean;
+  rank_score: number;
+}
+
+export interface ShortPoolSnapshot {
+  updated_at: string;
+  next_update_at: string;
+  window_hours: number;
+  scanned_count: number;
+  model_version?: string;
+  model_threshold?: number;
+  candidates: ShortPoolCandidate[];
+  last_error?: string;
 }
 
 export interface IndicatorConfig {

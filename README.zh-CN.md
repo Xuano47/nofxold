@@ -147,6 +147,16 @@ docker compose up -d --build
 
 ## 更新日志
 
+### v1.4.0 (2026-12-17)
+- **三模式标的来源选择器 & 每小时纯机器学习做空推荐池**：新增 `固定交易对` / `做空推荐` / `混合交易对` 三模式切换、AI 暴露名额上限（`1~20`，已有持仓优先占名额）及实时预览刷新接口（`GET /api/short-pool`、`POST /api/short-pool/refresh`）。后台每小时整点（`HH:01 UTC`）全市场扫描并保留近 `6h` 触发，采用纯机器学习 Meta-LGBM 模型（`meta_lgbm.go`：负费率逼空衰竭漏斗 + 18 维价格/OI/现合约比特征），触发后跌超 `6%` 自动降权防追空。
+- **全套免 Key 微观结构与宏观上下文升级**：
+  - **多周期 CVD 与现合约背离（Spot vs Perp）**：新增已收盘 `4h`/`24h` 累计净主动流（`multi_tf_cvd_closed`）以及币安现货 vs 永续基差、成交占比与买卖方向共振/背离标签（`2%` 阈值）。
+  - **多所实时强平流（Liq Flow）**：新增常驻 WebSocket 采集器（Binance `!forceOrder@arr` + OKX `SWAP` + Bybit Top50），按真实采集时长（`cov` / `partial` / `warming`）汇总过去 `1h`/`4h`/`24h` 已发生强平额与事件数。
+  - **跨所资金费率对比 & 交割季度基差**：新增 Binance / Bybit / OKX 费率横向对比（`Cross-Exchange Funding`）及币安交割合约基差与年化溢价率（`Quarterly Basis`）。
+  - **成交分布（Volume Profile）& 已实现波动率（RV）**：基于 `1h` K 线近似构建近 30 日 `POC` / `VA` / `HVN`，并增加 `1d`/`7d`/`30d` 年化已实现波动率期限结构与 90 日分位；Deribit 隐含/实现比值明确标注为 `DVOL/DeribitHV`。
+  - **宏观风险扩展与加密轮动**：`Macro Risk` 扩充至 `QQQ`、`DXY`、`VIX`、`US10Y`（休市自动标 `[closed]`），并新增 `Crypto Rotation`（`BTC.D` 市占率与 `ETH/BTC` 强弱）。
+- **Bitget V2 止盈止损与计划委托修复**：切换为 `/api/v2/mix/order/place-tpsl-order`，触发价按合约 `pricePlace`/`priceEndStep` 步长规范化，支持 `40774` 错误回退，并修复计划撤单（`profit_loss` 查询 + `orderIdList`）与未成交识别。
+
 ### v1.3.0 (2026-12-14)
 - **新增 QQQ / DXY 宏观风险上下文**：免 Key 直连公开行情源，在 `Market Context` 中实时注入纳指 100 ETF（`QQQ`）与美元指数（`DXY`）涨跌（5 分钟缓存 + 1 分钟退避、周末/休市陈旧报价自动过滤，策略面板可自由开关）。
 - **新增 Deribit BTC / ETH 期权结构与波动率面**：免 Key 直连 Deribit 公开全链，为 BTC / ETH 提供近期/次远主到期日 `MaxPain` 与 `CallWall/PutWall`、`DVOL`（含 90 日分位与 7 日变化）、`IV/RV`、`25d RR` 偏度及 `Est. GEX`（`Flip` / `Gamma Peaks` / `0-1DTE` 占比），策略面板可开关。
@@ -188,10 +198,11 @@ docker compose up -d --build
 
 ```
 数据源
-  ├── Binance / OKX / Gate 公开接口 → 各自 K 线、资金费率、持仓量 OI
-  ├── Binance 1h/15m 成交量 → 订单流 Order Flow（全所共用参考）
-  ├── Yahoo Finance 公开接口 → QQQ（纳指 100 ETF）与 DXY 宏观风险参考
-  ├── Deribit 公开接口 → BTC/ETH 期权 OI 墙、Max Pain、IV/Skew 与 Est. GEX
+  ├── Binance / OKX / Gate 公开接口 → 各自 K 线、资金费率、持仓量 OI、现合约背离、跨所费率与交割基差
+  ├── Binance 1h/15m 成交量 → 多周期订单流 CVD 与每小时 Meta-LGBM 做空推荐池
+  ├── Binance / OKX / Bybit WebSocket → 实时强平流（`Liq Flow` 1h/4h/24h）
+  ├── 公开宏观与行情接口 → `QQQ`/`DXY`/`VIX`/`US10Y` 宏观风险与 `BTC.D` / `ETH/BTC` 轮动
+  ├── Deribit 公开接口 → BTC/ETH 期权 OI 墙、Max Pain、DVOL/DeribitHV、Skew 与 Est. GEX
   └── CoinAnk → 兜底未在直连所覆盖的标的或周期
               │
               ▼
@@ -228,6 +239,15 @@ docker compose up -d --build
 | Lighter | 支持 | 仅限主网钱包直连 | ⭐⭐⭐ |
 
 > **提示**：实盘开发与测试以币安合约为主；**Gate 永续原生不支持 `3m` K 线**（会自动回退到兜底源），跑 Gate 时策略周期建议选 `5m` / `15m` / `1h` / `4h`。
+
+### 交易所持仓模式要求（开跑前必看）
+
+不同交易所的合约持仓模式实现不同，启动交易员前请先确认账户处于**空仓**状态并核对对应模式：
+
+- **Bitget**：**必须使用单向持仓（One-Way Mode）**。系统启动时会自动尝试切换 `one_way_mode`，开平仓均按单向持仓参数下单（不兼容双向持仓）；若账户当前有持仓会导致自动切换失败，请先空仓并在 Bitget 合约设置中手动切为单向持仓。
+- **Binance**：使用**双向持仓（Hedge Mode）**（启动时自动切换 `DualSide=true`）。
+- **OKX**：支持自动识别（默认 `long_short_mode` 双向持仓，兼容 `net_mode` 单向持仓）。
+- **Hyperliquid**：原生仅支持单向持仓。
 
 ---
 

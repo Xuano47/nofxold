@@ -174,10 +174,12 @@ func (c *StrategyConfig) GetEffectiveSystemPrompt() string {
 
 // CoinSourceConfig coin source configuration
 type CoinSourceConfig struct {
-	// source type: "static" | "ai500" | "oi_top" | "oi_low" | "mixed"
+	// source type: "static" | "short_pool" | "mixed" (legacy ai500/oi_top/oi_low fall back to static)
 	SourceType string `json:"source_type"`
-	// static coin list (used when source_type = "static")
+	// static coin list (used when source_type = "static" or "mixed")
 	StaticCoins []string `json:"static_coins,omitempty"`
+	// max candidates exposed to AI per cycle (open positions occupy slots first; backend pool is unlimited)
+	ShortPoolLimit int `json:"short_pool_limit,omitempty"`
 	// excluded coins list (filtered out from all sources)
 	ExcludedCoins []string `json:"excluded_coins,omitempty"`
 	// whether to use AI500 coin pool
@@ -198,6 +200,17 @@ type CoinSourceConfig struct {
 	UseHyperMain bool `json:"use_hyper_main"`
 	// Hyperliquid Main maximum count (default 20)
 	HyperMainLimit int `json:"hyper_main_limit,omitempty"`
+}
+
+// GetShortPoolLimit returns the configured AI exposure cap (defaults to 5).
+func (c CoinSourceConfig) GetShortPoolLimit() int {
+	if c.ShortPoolLimit <= 0 {
+		return 5
+	}
+	if c.ShortPoolLimit > 20 {
+		return 20
+	}
+	return c.ShortPoolLimit
 }
 
 // IndicatorConfig indicator configuration
@@ -381,13 +394,8 @@ func GetDefaultStrategyConfig(lang string) StrategyConfig {
 	config := StrategyConfig{
 		Language: normalizedLang,
 		CoinSource: CoinSourceConfig{
-			SourceType: "ai500",
-			UseAI500:   true,
-			AI500Limit: 10,
-			UseOITop:   false,
-			OITopLimit: 10,
-			UseOILow:   false,
-			OILowLimit: 10,
+			SourceType:     "static",
+			ShortPoolLimit: 5,
 		},
 		Indicators: IndicatorConfig{
 			Klines: KlineConfig{

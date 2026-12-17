@@ -147,6 +147,16 @@ docker compose up -d --build
 
 ## 更新履歴
 
+### v1.4.0 (2026-12-17)
+- **3モード銘柄ソース切替 ＆ 毎時純粋 ML ショート候補プール**：`固定銘柄` / `ショート候補` / `ミックス` の 3 モード選択、AI 公開上限数（`1〜20`、保有ポジションが優先占有）、リアルタイム確認・即時更新 API（`GET /api/short-pool`、`POST /api/short-pool/refresh`）を追加。バックエンドは毎時 `HH:01 UTC` に全銘柄をスキャン（直近 `6h` 保持）し、純粋 ML モデル Meta-LGBM（`meta_lgbm.go`：負 FR 失速ファネル＋18 次元特徴量）で評価、発動後 `-6%` 超の下落銘柄は自動減点します。
+- **API キー不要の市場マイクロ構造・マクロ指標アップデート**：
+  - **マルチ時間軸 CVD ＆ 現物・先物乖離（Spot vs Perp）**：確定足 `4h`/`24h` 累積純デルタ（`multi_tf_cvd_closed`）と Binance 現物/先物ベーシス・出来高比率・売買方向アライメント（`2%` 閾値）を追加。
+  - **リアルタイム複数取引所清算フロー（Liq Flow）**：WebSocket 常時収集器（Binance `!forceOrder@arr` + OKX `SWAP` + Bybit Top50）により実計測時間（`cov` / `partial` / `warming`）付きで `1h`/`4h`/`24h` 強制決済額を集計。
+  - **取引所間 FR 比較 ＆ 四半期先物ベーシス**：Binance / Bybit / OKX 資金調達率比較（`Cross-Exchange Funding`）および Binance 四半期契約ベーシス・年率利回り（`Quarterly Basis`）を追加。
+  - **Volume Profile ＆ 実現ボラティリティ（RV）**：1h 足近似の 30 日 `POC` / `VA` / `HVN` と年率換算 `1d`/`7d`/`30d` 実現ボラティリティ・90 日順位を追加し、Deribit 比率表記を `DVOL/DeribitHV` に明確化。
+  - **マクロリスク拡張 ＆ 暗号資産ローテーション**：`Macro Risk` に `VIX` と `US10Y` を追加（時間外は `[closed]` 表記）し、`Crypto Rotation`（`BTC.D`・`ETH/BTC`）を統合。
+- **Bitget V2 SL/TP・プラン注文修正**：`/api/v2/mix/order/place-tpsl-order` へ移行し、トリガー価格を `pricePlace`/`priceEndStep` 刻みに丸め、`40774` エラー時のヘッジモードフォールバックおよびプラン注文取消（`profit_loss` 照会＋`orderIdList`）を修正。
+
 ### v1.3.0 (2026-12-14)
 - **QQQ / DXY マクロリスクコンテキストを追加**：API キー不要でナスダック 100 ETF（`QQQ`）と米ドル指数（`DXY`）のリアルタイム騰落率を `Market Context` に注入（5 分キャッシュ・1 分エラーバックオフ・週末/休場時の古い気配値フィルタ付き、戦略パネルから ON/OFF 可）。
 - **Deribit BTC / ETH オプション構造・IV/Skew・Est. GEX を追加**：API キー不要で Deribit 公開全チェーンから BTC/ETH の期近/次期主要満期 `MaxPain` & `CallWall/PutWall`、`DVOL`（90 日パーセンタイル・7 日変化）、`IV/RV`、`25d RR`、推定ディーラー GEX（`Flip` / `Gamma Peaks` / `0-1DTE` 比率）を取得（戦略パネルから ON/OFF 可）。
@@ -188,10 +198,11 @@ docker compose up -d --build
 
 ```
 データソース
-  ├── Binance / OKX / Gate 公開 API → 各取引所のローソク足・資金調達率・建玉残高 OI
-  ├── Binance 1h/15m 出来高 → Order Flow（全取引所共通リファレンス）
-  ├── Yahoo Finance 公開 API → QQQ（ナスダック 100 ETF）・DXY マクロリスク指標
-  ├── Deribit 公開 API → BTC/ETH オプション OI ウォール・Max Pain・IV/Skew・Est. GEX
+  ├── Binance / OKX / Gate 公開 API → 各取引所のローソク足・FR・OI・現物先物乖離・取引所間 FR/ベーシス
+  ├── Binance 1h/15m 出来高 → マルチ時間軸 CVD ＆ 毎時 Meta-LGBM ショート候補レーダー
+  ├── Binance / OKX / Bybit WebSocket → リアルタイム強制清算フロー（`Liq Flow` 1h/4h/24h）
+  ├── 公開マクロ・市場 API → `QQQ`/`DXY`/`VIX`/`US10Y` マクロリスク ＆ `BTC.D`/`ETH/BTC` ローテーション
+  ├── Deribit 公開 API → BTC/ETH オプション OI ウォール・Max Pain・DVOL/DeribitHV・Skew・Est. GEX
   └── CoinAnk → 直接接続でカバーされない銘柄・時間軸のフォールバック
               │
               ▼
@@ -228,6 +239,15 @@ docker compose up -d --build
 | Lighter | 対応 | メインネット・ウォレット直接連携のみ | ⭐⭐⭐ |
 
 > **ヒント**：実運用の開発・テストは主に Binance 先物で行っています。**Gate 無期限先物はネイティブで `3m` 足に非対応**（フォールバック源へ自動切替）のため、Gate 運用時の戦略時間軸は `5m` / `15m` / `1h` / `4h` を推奨します。
+
+### 取引所ポジションモード要件（起動前必須確認）
+
+先物ポジションモードの仕様は取引所ごとに異なります。トレーダー起動前に**建玉なし（ノーポジ）**の状態で以下を確認してください：
+
+- **Bitget**：**単方向モード（One-Way Mode）が必須**です。起動時に自動で `one_way_mode` への切替を試みますが、保有中ポジションがあると切替が失敗します。先に決済し、Bitget 先物設定から手動で単方向モードへ変更してください。
+- **Binance**：**両建てモード（Hedge Mode）**を使用します（起動時に自動で `DualSide=true` へ切替）。
+- **OKX**：自動判別に対応（デフォルト `long_short_mode` 両建て、`net_mode` 単方向も互換）。
+- **Hyperliquid**：ネイティブ仕様として単方向モードのみ対応。
 
 ---
 

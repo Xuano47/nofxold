@@ -859,7 +859,15 @@ func FormatOptionsContextPrompt(opt *OptionsContextData) string {
 		}
 	}
 	if opt.IVRVRatio > 0 {
-		volParts = append(volParts, fmt.Sprintf("IV/RV %.2f", opt.IVRVRatio))
+		numLabel := "DVOL"
+		if opt.DVOL <= 0 {
+			numLabel = "ATMIV"
+		}
+		if opt.RV > 0 {
+			volParts = append(volParts, fmt.Sprintf("%s/DeribitHV %.2f (HV %.1f%%)", numLabel, opt.IVRVRatio, opt.RV))
+		} else {
+			volParts = append(volParts, fmt.Sprintf("%s/DeribitHV %.2f", numLabel, opt.IVRVRatio))
+		}
 	}
 	if opt.Has25dRR {
 		volParts = append(volParts, fmt.Sprintf("25d RR %+.1f%% (Call %.1f%% vs Put %.1f%%)",

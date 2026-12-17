@@ -587,3 +587,13 @@ func (s *Server) runRealAITest(userID, modelID, systemPrompt, userPrompt string)
 	return response, nil
 }
 
+// handleGetShortPool returns the current unlimited 6h rolling Short Pool snapshot.
+func (s *Server) handleGetShortPool(c *gin.Context) {
+	c.JSON(http.StatusOK, market.GetShortPoolSnapshot())
+}
+
+// handleRefreshShortPool triggers an immediate Short Pool scan (with 30s cooldown protection).
+func (s *Server) handleRefreshShortPool(c *gin.Context) {
+	c.JSON(http.StatusOK, market.RefreshShortPoolNow())
+}
+

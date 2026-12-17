@@ -147,6 +147,16 @@ docker compose up -d --build
 
 ## 업데이트 내역
 
+### v1.4.0 (2026-12-17)
+- **3모드 종목 소스 선택기 & 매시간 순수 ML 숏 추천 풀**: `고정 페어` / `숏 추천` / `혼합` 3모드 선택, AI 노출 슬롯 상한(`1~20`, 보유 포지션 우선 점유), 실시간 조회·새로고침 API(`GET /api/short-pool`, `POST /api/short-pool/refresh`) 추가. 백엔드는 매시 정각(`HH:01 UTC`) 전체 마켓을 스캔(최근 `6시간` 유지)하여 순수 ML Meta-LGBM 스코어러(`meta_lgbm.go`: 음수 펀딩 소진 퍼널 + 18차원 가격/OI/현물-선물 피처)로 순위를 매기며 발동 후 `-6%` 초과 하락 종목은 자동 감점합니다.
+- **무키(Keyless) 시장 미시구조 & 확장 매크로 컨텍스트 업그레이드**:
+  - **멀티 타임프레임 CVD & 현물/선물 괴리(Spot vs Perp)**: 마감 봉 `4h`/`24h` 누적 순델타(`multi_tf_cvd_closed`)와 Binance 현물·선물 베이시스, 거래량 비중, 테이커 방향 정렬 라벨(`2%` 임계값) 추가.
+  - **실시간 멀티 거래소 청산 플로우(Liq Flow)**: 상주 WebSocket 수집기(Binance `!forceOrder@arr` + OKX `SWAP` + Bybit Top50)를 통해 실제 수집 커버리지(`cov` / `partial` / `warming`)와 함께 `1h`/`4h`/`24h` 강제청산 규모 집계.
+  - **거래소 간 펀딩비 비교 & 분기물 베이시스**: Binance / Bybit / OKX 펀딩비 비교(`Cross-Exchange Funding`) 및 Binance 만기 분기 선물 베이시스·연율화 수익률(`Quarterly Basis`) 추가.
+  - **거래량 프로파일(Volume Profile) & 실현 변동성(RV)**: 1시간 봉 근사 30일 `POC` / `VA` / `HVN`과 연율화 `1d`/`7d`/`30d` 실현 변동성·90일 분위수를 추가하고, Deribit 비율 표기를 `DVOL/DeribitHV`로 명확화.
+  - **매크로 리스크 확장 & 크립토 로테이션**: `Macro Risk`에 `VIX` 및 `US10Y` 추가(장외 시간 `[closed]` 표기) 및 `Crypto Rotation`(`BTC.D` · `ETH/BTC`) 통합.
+- **Bitget V2 SL/TP 및 예약 주문 수정**: `/api/v2/mix/order/place-tpsl-order` 전환, 트리거 가격 `pricePlace`/`priceEndStep` 틱 단위 포맷팅, `40774` 오류 시 헤지 모드 폴백, 예약 주문 취소(`profit_loss` 조회 + `orderIdList`) 수정.
+
 ### v1.3.0 (2026-12-14)
 - **QQQ / DXY 매크로 리스크 컨텍스트 추가**: API 키 없이 나스닥 100 ETF(`QQQ`)와 미국 달러 인덱스(`DXY`) 실시간 등락률을 `Market Context`에 주입합니다(5분 캐시, 1분 오류 백오프, 주말/휴장 구형 시세 필터 포함, 전략 스튜디오에서 켜고 끄기 가능).
 - **Deribit BTC / ETH 옵션 구조 · IV/Skew · Est. GEX 추가**: API 키 없이 Deribit 공개 전체 체인에서 BTC/ETH의 근월/차기 주요 만기 `MaxPain` & `CallWall/PutWall`, `DVOL`(90일 백분위 및 7일 변동), `IV/RV`, `25d RR` 스큐, 추정 딜러 GEX(`Flip` / `Gamma Peaks` / `0-1DTE` 비중)를 제공합니다(전략 스튜디오에서 켜고 끄기 가능).
@@ -188,10 +198,11 @@ docker compose up -d --build
 
 ```
 데이터 소스
-  ├── Binance / OKX / Gate 공개 API → 거래소별 캔들, 펀딩비, 미결제약정(OI)
-  ├── Binance 1h/15m 거래량 → Order Flow (전 거래소 공통 참조)
-  ├── Yahoo Finance 공개 API → QQQ(나스닥 100 ETF) · DXY 매크로 리스크 지표
-  ├── Deribit 공개 API → BTC/ETH 옵션 OI 월 · Max Pain · IV/Skew · Est. GEX
+  ├── Binance / OKX / Gate 공개 API → 거래소별 캔들, 펀딩비, OI, 현물·선물 괴리, 거래소 간 펀딩·분기 베이시스
+  ├── Binance 1h/15m 거래량 → 멀티 타임프레임 CVD 및 매시간 Meta-LGBM 숏 추천 레이더
+  ├── Binance / OKX / Bybit WebSocket → 실시간 강제청산 플로우(`Liq Flow` 1h/4h/24h)
+  ├── 공개 매크로·시세 API → `QQQ`/`DXY`/`VIX`/`US10Y` 매크로 리스크 & `BTC.D`/`ETH/BTC` 로테이션
+  ├── Deribit 공개 API → BTC/ETH 옵션 OI 월 · Max Pain · DVOL/DeribitHV · Skew · Est. GEX
   └── CoinAnk → 직접 연결 미지원 종목 또는 타임프레임 폴백
               │
               ▼
@@ -228,6 +239,15 @@ docker compose up -d --build
 | Lighter | 지원 | 메인넷 전용 지갑 직접 연동 | ⭐⭐⭐ |
 
 > **참고**: 실거래 개발·테스트는 주로 Binance 선물을 기준으로 검증되었으며, **Gate 무기한 선물은 네이티브 `3m` 캔들을 지원하지 않아**(자동으로 폴백 소스를 사용) Gate 운용 시 전략 주기는 `5m` / `15m` / `1h` / `4h` 사용을 권장합니다.
+
+### 거래소 포지션 모드 요구 사항 (실행 전 필독)
+
+거래소마다 선물 포지션 모드 구현이 다르므로 트레이더 시작 전 **미청산 포지션이 없는 상태**에서 아래 모드를 확인하세요:
+
+- **Bitget**: **단방향 모드(One-Way Mode) 필수**. 시작 시 자동으로 `one_way_mode` 전환을 시도하며 단방향 파라미터로 주문합니다(양방향 모드 미지원). 보유 포지션이 있으면 자동 전환이 실패하므로 먼저 포지션을 비우고 Bitget 선물 설정에서 단방향 모드로 전환하세요.
+- **Binance**: **양방향(Hedge Mode)** 사용(시작 시 `DualSide=true` 자동 전환).
+- **OKX**: 자동 감지 지원(기본 `long_short_mode` 양방향, `net_mode` 단방향 호환).
+- **Hyperliquid**: 네이티브 단방향 모드만 지원.
 
 ---
 

@@ -147,6 +147,16 @@ Derived directly from Binance K-line taker-buy volume (also used as a deep-liqui
 
 ## Changelog
 
+### v1.4.0 (2026-12-17)
+- **3-Mode Coin Source Selector & Pure-ML Hourly Short Pool**: Added `Static Pairs` / `Short Pool` / `Mixed` symbol source selector with AI exposure cap (`1–20`) and live preview (`GET /api/short-pool`, `POST /api/short-pool/refresh`). Backend runs an hourly (`HH:01 UTC`, 6h rolling window) Binance pure-ML Meta-LGBM scorer (`meta_lgbm.go`) combining negative-funding exhaustion filters with 18 price/OI/spot-perp features, automatically deprioritizing drops `<= -6%` after trigger and counting open positions against exposure slots first.
+- **Keyless Market Microstructure & Expanded Macro Context**:
+  - **Order Flow & Spot vs Perp**: Added closed `4h`/`24h` multi-TF CVD (`multi_tf_cvd_closed`) and Binance Spot vs Perp divergence (`Spot vs Perp` basis, volume ratio, taker delta alignment with `2%` threshold).
+  - **Live Multi-Exchange Liq Flow**: Added background WebSocket collector (`Binance !forceOrder@arr` + `OKX SWAP` + `Bybit Top50`) reporting `1h`/`4h`/`24h` realized liquidations with covered exchange tags and collection coverage (`cov` / `partial` / `warming`).
+  - **Cross-Exchange Funding & Quarterly Basis**: Added side-by-side Binance/Bybit/OKX perpetual funding comparison (`Cross-Exchange Funding`) and Binance dated quarterly futures basis (`Quarterly Basis`).
+  - **Volume Profile & Realized Vol**: Added 1h-approximated 30d `Volume Profile` (`POC`, `VA`, top-3 `HVN`) and annualized `Realized Vol` term structure (`1d`/`7d`/`30d` + `90d pct`) in `1D Context`, and clarified Deribit ratio as `DVOL/DeribitHV`.
+  - **Expanded Macro Risk & Crypto Rotation**: Extended `Macro Risk` to include `QQQ`, `DXY`, `VIX`, and `US10Y` (`[closed]` outside US hours) plus `Crypto Rotation` (`BTC.D` & `ETH/BTC`).
+- **Bitget V2 SL/TP & Plan Order Fix**: Switched to `/api/v2/mix/order/place-tpsl-order`, formatted trigger prices to contract `pricePlace`/`priceEndStep` ticks, added hedge-mode fallback on error `40774`, and fixed plan order cancellation (`profit_loss` query + `orderIdList`).
+
 ### v1.3.0 (2026-12-14)
 - **QQQ / DXY Macro Risk Context**: Keyless live Nasdaq-100 ETF (`QQQ`) and US Dollar Index (`DXY`) percentage changes injected into `Market Context` (5-minute cache, 1-minute error backoff, automatic weekend/closed-session stale-quote filtering, toggleable in Strategy Studio).
 - **Deribit BTC / ETH Options Structure, IV/Skew & Est. GEX**: Keyless Deribit public chain feeds for BTC and ETH covering `Front Expiry` / `Next Major` `MaxPain` & `CallWall/PutWall`, `DVOL` (with 90d percentile & 7d change), `IV/RV`, `25d RR` skew, and estimated dealer GEX (`Flip`, `Gamma Peaks`, `0-1DTE` share), toggleable in Strategy Studio.
@@ -188,10 +198,11 @@ Derived directly from Binance K-line taker-buy volume (also used as a deep-liqui
 
 ```
 Data Sources
-  ├── Binance / OKX / Gate Public APIs → Native K-lines, funding rates, open interest (OI)
-  ├── Binance 1h/15m Volume → Order Flow (shared reference across exchanges)
-  ├── Yahoo Finance Public API → QQQ (Nasdaq-100 ETF) & DXY Macro Risk Context
-  ├── Deribit Public API → BTC/ETH Options OI Walls, Max Pain, IV/Skew & Est. GEX
+  ├── Binance / OKX / Gate Public APIs → Native K-lines, funding rates, open interest (OI), Spot vs Perp, Cross-Exchange Funding & Quarterly Basis
+  ├── Binance 1h/15m Volume → Multi-TF Order Flow CVD & hourly Meta-LGBM Short Pool radar
+  ├── Binance / OKX / Bybit WebSockets → Realized Liquidation Flow (`Liq Flow`, 1h/4h/24h)
+  ├── Yahoo Finance / Public APIs → Macro Risk (`QQQ`, `DXY`, `VIX`, `US10Y`) & Crypto Rotation (`BTC.D`, `ETH/BTC`)
+  ├── Deribit Public API → BTC/ETH Options OI Walls, Max Pain, DVOL/DeribitHV, Skew & Est. GEX
   └── CoinAnk → Fallback for uncovered symbols or timeframes
               │
               ▼
@@ -228,6 +239,15 @@ Data Sources
 | Lighter | Supported | Mainnet direct wallet integration only | ⭐⭐⭐ |
 
 > **Note**: Live testing primarily targets Binance Futures; **Gate perpetuals do not natively support `3m` K-lines** (automatically falls back to the backup source), so `5m` / `15m` / `1h` / `4h` timeframes are recommended on Gate.
+
+### Exchange Position Mode Requirements (Read Before Starting)
+
+Each exchange implements futures position modes differently. Confirm your account has **no open positions** and matches the mode below before starting a trader:
+
+- **Bitget**: **One-Way Mode (`one_way_mode`) is required**. On startup the engine automatically tries to switch to `one_way_mode`, and entry/close orders use one-way parameters; if open positions block the auto-switch, close all positions first and switch manually in Bitget Futures settings.
+- **Binance**: Uses **Hedge Mode** (`DualSide=true`, switched automatically on startup).
+- **OKX**: Auto-detects position mode (`long_short_mode` hedge by default, also compatible with `net_mode` one-way).
+- **Hyperliquid**: Natively supports One-Way Mode only.
 
 ---
 
