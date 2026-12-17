@@ -6,7 +6,7 @@ Self-hosted AI quantitative trading system: runs 100% locally · zero cloud lock
 
 > Originated from [nofx](https://github.com/NoFxAiOS/nofx) (AGPL-3.0), heavily streamlined, refactored, and independently maintained.
 >
-> ⚠️ **Disclaimer**: This project is fully open-source, with all order execution and risk-control logic transparent in the codebase. Live trading carries real risk—review the code carefully before deploying real funds. The developers assume no responsibility for actual profits or losses.
+> ⚠️ **Disclaimer**: This project is fully open-source, with all order execution and risk-control logic transparent in the codebase. Live trading carries real risk—review the code carefully before deploying real funds. The developers assume no responsibility for actual profits or losses. Also note: Short Pool picks are mostly thin-book meme coins with a very high risk of manipulation—use with caution.
 
 ---
 
