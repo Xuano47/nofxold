@@ -519,6 +519,52 @@ func (t *GateTrader) GetMarketPrice(symbol string) (float64, error) {
 	return price, nil
 }
 
+func formatGatePrice(contract *gateapi.Contract, price float64) string {
+	if contract == nil || strings.TrimSpace(contract.OrderPriceRound) == "" {
+		return strconv.FormatFloat(price, 'f', -1, 64)
+	}
+	tickStr := strings.TrimSpace(contract.OrderPriceRound)
+	tick, err := strconv.ParseFloat(tickStr, 64)
+	if err != nil || tick <= 0 {
+		return strconv.FormatFloat(price, 'f', -1, 64)
+	}
+	trimmed := tickStr
+	if strings.Contains(trimmed, ".") {
+		trimmed = strings.TrimRight(trimmed, "0")
+		trimmed = strings.TrimRight(trimmed, ".")
+	}
+	decimals := 0
+	if dot := strings.IndexByte(trimmed, '.'); dot != -1 {
+		decimals = len(trimmed) - dot - 1
+	}
+	rounded := math.Round(price/tick) * tick
+	return fmt.Sprintf("%.*f", decimals, rounded)
+}
+
+// classifyGateTriggerOrder determines SL vs TP using both closing direction and Gate V4 Rule
+// (Rule=1 means price >= trigger, Rule=2 means price <= trigger).
+func classifyGateTriggerOrder(order gateapi.FuturesPriceTriggeredOrder) (orderType string, isSL bool, isTP bool) {
+	isLongClose := order.Initial.Size < 0 || strings.EqualFold(order.Initial.AutoSize, "close_long")
+	isShortClose := order.Initial.Size > 0 || strings.EqualFold(order.Initial.AutoSize, "close_short")
+	switch {
+	case isLongClose:
+		if order.Trigger.Rule == 1 {
+			return "TAKE_PROFIT_MARKET", false, true
+		}
+		return "STOP_MARKET", true, false
+	case isShortClose:
+		if order.Trigger.Rule == 2 {
+			return "TAKE_PROFIT_MARKET", false, true
+		}
+		return "STOP_MARKET", true, false
+	default:
+		if order.Trigger.Rule == 1 {
+			return "TAKE_PROFIT_MARKET", false, true
+		}
+		return "STOP_MARKET", true, false
+	}
+}
+
 // SetStopLoss sets a stop loss order
 func (t *GateTrader) SetStopLoss(symbol string, positionSide string, quantity, stopPrice float64) error {
 	symbol = t.convertSymbol(symbol)
@@ -534,13 +580,18 @@ func (t *GateTrader) SetStopLoss(symbol string, positionSide string, quantity, s
 		size = 1
 	}
 
-	// For long position, stop loss means sell when price drops
-	// For short position, stop loss means buy when price rises
-	if strings.ToUpper(positionSide) == "LONG" {
+	// Gate V4 trigger Rule: 1 = >= triggerPrice, 2 = <= triggerPrice.
+	// Closing a LONG position requires negative size & Rule=2 (triggers on drop <= stopPrice).
+	// Closing a SHORT position requires positive size & Rule=1 (triggers on rise >= stopPrice).
+	rule := int32(2)
+	if strings.ToUpper(positionSide) == "SHORT" {
+		rule = 1
+	} else {
 		size = -size
 	}
+	priceStr := formatGatePrice(contract, stopPrice)
 
-	// Use price trigger order
+	// Omit Close:true when specifying non-zero Size (Gate V4 requires Size=0 with Close=true).
 	trigger := gateapi.FuturesPriceTriggeredOrder{
 		Initial: gateapi.FuturesInitialOrder{
 			Contract:   symbol,
@@ -548,18 +599,13 @@ func (t *GateTrader) SetStopLoss(symbol string, positionSide string, quantity, s
 			Price:      "0", // Market order
 			Tif:        "ioc",
 			ReduceOnly: true,
-			Close:      true,
 		},
 		Trigger: gateapi.FuturesPriceTrigger{
-			StrategyType: 0, // Close position
+			StrategyType: 0, // Price trigger
 			PriceType:    0, // Latest price
-			Price:        fmt.Sprintf("%.8f", stopPrice),
-			Rule:         1, // Price <= trigger price
+			Price:        priceStr,
+			Rule:         rule,
 		},
-	}
-
-	if strings.ToUpper(positionSide) == "SHORT" {
-		trigger.Trigger.Rule = 2 // Price >= trigger price for short stop loss
 	}
 
 	_, _, err = t.client.FuturesApi.CreatePriceTriggeredOrder(t.ctx, "usdt", trigger)
@@ -567,7 +613,7 @@ func (t *GateTrader) SetStopLoss(symbol string, positionSide string, quantity, s
 		return fmt.Errorf("failed to set stop loss: %w", err)
 	}
 
-	logger.Infof("  [Gate] Stop loss set: %s @ %.4f", symbol, stopPrice)
+	logger.Infof("  [Gate] Stop loss set: %s @ %s", symbol, priceStr)
 	return nil
 }
 
@@ -586,11 +632,16 @@ func (t *GateTrader) SetTakeProfit(symbol string, positionSide string, quantity,
 		size = 1
 	}
 
-	// For long position, take profit means sell when price rises
-	// For short position, take profit means buy when price drops
-	if strings.ToUpper(positionSide) == "LONG" {
+	// Gate V4 trigger Rule: 1 = >= triggerPrice, 2 = <= triggerPrice.
+	// Closing a LONG position requires negative size & Rule=1 (triggers on rise >= takeProfitPrice).
+	// Closing a SHORT position requires positive size & Rule=2 (triggers on drop <= takeProfitPrice).
+	rule := int32(1)
+	if strings.ToUpper(positionSide) == "SHORT" {
+		rule = 2
+	} else {
 		size = -size
 	}
+	priceStr := formatGatePrice(contract, takeProfitPrice)
 
 	trigger := gateapi.FuturesPriceTriggeredOrder{
 		Initial: gateapi.FuturesInitialOrder{
@@ -599,18 +650,13 @@ func (t *GateTrader) SetTakeProfit(symbol string, positionSide string, quantity,
 			Price:      "0", // Market order
 			Tif:        "ioc",
 			ReduceOnly: true,
-			Close:      true,
 		},
 		Trigger: gateapi.FuturesPriceTrigger{
-			StrategyType: 0, // Close position
+			StrategyType: 0, // Price trigger
 			PriceType:    0, // Latest price
-			Price:        fmt.Sprintf("%.8f", takeProfitPrice),
-			Rule:         2, // Price >= trigger price for long take profit
+			Price:        priceStr,
+			Rule:         rule,
 		},
-	}
-
-	if strings.ToUpper(positionSide) == "SHORT" {
-		trigger.Trigger.Rule = 1 // Price <= trigger price for short take profit
 	}
 
 	_, _, err = t.client.FuturesApi.CreatePriceTriggeredOrder(t.ctx, "usdt", trigger)
@@ -618,7 +664,7 @@ func (t *GateTrader) SetTakeProfit(symbol string, positionSide string, quantity,
 		return fmt.Errorf("failed to set take profit: %w", err)
 	}
 
-	logger.Infof("  [Gate] Take profit set: %s @ %.4f", symbol, takeProfitPrice)
+	logger.Infof("  [Gate] Take profit set: %s @ %s", symbol, priceStr)
 	return nil
 }
 
@@ -632,7 +678,7 @@ func (t *GateTrader) CancelTakeProfitOrders(symbol string) error {
 	return t.cancelTriggerOrders(symbol, "take_profit")
 }
 
-// cancelTriggerOrders cancels trigger orders of a specific type
+// cancelTriggerOrders cancels trigger orders of a specific type ("stop_loss", "take_profit", or "" for all)
 func (t *GateTrader) cancelTriggerOrders(symbol string, orderType string) error {
 	symbol = t.convertSymbol(symbol)
 
@@ -645,16 +691,30 @@ func (t *GateTrader) cancelTriggerOrders(symbol string, orderType string) error 
 		return err
 	}
 
+	var firstErr error
 	for _, order := range orders {
-		// Determine if it's stop loss or take profit based on trigger rule and position
-		// For simplicity, cancel all matching symbol orders
-		_, _, err := t.client.FuturesApi.CancelPriceTriggeredOrder(t.ctx, "usdt", fmt.Sprintf("%d", order.Id))
-		if err != nil {
-			logger.Warnf("  [Gate] Failed to cancel trigger order %d: %v", order.Id, err)
+		_, isSL, isTP := classifyGateTriggerOrder(order)
+		switch orderType {
+		case "stop_loss":
+			if !isSL {
+				continue
+			}
+		case "take_profit":
+			if !isTP {
+				continue
+			}
+		}
+
+		_, _, cancelErr := t.client.FuturesApi.CancelPriceTriggeredOrder(t.ctx, "usdt", fmt.Sprintf("%d", order.Id))
+		if cancelErr != nil {
+			logger.Warnf("  [Gate] Failed to cancel trigger order %d: %v", order.Id, cancelErr)
+			if firstErr == nil {
+				firstErr = cancelErr
+			}
 		}
 	}
 
-	return nil
+	return firstErr
 }
 
 // CancelAllOrders cancels all pending orders for a symbol
@@ -678,9 +738,7 @@ func (t *GateTrader) CancelAllOrders(symbol string) error {
 
 // CancelStopOrders cancels all stop orders (stop loss and take profit)
 func (t *GateTrader) CancelStopOrders(symbol string) error {
-	t.CancelStopLossOrders(symbol)
-	t.CancelTakeProfitOrders(symbol)
-	return nil
+	return t.cancelTriggerOrders(symbol, "")
 }
 
 // FormatQuantity formats quantity to correct precision
@@ -835,13 +893,14 @@ func (t *GateTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 		quantity := math.Abs(float64(order.Size)) * quantoMultiplier
 
 		result = append(result, types.OpenOrder{
-			OrderID:  fmt.Sprintf("%d", order.Id),
-			Symbol:   t.revertSymbol(order.Contract),
-			Side:     side,
-			Type:     "LIMIT",
-			Price:    price,
-			Quantity: quantity,
-			Status:   "NEW",
+			OrderID:      fmt.Sprintf("%d", order.Id),
+			Symbol:       t.revertSymbol(order.Contract),
+			Side:         side,
+			PositionSide: "BOTH",
+			Type:         "LIMIT",
+			Price:        price,
+			Quantity:     quantity,
+			Status:       "NEW",
 		})
 	}
 
@@ -860,22 +919,20 @@ func (t *GateTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 				side = "SELL"
 			}
 
-			orderType := "STOP_MARKET"
-			if order.Trigger.Rule == 2 {
-				orderType = "TAKE_PROFIT_MARKET"
-			}
+			orderType, _, _ := classifyGateTriggerOrder(order)
 
 			// Convert contract count to actual token quantity
 			quantity := math.Abs(float64(order.Initial.Size)) * quantoMultiplier
 
 			result = append(result, types.OpenOrder{
-				OrderID:   fmt.Sprintf("%d", order.Id),
-				Symbol:    t.revertSymbol(order.Initial.Contract),
-				Side:      side,
-				Type:      orderType,
-				StopPrice: triggerPrice,
-				Quantity:  quantity,
-				Status:    "NEW",
+				OrderID:      fmt.Sprintf("%d", order.Id),
+				Symbol:       t.revertSymbol(order.Initial.Contract),
+				Side:         side,
+				PositionSide: "BOTH",
+				Type:         orderType,
+				StopPrice:    triggerPrice,
+				Quantity:     quantity,
+				Status:       "NEW",
 			})
 		}
 	}

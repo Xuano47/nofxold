@@ -148,8 +148,8 @@ func NewHyperliquidTestSuite(t *testing.T) *HyperliquidTestSuite {
 				"ETH": "3000.00",
 			}
 
-		// Mock OpenOrders - Get open orders list
-		case "openOrders":
+		// Mock OpenOrders / FrontendOpenOrders - Get open orders list
+		case "openOrders", "frontendOpenOrders":
 			respBody = []interface{}{}
 
 		// Mock Order - Create order (open, close, stop-loss, take-profit)
@@ -283,7 +283,7 @@ func TestNewHyperliquidTrader(t *testing.T) {
 			walletAddr:    "0x1234567890123456789012345678901234567890",
 			testnet:       true,
 			wantError:     true,
-			errorContains: "Failed to parse private key",
+			errorContains: "failed to parse private key",
 		},
 		{
 			name:          "Empty wallet address",
@@ -297,7 +297,7 @@ func TestNewHyperliquidTrader(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			trader, err := NewHyperliquidTrader(tt.privateKeyHex, tt.walletAddr, tt.testnet)
+			trader, err := NewHyperliquidTrader(tt.privateKeyHex, tt.walletAddr, tt.testnet, false)
 
 			if tt.wantError {
 				assert.Error(t, err)
@@ -645,4 +645,158 @@ func TestNewHyperliquidTrader_PrivateKeyProcessing(t *testing.T) {
 			assert.Equal(t, tt.expectedLength, len(processed))
 		})
 	}
+}
+
+func newFrontendOrderMockTrader(t *testing.T, handler func(reqType string, reqBody map[string]interface{}) interface{}) (*HyperliquidTrader, *httptest.Server) {
+	t.Helper()
+	pk, err := crypto.HexToECDSA("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+	if err != nil {
+		t.Fatalf("create key: %v", err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]interface{}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+
+		reqType, _ := body["type"].(string)
+		if r.URL.Path == "/exchange" {
+			reqType = "exchange"
+		}
+		if reqType == "meta" {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
+				"universe": []map[string]interface{}{
+					{"name": "BTC", "szDecimals": 5, "maxLeverage": 50, "onlyIsolated": false, "isDelisted": false, "marginTableId": 0},
+					{"name": "ETH", "szDecimals": 4, "maxLeverage": 50, "onlyIsolated": false, "isDelisted": false, "marginTableId": 0},
+				},
+				"marginTables": []interface{}{},
+			})
+			return
+		}
+		if reqType == "spotMeta" {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"universe": []interface{}{}, "tokens": []interface{}{}})
+			return
+		}
+		resp := handler(reqType, body)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(resp)
+	}))
+
+	walletAddr := "0x9999999999999999999999999999999999999999"
+	exch := hyperliquid.NewExchange(context.Background(), pk, srv.URL, nil, "", walletAddr, nil)
+	trader := &HyperliquidTrader{
+		exchange:   exch,
+		ctx:        context.Background(),
+		walletAddr: walletAddr,
+		meta: &hyperliquid.Meta{
+			Universe: []hyperliquid.AssetInfo{
+				{Name: "BTC", SzDecimals: 5},
+				{Name: "ETH", SzDecimals: 4},
+			},
+		},
+	}
+	return trader, srv
+}
+
+func TestHyperliquidTrader_GetOpenOrders_FrontendTriggerAndSymbolNormalization(t *testing.T) {
+	trader, srv := newFrontendOrderMockTrader(t, func(reqType string, reqBody map[string]interface{}) interface{} {
+		if reqType == "frontendOpenOrders" {
+			return []map[string]interface{}{
+				{
+					"coin": "BTC", "oid": 101, "side": "A", "orderType": "Stop Market",
+					"isTrigger": true, "triggerPx": "43000", "limitPx": "42900", "sz": "0.1", "reduceOnly": true,
+				},
+				{
+					"coin": "BTC", "oid": 102, "side": "A", "orderType": "Take Profit Market",
+					"isTrigger": true, "triggerPx": "52000", "limitPx": "52100", "sz": "0.1", "reduceOnly": true,
+				},
+				{
+					"coin": "BTC", "oid": 103, "side": "B", "orderType": "Limit",
+					"isTrigger": false, "triggerPx": "0", "limitPx": "44000", "sz": "0.2",
+				},
+				{
+					"coin": "ETH", "oid": 201, "side": "A", "orderType": "Stop Market",
+					"isTrigger": true, "triggerPx": "2800", "limitPx": "2790", "sz": "1.0", "reduceOnly": true,
+				},
+			}
+		}
+		return map[string]interface{}{"status": "ok"}
+	})
+	defer srv.Close()
+
+	orders, err := trader.GetOpenOrders("BTCUSDT")
+	assert.NoError(t, err)
+	if assert.Len(t, orders, 3) {
+		assert.Equal(t, "STOP_MARKET", orders[0].Type)
+		assert.InDelta(t, 43000.0, orders[0].StopPrice, 1e-6)
+		assert.Equal(t, "SELL", orders[0].Side)
+		assert.Equal(t, "BOTH", orders[0].PositionSide)
+
+		assert.Equal(t, "TAKE_PROFIT_MARKET", orders[1].Type)
+		assert.InDelta(t, 52000.0, orders[1].StopPrice, 1e-6)
+
+		assert.Equal(t, "LIMIT", orders[2].Type)
+		assert.Equal(t, 0.0, orders[2].StopPrice)
+		assert.Equal(t, "BUY", orders[2].Side)
+	}
+}
+
+func TestHyperliquidTrader_CancelStopLossAndTakeProfit_Selective(t *testing.T) {
+	var canceledOids []int64
+	trader, srv := newFrontendOrderMockTrader(t, func(reqType string, reqBody map[string]interface{}) interface{} {
+		switch reqType {
+		case "frontendOpenOrders":
+			return []map[string]interface{}{
+				{"coin": "BTC", "oid": 101, "side": "A", "orderType": "Stop Market", "isTrigger": true, "triggerPx": "43000", "limitPx": "42900", "sz": "0.1"},
+				{"coin": "BTC", "oid": 102, "side": "A", "orderType": "Take Profit Market", "isTrigger": true, "triggerPx": "52000", "limitPx": "52100", "sz": "0.1"},
+				{"coin": "BTC", "oid": 103, "side": "B", "orderType": "Limit", "isTrigger": false, "triggerPx": "0", "limitPx": "44000", "sz": "0.2"},
+			}
+		case "exchange":
+			if action, ok := reqBody["action"].(map[string]interface{}); ok {
+				if cancels, ok := action["cancels"].([]interface{}); ok {
+					for _, raw := range cancels {
+						if item, ok := raw.(map[string]interface{}); ok {
+							if oidF, ok := item["o"].(float64); ok {
+								canceledOids = append(canceledOids, int64(oidF))
+							}
+						}
+					}
+				}
+			}
+			return map[string]interface{}{
+				"status":   "ok",
+				"response": map[string]interface{}{"type": "cancel", "data": map[string]interface{}{"statuses": []string{"success"}}},
+			}
+		}
+		return map[string]interface{}{"status": "ok"}
+	})
+	defer srv.Close()
+
+	assert.NoError(t, trader.CancelStopLossOrders("BTCUSDT"))
+	assert.Equal(t, []int64{101}, canceledOids)
+
+	canceledOids = nil
+	assert.NoError(t, trader.CancelTakeProfitOrders("BTCUSDT"))
+	assert.Equal(t, []int64{102}, canceledOids)
+
+	canceledOids = nil
+	assert.NoError(t, trader.CancelStopOrders("BTCUSDT"))
+	assert.Equal(t, []int64{101, 102}, canceledOids)
+}
+
+func TestHyperliquidTrader_RoundPriceForCoin_MaxDecimalsCap(t *testing.T) {
+	trader := &HyperliquidTrader{
+		meta: &hyperliquid.Meta{
+			Universe: []hyperliquid.AssetInfo{
+				{Name: "BTC", SzDecimals: 5},
+				{Name: "ALT", SzDecimals: 2},
+				{Name: "MEME", SzDecimals: 0},
+			},
+		},
+	}
+
+	assert.Equal(t, 45123.0, trader.roundPriceForCoin("BTC", 45123.47))
+	assert.Equal(t, 9512.3, trader.roundPriceForCoin("BTC", 9512.34))
+	assert.InDelta(t, 0.0123, trader.roundPriceForCoin("ALT", 0.0123456), 1e-12)
+	assert.InDelta(t, 0.001235, trader.roundPriceForCoin("MEME", 0.00123456), 1e-12)
 }

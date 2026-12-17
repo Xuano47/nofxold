@@ -113,6 +113,9 @@ docker compose up -d --build
 
 ## Changelog
 
+### v1.4.1 (2026-12-18)
+- **OKX, Gate & Hyperliquid SL/TP Fixes**: Fixed trigger rule checks, price tick rounding, inner order-rejection validation on OKX (preventing silent SL/TP drops), and selective cancellation so updating SL no longer clears TP orders by mistake. Also tightened Gate One-Way Mode notes below.
+
 ### v1.4.0 (2026-12-17)
 - **Hourly Short Pool & 3-Mode Coin Picker**: Added Fixed / Short Pool / Mixed symbol modes, AI slot caps (`1–20`), and live radar scores with automatic deprioritization if a coin already dropped > 6%.
 - **Richer Keyless Market Data**: Added 4h/24h taker delta + Spot-vs-Perp divergence, live Binance/OKX/Bybit liquidation tracking, cross-exchange funding + quarterly futures basis, 30d volume profile & volatility, plus `VIX`, `US10Y`, `BTC.D`, and `ETH/BTC` in macro context.
@@ -177,8 +180,9 @@ Data Sources
 | **OKX** | **Full Support** | Direct market feeds + accurate incremental sync | ⭐⭐⭐⭐⭐ |
 | **Gate** | **Full Support** | Direct market feeds + accurate incremental sync | ⭐⭐⭐⭐ |
 | Bybit | Supported | Order execution + 24h auto reconciliation | ⭐⭐⭐⭐ |
+| Hyperliquid | Supported | Native Agent Wallet signing | ⭐⭐⭐⭐ |
 
-> **Note**: Primarily tested on Binance, OKX, Gate, and Bybit (other exchanges exist in the codebase but haven't been live-tested, so they are omitted here). **Gate perpetuals do not support native `3m` candles** (auto-falls back), so use `5m` / `15m` / `1h` / `4h` on Gate.
+> **Note**: Primarily tested on Binance, OKX, Gate, Bybit, and Hyperliquid (other exchanges exist in the codebase but haven't been live-tested, so they are omitted here). **Gate perpetuals do not support native `3m` candles** (auto-falls back), so use `5m` / `15m` / `1h` / `4h` on Gate.
 
 ### Exchange Position Mode Requirements (Read Before Starting)
 
@@ -186,7 +190,9 @@ Make sure you have **no open positions** and match your exchange's position mode
 
 - **Binance**: Uses **Hedge Mode** (automatically enabled on startup).
 - **OKX**: Supports both modes automatically (prefers Hedge Mode by default, works in One-Way Mode too).
+- **Gate**: Uses **One-Way Mode**.
 - **Bybit**: Uses **One-Way Mode** (switch to One-Way Mode in Bybit Futures settings before starting).
+- **Hyperliquid**: Native **One-Way Mode** only.
 
 ---
 

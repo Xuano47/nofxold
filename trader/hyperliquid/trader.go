@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"nofx/logger"
 	"strconv"
@@ -47,37 +48,9 @@ type xyzAssetInfo struct {
 	MaxLeverage int    `json:"maxLeverage"`
 }
 
-// xyz dex assets (stocks, forex, commodities, index)
-// Updated based on actual available assets from xyz dex API
-var xyzDexAssets = map[string]bool{
-	// Stocks (US equities perpetuals)
-	"TSLA": true, "NVDA": true, "AAPL": true, "MSFT": true, "META": true,
-	"AMZN": true, "GOOGL": true, "AMD": true, "COIN": true, "NFLX": true,
-	"PLTR": true, "HOOD": true, "INTC": true, "MSTR": true, "TSM": true,
-	"ORCL": true, "MU": true, "RIVN": true, "COST": true, "LLY": true,
-	"CRCL": true, "SKHX": true, "SNDK": true,
-	// Forex (currency pairs)
-	"EUR": true, "JPY": true,
-	// Commodities (precious metals)
-	"GOLD": true, "SILVER": true,
-	// Index
-	"XYZ100": true,
-}
-
-// isXyzDexAsset checks if a symbol is an xyz dex asset
+// isXyzDexAsset checks if a symbol explicitly has the xyz: prefix
 func isXyzDexAsset(symbol string) bool {
-	// Remove common suffixes to get base symbol
-	base := strings.ToUpper(symbol) // Convert to uppercase for case-insensitive matching
-	for _, suffix := range []string{"USDT", "USD", "-USDC", "-USD"} {
-		if strings.HasSuffix(base, suffix) {
-			base = strings.TrimSuffix(base, suffix)
-			break
-		}
-	}
-	// Remove xyz: prefix if present (case-insensitive)
-	base = strings.TrimPrefix(base, "XYZ:")
-	base = strings.TrimPrefix(base, "xyz:")
-	return xyzDexAssets[base]
+	return strings.HasPrefix(strings.ToUpper(symbol), "XYZ:")
 }
 
 // NewHyperliquidTrader creates a Hyperliquid trader
@@ -742,9 +715,9 @@ func (t *HyperliquidTrader) OpenLong(symbol string, quantity float64, leverage i
 		return nil, err
 	}
 
-	// ⚠️ Critical: Price needs to be processed to 5 significant figures
-	aggressivePrice := t.roundPriceToSigfigs(price * 1.01)
-	logger.Infof("  💰 Price precision handling: %.8f -> %.8f (5 significant figures)", price*1.01, aggressivePrice)
+	// ⚠️ Critical: Price needs to be processed to 5 significant figures & 6-szDecimals cap
+	aggressivePrice := t.roundPriceForCoin(coin, price*1.01)
+	logger.Infof("  💰 Price precision handling: %.8f -> %.8f", price*1.01, aggressivePrice)
 
 	// Handle xyz dex assets differently
 	if isXyz {
@@ -814,9 +787,9 @@ func (t *HyperliquidTrader) OpenShort(symbol string, quantity float64, leverage 
 		return nil, err
 	}
 
-	// ⚠️ Critical: Price needs to be processed to 5 significant figures
-	aggressivePrice := t.roundPriceToSigfigs(price * 0.99)
-	logger.Infof("  💰 Price precision handling: %.8f -> %.8f (5 significant figures)", price*0.99, aggressivePrice)
+	// ⚠️ Critical: Price needs to be processed to 5 significant figures & 6-szDecimals cap
+	aggressivePrice := t.roundPriceForCoin(coin, price*0.99)
+	logger.Infof("  💰 Price precision handling: %.8f -> %.8f", price*0.99, aggressivePrice)
 
 	// Handle xyz dex assets differently
 	if isXyz {
@@ -896,9 +869,9 @@ func (t *HyperliquidTrader) CloseLong(symbol string, quantity float64) (map[stri
 		return nil, err
 	}
 
-	// ⚠️ Critical: Price needs to be processed to 5 significant figures
-	aggressivePrice := t.roundPriceToSigfigs(price * 0.99)
-	logger.Infof("  💰 Price precision handling: %.8f -> %.8f (5 significant figures)", price*0.99, aggressivePrice)
+	// ⚠️ Critical: Price needs to be processed to 5 significant figures & 6-szDecimals cap
+	aggressivePrice := t.roundPriceForCoin(coin, price*0.99)
+	logger.Infof("  💰 Price precision handling: %.8f -> %.8f", price*0.99, aggressivePrice)
 
 	// Handle xyz dex assets differently
 	if isXyz {
@@ -983,9 +956,9 @@ func (t *HyperliquidTrader) CloseShort(symbol string, quantity float64) (map[str
 		return nil, err
 	}
 
-	// ⚠️ Critical: Price needs to be processed to 5 significant figures
-	aggressivePrice := t.roundPriceToSigfigs(price * 1.01)
-	logger.Infof("  💰 Price precision handling: %.8f -> %.8f (5 significant figures)", price*1.01, aggressivePrice)
+	// ⚠️ Critical: Price needs to be processed to 5 significant figures & 6-szDecimals cap
+	aggressivePrice := t.roundPriceForCoin(coin, price*1.01)
+	logger.Infof("  💰 Price precision handling: %.8f -> %.8f", price*1.01, aggressivePrice)
 
 	// Handle xyz dex assets differently
 	if isXyz {
@@ -1032,20 +1005,41 @@ func (t *HyperliquidTrader) CloseShort(symbol string, quantity float64) (map[str
 	return result, nil
 }
 
-// CancelStopLossOrders only cancels stop loss orders (Hyperliquid cannot distinguish stop loss and take profit, cancel all)
-func (t *HyperliquidTrader) CancelStopLossOrders(symbol string) error {
-	// Hyperliquid SDK's OpenOrder structure does not expose trigger field
-	// Cannot distinguish stop loss and take profit orders, so cancel all pending orders for this coin
-	logger.Infof("  ⚠️ Hyperliquid cannot distinguish stop loss/take profit orders, will cancel all pending orders")
-	return t.CancelStopOrders(symbol)
+func classifyFrontendOrderType(o hyperliquid.FrontendOpenOrder) (string, bool, bool) {
+	ot := strings.ToLower(strings.TrimSpace(o.OrderType))
+	switch {
+	case strings.Contains(ot, "take profit"):
+		if strings.Contains(ot, "limit") {
+			return "TAKE_PROFIT", false, true
+		}
+		return "TAKE_PROFIT_MARKET", false, true
+	case strings.Contains(ot, "stop"):
+		if strings.Contains(ot, "limit") {
+			return "STOP", true, false
+		}
+		return "STOP_MARKET", true, false
+	case o.IsTrigger:
+		return "STOP_MARKET", true, false
+	default:
+		return "LIMIT", false, false
+	}
 }
 
-// CancelTakeProfitOrders only cancels take profit orders (Hyperliquid cannot distinguish stop loss and take profit, cancel all)
+func (t *HyperliquidTrader) fetchFrontendOpenOrders(coin string) ([]hyperliquid.FrontendOpenOrder, error) {
+	if strings.HasPrefix(coin, "xyz:") {
+		return t.exchange.Info().FrontendOpenOrders(t.ctx, t.walletAddr, "xyz")
+	}
+	return t.exchange.Info().FrontendOpenOrders(t.ctx, t.walletAddr)
+}
+
+// CancelStopLossOrders only cancels stop loss orders for this coin.
+func (t *HyperliquidTrader) CancelStopLossOrders(symbol string) error {
+	return t.cancelTriggerOrders(symbol, "sl")
+}
+
+// CancelTakeProfitOrders only cancels take profit orders for this coin.
 func (t *HyperliquidTrader) CancelTakeProfitOrders(symbol string) error {
-	// Hyperliquid SDK's OpenOrder structure does not expose trigger field
-	// Cannot distinguish stop loss and take profit orders, so cancel all pending orders for this coin
-	logger.Infof("  ⚠️ Hyperliquid cannot distinguish stop loss/take profit orders, will cancel all pending orders")
-	return t.CancelStopOrders(symbol)
+	return t.cancelTriggerOrders(symbol, "tp")
 }
 
 // CancelAllOrders cancels all pending orders for this coin
@@ -1080,46 +1074,65 @@ func (t *HyperliquidTrader) CancelAllOrders(symbol string) error {
 	return nil
 }
 
-// CancelStopOrders cancels take profit/stop loss orders for this coin (used to adjust TP/SL positions)
+// CancelStopOrders cancels take profit/stop loss trigger orders for this coin while preserving resting limit orders.
 func (t *HyperliquidTrader) CancelStopOrders(symbol string) error {
-	coin := convertSymbolToHyperliquid(symbol)
+	return t.cancelTriggerOrders(symbol, "all")
+}
 
-	// Check if this is an xyz dex asset
+func (t *HyperliquidTrader) cancelTriggerOrders(symbol string, kind string) error {
+	coin := convertSymbolToHyperliquid(symbol)
 	isXyz := strings.HasPrefix(coin, "xyz:")
 
-	if isXyz {
-		// xyz dex orders - use direct API call
-		return t.cancelXyzOrders(coin)
-	}
-
-	// Get all pending orders for standard crypto
-	openOrders, err := t.exchange.Info().OpenOrders(t.ctx, t.walletAddr)
+	openOrders, err := t.fetchFrontendOpenOrders(coin)
 	if err != nil {
-		return fmt.Errorf("failed to get pending orders: %w", err)
+		return fmt.Errorf("failed to get frontend open orders: %w", err)
 	}
 
-	// Note: Hyperliquid SDK's OpenOrder structure does not expose trigger field
-	// Therefore temporarily cancel all pending orders for this coin (including TP/SL orders)
-	// This is safe because all old orders should be cleaned up before setting new TP/SL
 	canceledCount := 0
+	var firstErr error
 	for _, order := range openOrders {
-		if order.Coin == coin {
-			_, err := t.exchange.Cancel(t.ctx, coin, order.Oid)
-			if err != nil {
-				logger.Infof("  ⚠ Failed to cancel order (oid=%d): %v", order.Oid, err)
+		if order.Coin != coin {
+			continue
+		}
+		_, isSL, isTP := classifyFrontendOrderType(order)
+		switch kind {
+		case "sl":
+			if !isSL {
 				continue
 			}
-			canceledCount++
+		case "tp":
+			if !isTP {
+				continue
+			}
+		default:
+			if !isSL && !isTP && !order.IsTrigger {
+				continue
+			}
 		}
+
+		var cancelErr error
+		if isXyz {
+			cancelErr = t.cancelXyzOrder(order.Oid)
+		} else {
+			_, cancelErr = t.exchange.Cancel(t.ctx, coin, order.Oid)
+		}
+		if cancelErr != nil {
+			logger.Infof("  ⚠ Failed to cancel %s order (oid=%d): %v", kind, order.Oid, cancelErr)
+			if firstErr == nil {
+				firstErr = cancelErr
+			}
+			continue
+		}
+		canceledCount++
 	}
 
 	if canceledCount == 0 {
-		logger.Infof("  ℹ No pending orders to cancel for %s", symbol)
+		logger.Infof("  ℹ No matching %s orders to cancel for %s", kind, symbol)
 	} else {
-		logger.Infof("  ✓ Cancelled %d pending orders for %s (including TP/SL orders)", canceledCount, symbol)
+		logger.Infof("  ✓ Cancelled %d %s order(s) for %s", canceledCount, kind, symbol)
 	}
 
-	return nil
+	return firstErr
 }
 
 // cancelXyzOrders cancels all pending orders for xyz dex assets (stocks, forex, commodities)
@@ -1398,8 +1411,8 @@ func (t *HyperliquidTrader) placeXyzOrder(coin string, isBuy bool, size float64,
 	}
 	roundedSize := float64(int(size*multiplier+0.5)) / multiplier
 
-	// Round price to 5 significant figures
-	roundedPrice := t.roundPriceToSigfigs(price)
+	// Round price to 5 significant figures & 6-szDecimals cap
+	roundedPrice := t.roundPriceForCoin(coin, price)
 
 	logger.Infof("📝 Placing xyz dex order (direct): %s %s size=%.4f price=%.4f metaIndex=%d assetIndex=%d (formula: 100000 + 1*10000 + %d) reduceOnly=%v",
 		map[bool]string{true: "BUY", false: "SELL"}[isBuy],
@@ -1582,8 +1595,8 @@ func (t *HyperliquidTrader) placeXyzTriggerOrder(coin string, isBuy bool, size f
 	}
 	roundedSize := float64(int(size*multiplier+0.5)) / multiplier
 
-	// Round price to 5 significant figures
-	roundedPrice := t.roundPriceToSigfigs(triggerPrice)
+	// Round price to 5 significant figures & 6-szDecimals cap
+	roundedPrice := t.roundPriceForCoin(coin, triggerPrice)
 
 	logger.Infof("📝 Placing xyz dex %s order: %s %s size=%.4f triggerPrice=%.4f assetIndex=%d",
 		tpsl,
@@ -1710,8 +1723,8 @@ func (t *HyperliquidTrader) SetStopLoss(symbol string, positionSide string, quan
 
 	isBuy := positionSide == "SHORT" // Short position stop loss = buy, long position stop loss = sell
 
-	// ⚠️ Critical: Price needs to be processed to 5 significant figures
-	roundedStopPrice := t.roundPriceToSigfigs(stopPrice)
+	// ⚠️ Critical: Price needs to be processed to 5 significant figures & 6-szDecimals cap
+	roundedStopPrice := t.roundPriceForCoin(coin, stopPrice)
 
 	// Check if this is an xyz dex asset (stocks, forex, commodities)
 	isXyz := strings.HasPrefix(coin, "xyz:")
@@ -1758,8 +1771,8 @@ func (t *HyperliquidTrader) SetTakeProfit(symbol string, positionSide string, qu
 
 	isBuy := positionSide == "SHORT" // Short position take profit = buy, long position take profit = sell
 
-	// ⚠️ Critical: Price needs to be processed to 5 significant figures
-	roundedTakeProfitPrice := t.roundPriceToSigfigs(takeProfitPrice)
+	// ⚠️ Critical: Price needs to be processed to 5 significant figures & 6-szDecimals cap
+	roundedTakeProfitPrice := t.roundPriceForCoin(coin, takeProfitPrice)
 
 	// Check if this is an xyz dex asset (stocks, forex, commodities)
 	isXyz := strings.HasPrefix(coin, "xyz:")
@@ -1880,15 +1893,42 @@ func (t *HyperliquidTrader) roundPriceToSigfigs(price float64) float64 {
 	}
 
 	// Round
-	rounded := float64(int(price*multiplier+0.5)) / multiplier
+	rounded := math.Round(price*multiplier) / multiplier
 	return rounded
 }
 
+// roundPriceForCoin enforces both Hyperliquid perp price rules:
+// 1) at most 5 significant figures, and
+// 2) at most (6 - szDecimals) decimal places.
+func (t *HyperliquidTrader) roundPriceForCoin(coin string, price float64) float64 {
+	if price == 0 {
+		return 0
+	}
+	rounded := t.roundPriceToSigfigs(price)
+	var szDecimals int
+	if strings.HasPrefix(coin, "xyz:") {
+		szDecimals = t.getXyzSzDecimals(coin)
+	} else {
+		szDecimals = t.getSzDecimals(coin)
+	}
+	maxDecimals := 6 - szDecimals
+	if maxDecimals < 0 {
+		maxDecimals = 0
+	}
+	scale := math.Pow10(maxDecimals)
+	return math.Round(rounded*scale) / scale
+}
+
 // convertSymbolToHyperliquid converts standard symbol to Hyperliquid format
-// Example: "BTCUSDT" -> "BTC", "TSLA" -> "xyz:TSLA", "silver" -> "xyz:SILVER"
+// Example: "BTCUSDT" -> "BTC", "xyz:TSLA" -> "xyz:TSLA"
 func convertSymbolToHyperliquid(symbol string) string {
-	// Convert to uppercase for consistent handling
-	base := strings.ToUpper(symbol)
+	origUpper := strings.ToUpper(symbol)
+	hasXyzPrefix := strings.HasPrefix(origUpper, "XYZ:")
+
+	base := origUpper
+	if hasXyzPrefix {
+		base = base[4:]
+	}
 
 	// Remove common suffixes to get base symbol
 	for _, suffix := range []string{"USDT", "USD", "-USDC", "-USD"} {
@@ -1897,13 +1937,8 @@ func convertSymbolToHyperliquid(symbol string) string {
 			break
 		}
 	}
-	// Remove xyz: prefix if present (case-insensitive, will be re-added if needed)
-	if strings.HasPrefix(strings.ToLower(base), "xyz:") {
-		base = base[4:] // Remove first 4 characters
-	}
 
-	// Check if this is an xyz dex asset (stocks, forex, commodities)
-	if isXyzDexAsset(base) {
+	if hasXyzPrefix {
 		return "xyz:" + base
 	}
 	return base
@@ -2098,33 +2133,44 @@ func (t *HyperliquidTrader) GetTrades(startTime time.Time, limit int) ([]types.T
 //	}
 var defaultBuilder *hyperliquid.BuilderInfo = nil
 
-// GetOpenOrders gets all open/pending orders for a symbol
+// GetOpenOrders gets all open/pending orders for a symbol with trigger metadata
 func (t *HyperliquidTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
-	openOrders, err := t.exchange.Info().OpenOrders(t.ctx, t.walletAddr)
+	coin := ""
+	if strings.TrimSpace(symbol) != "" {
+		coin = convertSymbolToHyperliquid(symbol)
+	}
+
+	openOrders, err := t.fetchFrontendOpenOrders(coin)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get open orders: %w", err)
 	}
 
 	var result []types.OpenOrder
 	for _, order := range openOrders {
-		if order.Coin != symbol {
+		if coin != "" && order.Coin != coin {
 			continue
 		}
 
 		side := "BUY"
-		if order.Side == "A" {
+		if string(order.Side) == "A" {
 			side = "SELL"
+		}
+
+		orderType, isSL, isTP := classifyFrontendOrderType(order)
+		stopPrice := 0.0
+		if order.IsTrigger || isSL || isTP {
+			stopPrice = order.TriggerPx
 		}
 
 		result = append(result, types.OpenOrder{
 			OrderID:      fmt.Sprintf("%d", order.Oid),
 			Symbol:       order.Coin,
 			Side:         side,
-			PositionSide: "",
-			Type:         "LIMIT",
+			PositionSide: "BOTH",
+			Type:         orderType,
 			Price:        order.LimitPx,
-			StopPrice:    0,
-			Quantity:     order.Size,
+			StopPrice:    stopPrice,
+			Quantity:     order.Sz,
 			Status:       "NEW",
 		})
 	}
@@ -2148,8 +2194,8 @@ func (t *HyperliquidTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*type
 	// Round quantity to allowed decimals
 	roundedQuantity := t.roundToSzDecimals(coin, req.Quantity)
 
-	// Round price to 5 significant figures
-	roundedPrice := t.roundPriceToSigfigs(req.Price)
+	// Round price to 5 significant figures & 6-szDecimals cap
+	roundedPrice := t.roundPriceForCoin(coin, req.Price)
 
 	// Determine if buy or sell
 	isBuy := req.Side == "BUY"
