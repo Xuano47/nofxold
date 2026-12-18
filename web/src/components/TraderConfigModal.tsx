@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import type { AIModel, Exchange, CreateTraderRequest, Strategy } from '../types'
 import { useLanguage } from '../contexts/LanguageContext'
-import { t } from '../i18n/translations'
+import { t, pickLang } from '../i18n/translations'
 import { toast } from 'sonner'
 import { Pencil, Plus, X as IconX, Sparkles, ExternalLink, UserPlus } from 'lucide-react'
 import { httpClient } from '../lib/httpClient'
@@ -269,7 +269,12 @@ export function TraderConfigModal({
 
                   {/* 备用模型（可选）：主模型调用失败时接管 */}
                   <label className="text-sm font-medium text-slate-700 block mt-3 mb-1.5">
-                    {language === 'zh' ? '备用模型（可选）' : 'Fallback Model (optional)'}
+                    {pickLang(language, {
+                      zh: '备用模型（可选）',
+                      en: 'Fallback Model (optional)',
+                      ja: 'フォールバックモデル（任意）',
+                      ko: '대체 모델 (선택)',
+                    })}
                   </label>
                   <select
                     value={formData.fallback_ai_model}
@@ -278,7 +283,9 @@ export function TraderConfigModal({
                     }
                     className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none transition-all shadow-sm"
                   >
-                    <option value="">{language === 'zh' ? '不启用' : 'Disabled'}</option>
+                    <option value="">
+                      {pickLang(language, { zh: '不启用', en: 'Disabled', ja: '無効', ko: '사용 안 함' })}
+                    </option>
                     {availableModels
                       .filter((model) => model.id !== formData.ai_model)
                       .map((model) => (
@@ -288,9 +295,12 @@ export function TraderConfigModal({
                       ))}
                   </select>
                   <p className="text-xs text-slate-500 mt-1">
-                    {language === 'zh'
-                      ? '主模型调用失败时接管（快速失败会先重试一次）'
-                      : 'Takes over when the primary call fails (fast failures retry once first)'}
+                    {pickLang(language, {
+                      zh: '主模型调用失败时接管（快速失败会先重试一次）',
+                      en: 'Takes over when the primary call fails (fast failures retry once first)',
+                      ja: 'メインモデル呼び出し失敗時に自動切替（即時エラー時はまず1回リトライ）',
+                      ko: '기본 모델 호출 실패 시 자동 전환 (즉시 오류 시 1회 재시도 후 전환)',
+                    })}
                   </p>
                 </div>
                 <div>
@@ -378,7 +388,13 @@ export function TraderConfigModal({
                     </span>
                   </div>
                   <p className="text-sm text-slate-600 mb-2">
-                    {selectedStrategy.description || (language === 'zh' ? '无描述' : 'No description')}
+                    {selectedStrategy.description ||
+                      pickLang(language, {
+                        zh: '无描述',
+                        en: 'No description',
+                        ja: '説明なし',
+                        ko: '설명 없음',
+                      })}
                   </p>
                   <div className="grid grid-cols-2 gap-2 text-xs text-slate-500">
                     <div>
@@ -386,12 +402,27 @@ export function TraderConfigModal({
                         const cs = selectedStrategy.config.coin_source
                         const limit = cs.short_pool_limit || 5
                         if (cs.source_type === 'short_pool') {
-                          return language === 'zh' ? `做空推荐 (上限 ${limit})` : `Short Pool (Limit ${limit})`
+                          return pickLang(language, {
+                            zh: `做空推荐 (上限 ${limit})`,
+                            en: `Short Pool (Limit ${limit})`,
+                            ja: `ショート候補 (上限 ${limit})`,
+                            ko: `숏 추천 (상한 ${limit})`,
+                          })
                         }
                         if (cs.source_type === 'mixed') {
-                          return language === 'zh' ? `混合交易对 (做空上限 ${limit})` : `Mixed (Short Limit ${limit})`
+                          return pickLang(language, {
+                            zh: `混合交易对 (做空上限 ${limit})`,
+                            en: `Mixed (Short Limit ${limit})`,
+                            ja: `ミックス (ショート上限 ${limit})`,
+                            ko: `혼합 (숏 상한 ${limit})`,
+                          })
                         }
-                        return language === 'zh' ? '固定交易对' : 'Static Pairs'
+                        return pickLang(language, {
+                          zh: '固定交易对',
+                          en: 'Static Pairs',
+                          ja: '固定銘柄',
+                          ko: '고정 페어',
+                        })
                       })()}
                     </div>
                     <div>

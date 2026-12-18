@@ -9,7 +9,7 @@ import type {
   Exchange,
 } from '../types'
 import { useLanguage } from '../contexts/LanguageContext'
-import { t, type Language } from '../i18n/translations'
+import { t, pickLang, type Language } from '../i18n/translations'
 import { useAuth } from '../contexts/AuthContext'
 import { getExchangeIcon } from './ExchangeIcons'
 import { TraderConfigModal } from './TraderConfigModal'
@@ -311,9 +311,9 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
       }
 
       await toast.promise(api.createTrader(data), {
-        loading: '正在创建…',
-        success: '创建成功',
-        error: '创建失败',
+        loading: pickLang(language, { zh: '正在创建…', en: 'Creating...', ja: '作成中...', ko: '생성 중...' }),
+        success: pickLang(language, { zh: '创建成功', en: 'Created successfully', ja: '作成しました', ko: '생성되었습니다' }),
+        error: pickLang(language, { zh: '创建失败', en: 'Failed to create', ja: '作成に失敗しました', ko: '생성에 실패했습니다' }),
       })
       setShowCreateModal(false)
       // Immediately refresh traders list for better UX
@@ -370,9 +370,9 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
       console.log('🔥 handleSaveEditTrader - request:', request)
 
       await toast.promise(api.updateTrader(editingTrader.trader_id, request), {
-        loading: '正在保存…',
-        success: '保存成功',
-        error: '保存失败',
+        loading: pickLang(language, { zh: '正在保存…', en: 'Saving...', ja: '保存中...', ko: '저장 중...' }),
+        success: pickLang(language, { zh: '保存成功', en: 'Saved successfully', ja: '保存しました', ko: '저장되었습니다' }),
+        error: pickLang(language, { zh: '保存失败', en: 'Failed to save', ja: '保存に失敗しました', ko: '저장에 실패했습니다' }),
       })
       setShowEditModal(false)
       setEditingTrader(null)
@@ -392,9 +392,9 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
 
     try {
       await toast.promise(api.deleteTrader(traderId), {
-        loading: '正在删除…',
-        success: '删除成功',
-        error: '删除失败',
+        loading: pickLang(language, { zh: '正在删除…', en: 'Deleting...', ja: '削除中...', ko: '삭제 중...' }),
+        success: pickLang(language, { zh: '删除成功', en: 'Deleted successfully', ja: '削除しました', ko: '삭제되었습니다' }),
+        error: pickLang(language, { zh: '删除失败', en: 'Failed to delete', ja: '削除に失敗しました', ko: '삭제에 실패했습니다' }),
       })
 
       // Immediately refresh traders list for better UX
@@ -409,15 +409,15 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
     try {
       if (running) {
         await toast.promise(api.stopTrader(traderId), {
-          loading: '正在停止…',
-          success: '已停止',
-          error: '停止失败',
+          loading: pickLang(language, { zh: '正在停止…', en: 'Stopping...', ja: '停止中...', ko: '중지 중...' }),
+          success: pickLang(language, { zh: '已停止', en: 'Stopped', ja: '停止しました', ko: '중지되었습니다' }),
+          error: pickLang(language, { zh: '停止失败', en: 'Failed to stop', ja: '停止に失敗しました', ko: '중지에 실패했습니다' }),
         })
       } else {
         await toast.promise(api.startTrader(traderId), {
-          loading: '正在启动…',
-          success: '已启动',
-          error: '启动失败',
+          loading: pickLang(language, { zh: '正在启动…', en: 'Starting...', ja: '起動中...', ko: '시작 중...' }),
+          success: pickLang(language, { zh: '已启动', en: 'Started', ja: '起動しました', ko: '시작되었습니다' }),
+          error: pickLang(language, { zh: '启动失败', en: 'Failed to start', ja: '起動に失敗しました', ko: '시작에 실패했습니다' }),
         })
       }
 
@@ -433,9 +433,11 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
     try {
       const newValue = !currentShowInCompetition
       await toast.promise(api.toggleCompetition(traderId, newValue), {
-        loading: '正在更新…',
-        success: newValue ? '已在竞技场显示' : '已在竞技场隐藏',
-        error: '更新失败',
+        loading: pickLang(language, { zh: '正在更新…', en: 'Updating...', ja: '更新中...', ko: '업데이트 중...' }),
+        success: newValue
+          ? pickLang(language, { zh: '已在竞技场显示', en: 'Visible in competition', ja: 'アリーナに表示しました', ko: '컴페티션에 표시되었습니다' })
+          : pickLang(language, { zh: '已在竞技场隐藏', en: 'Hidden from competition', ja: 'アリーナから非表示にしました', ko: '컴페티션에서 숨겨졌습니다' }),
+        error: pickLang(language, { zh: '更新失败', en: 'Failed to update', ja: '更新に失敗しました', ko: '업데이트에 실패했습니다' }),
       })
 
       // Immediately refresh traders list to update status
@@ -500,9 +502,9 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
 
       const request = config.buildRequest(updatedItems)
       await toast.promise(config.updateApi(request), {
-        loading: '正在更新配置…',
-        success: '配置已更新',
-        error: '更新配置失败',
+        loading: pickLang(language, { zh: '正在更新配置…', en: 'Updating config...', ja: '設定を更新中...', ko: '설정 업데이트 중...' }),
+        success: pickLang(language, { zh: '配置已更新', en: 'Config updated', ja: '設定を更新しました', ko: '설정이 업데이트되었습니다' }),
+        error: pickLang(language, { zh: '更新配置失败', en: 'Failed to update config', ja: '設定の更新に失敗しました', ko: '설정 업데이트에 실패했습니다' }),
       })
 
       // 重新获取用户配置以确保数据同步
@@ -630,9 +632,9 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
       }
 
       await toast.promise(api.updateModelConfigs(request), {
-        loading: '正在更新模型配置…',
-        success: '模型配置已更新',
-        error: '更新模型配置失败',
+        loading: pickLang(language, { zh: '正在更新模型配置…', en: 'Updating model config...', ja: 'モデル設定を更新中...', ko: '모델 설정 업데이트 중...' }),
+        success: pickLang(language, { zh: '模型配置已更新', en: 'Model config updated', ja: 'モデル設定を更新しました', ko: '모델 설정이 업데이트되었습니다' }),
+        error: pickLang(language, { zh: '更新模型配置失败', en: 'Failed to update model config', ja: 'モデル設定の更新に失敗しました', ko: '모델 설정 업데이트에 실패했습니다' }),
       })
 
       // 重新获取用户配置以确保数据同步
@@ -663,9 +665,9 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
 
     try {
       await toast.promise(api.deleteExchange(exchangeId), {
-        loading: language === 'zh' ? '正在删除交易所账户…' : 'Deleting exchange account...',
-        success: language === 'zh' ? '交易所账户已删除' : 'Exchange account deleted',
-        error: language === 'zh' ? '删除交易所账户失败' : 'Failed to delete exchange account',
+        loading: pickLang(language, { zh: '正在删除交易所账户…', en: 'Deleting exchange account...', ja: '取引所アカウントを削除中...', ko: '거래소 계정 삭제 중...' }),
+        success: pickLang(language, { zh: '交易所账户已删除', en: 'Exchange account deleted', ja: '取引所アカウントを削除しました', ko: '거래소 계정이 삭제되었습니다' }),
+        error: pickLang(language, { zh: '删除交易所账户失败', en: 'Failed to delete exchange account', ja: '取引所アカウントの削除に失敗しました', ko: '거래소 계정 삭제에 실패했습니다' }),
       })
 
       // 重新获取用户配置以确保数据同步
@@ -713,9 +715,9 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
         }
 
         await toast.promise(api.updateExchangeConfigsEncrypted(request), {
-          loading: language === 'zh' ? '正在更新交易所配置…' : 'Updating exchange config...',
-          success: language === 'zh' ? '交易所配置已更新' : 'Exchange config updated',
-          error: language === 'zh' ? '更新交易所配置失败' : 'Failed to update exchange config',
+          loading: pickLang(language, { zh: '正在更新交易所配置…', en: 'Updating exchange config...', ja: '取引所設定を更新中...', ko: '거래소 설정 업데이트 중...' }),
+          success: pickLang(language, { zh: '交易所配置已更新', en: 'Exchange config updated', ja: '取引所設定を更新しました', ko: '거래소 설정이 업데이트되었습니다' }),
+          error: pickLang(language, { zh: '更新交易所配置失败', en: 'Failed to update exchange config', ja: '取引所設定の更新に失敗しました', ko: '거래소 설정 업데이트에 실패했습니다' }),
         })
       } else {
         // 创建新账户
@@ -731,9 +733,9 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
         }
 
         await toast.promise(api.createExchangeEncrypted(createRequest), {
-          loading: language === 'zh' ? '正在创建交易所账户…' : 'Creating exchange account...',
-          success: language === 'zh' ? '交易所账户已创建' : 'Exchange account created',
-          error: language === 'zh' ? '创建交易所账户失败' : 'Failed to create exchange account',
+          loading: pickLang(language, { zh: '正在创建交易所账户…', en: 'Creating exchange account...', ja: '取引所アカウントを作成中...', ko: '거래소 계정 생성 중...' }),
+          success: pickLang(language, { zh: '交易所账户已创建', en: 'Exchange account created', ja: '取引所アカウントを作成しました', ko: '거래소 계정이 생성되었습니다' }),
+          error: pickLang(language, { zh: '创建交易所账户失败', en: 'Failed to create exchange account', ja: '取引所アカウントの作成に失敗しました', ko: '거래소 계정 생성에 실패했습니다' }),
         })
       }
 
@@ -867,7 +869,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                         </span>
                       ) : (
                         <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider">
-                          {language === 'zh' ? '就绪' : 'STANDBY'}
+                          {pickLang(language, { zh: '就绪', en: 'STANDBY', ja: '待機中', ko: '대기 중' })}
                         </span>
                       )}
                     </div>
@@ -962,7 +964,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                         </span>
                       ) : (
                         <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider">
-                          {language === 'zh' ? '就绪' : 'STANDBY'}
+                          {pickLang(language, { zh: '就绪', en: 'STANDBY', ja: '待機中', ko: '대기 중' })}
                         </span>
                       )}
                     </div>
@@ -1067,7 +1069,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                               toggleTraderAddressVisibility(trader.trader_id)
                             }}
                             className="p-0.5 rounded text-blue-500 hover:text-blue-800 transition-colors"
-                            title={isVisible ? (language === 'zh' ? '隐藏' : 'Hide') : (language === 'zh' ? '显示' : 'Show')}
+                            title={isVisible ? pickLang(language, { zh: '隐藏', en: 'Hide', ja: '非表示', ko: '숨기기' }) : pickLang(language, { zh: '显示', en: 'Show', ja: '表示', ko: '보기' })}
                           >
                             {isVisible ? (
                               <EyeOff className="w-3 h-3" />
@@ -1082,7 +1084,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                               handleCopyAddress(trader.trader_id, walletAddr)
                             }}
                             className="p-0.5 rounded text-blue-500 hover:text-blue-800 transition-colors"
-                            title={language === 'zh' ? '复制' : 'Copy'}
+                            title={pickLang(language, { zh: '复制', en: 'Copy', ja: 'コピー', ko: '복사' })}
                           >
                             {isCopied ? (
                               <Check className="w-3 h-3 text-emerald-600" />
@@ -1159,7 +1161,9 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
                             : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
                         }`}
-                        title={trader.show_in_competition !== false ? '在竞技场显示' : '在竞技场隐藏'}
+                        title={trader.show_in_competition !== false
+                          ? pickLang(language, { zh: '在竞技场显示', en: 'Show in competition', ja: 'アリーナに表示', ko: '컴페티션에 표시' })
+                          : pickLang(language, { zh: '在竞技场隐藏', en: 'Hide from competition', ja: 'アリーナで非表示', ko: '컴페티션에서 숨기기' })}
                       >
                         {trader.show_in_competition !== false ? (
                           <Eye className="w-3.5 h-3.5" />
@@ -1355,7 +1359,7 @@ function ModelConfigModal({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!apiKey.trim()) {
-      toast.error(language === 'zh' ? '请输入 API Key' : 'Please enter API Key')
+      toast.error(pickLang(language, { zh: '请输入 API Key', en: 'Please enter API Key', ja: 'API Key を入力してください', ko: 'API Key를 입력해 주세요' }))
       return
     }
     const saveId = currentConfigured?.id || currentPreset.provider
@@ -1385,12 +1389,15 @@ function ModelConfigModal({
         <div className="flex items-center justify-between p-6 pb-4 border-b border-slate-100">
           <div>
             <h3 className="text-xl font-bold text-slate-900">
-              {language === 'zh' ? 'AI 模型配置' : 'AI Model Configuration'}
+              {pickLang(language, { zh: 'AI 模型配置', en: 'AI Model Configuration', ja: 'AI モデル設定', ko: 'AI 모델 설정' })}
             </h3>
             <p className="text-xs text-slate-500 mt-1">
-              {language === 'zh'
-                ? '支持 8 个独立插槽，可接入官方或任意第三方 OpenAI 兼容 API（硅基流动 / OneAPI / 本地 Ollama 等）'
-                : '8 independent slots supporting official or third-party OpenAI-compatible APIs'}
+              {pickLang(language, {
+                zh: '支持 8 个独立插槽，可接入官方或任意第三方 OpenAI 兼容 API（硅基流动 / OneAPI / 本地 Ollama 等）',
+                en: '8 independent slots supporting official or third-party OpenAI-compatible APIs',
+                ja: '8つの独立スロットで公式またはサードパーティの OpenAI 互換 API（OneAPI / Ollama 等）に接続可能',
+                ko: '8개의 독립 슬롯으로 공식 또는 서드파티 OpenAI 호환 API(OneAPI / Ollama 등) 연결 지원',
+              })}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -1398,7 +1405,7 @@ function ModelConfigModal({
               <button
                 type="button"
                 onClick={handleDeleteCurrent}
-                title={language === 'zh' ? '清空/删除当前插槽' : 'Delete/Clear current slot'}
+                title={pickLang(language, { zh: '清空/删除当前插槽', en: 'Delete/Clear current slot', ja: '現在のスロットをクリア/削除', ko: '현재 슬롯 비우기/삭제' })}
                 className="p-2 rounded-lg text-red-500 hover:bg-red-50 transition-colors"
               >
                 <Trash2 className="w-4 h-4" />
@@ -1419,7 +1426,12 @@ function ModelConfigModal({
           {/* Top: 8 Slots Selector */}
           <div>
             <div className="text-xs font-semibold text-slate-600 uppercase tracking-wider mb-2.5">
-              {language === 'zh' ? '选择插槽进行配置 (点击切换)' : 'Select Slot to Configure (Click to switch)'}
+              {pickLang(language, {
+                zh: '选择插槽进行配置 (点击切换)',
+                en: 'Select Slot to Configure (Click to switch)',
+                ja: '設定するスロットを選択（クリックで切替）',
+                ko: '설정할 슬롯 선택 (클릭하여 전환)',
+              })}
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               {SLOTS_PRESETS.map((slot, idx) => {
@@ -1428,7 +1440,12 @@ function ModelConfigModal({
                 )
                 const isSelected = selectedSlotIndex === idx
                 const isConfigured = !!conf && conf.enabled
-                const name = conf?.name || (language === 'zh' ? `插槽 ${idx + 1}` : `Slot ${idx + 1}`)
+                const name = conf?.name || pickLang(language, {
+                  zh: `插槽 ${idx + 1}`,
+                  en: `Slot ${idx + 1}`,
+                  ja: `スロット ${idx + 1}`,
+                  ko: `슬롯 ${idx + 1}`,
+                })
 
                 return (
                   <button
@@ -1457,7 +1474,7 @@ function ModelConfigModal({
                         {name}
                       </div>
                       <div className="text-[10px] text-slate-500 font-mono flex items-center gap-1">
-                        <span>{language === 'zh' ? `插槽 ${idx + 1}` : `Slot ${idx + 1}`}</span>
+                        <span>{pickLang(language, { zh: `插槽 ${idx + 1}`, en: `Slot ${idx + 1}`, ja: `スロット ${idx + 1}`, ko: `슬롯 ${idx + 1}` })}</span>
                         {isConfigured && (
                           <span className="text-emerald-600 font-bold">✓</span>
                         )}
@@ -1479,9 +1496,16 @@ function ModelConfigModal({
                 </div>
                 <div>
                   <div className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                    <span>{language === 'zh' ? `插槽 ${selectedSlotIndex + 1}` : `Slot ${selectedSlotIndex + 1}`}</span>
+                    <span>{pickLang(language, {
+                      zh: `插槽 ${selectedSlotIndex + 1}`,
+                      en: `Slot ${selectedSlotIndex + 1}`,
+                      ja: `スロット ${selectedSlotIndex + 1}`,
+                      ko: `슬롯 ${selectedSlotIndex + 1}`,
+                    })}</span>
                     <span className="text-xs px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-normal">
-                      {protocol === 'anthropic' ? 'Anthropic 协议' : 'OpenAI 兼容'}
+                      {protocol === 'anthropic'
+                        ? pickLang(language, { zh: 'Anthropic 协议', en: 'Anthropic Protocol', ja: 'Anthropic プロトコル', ko: 'Anthropic 프로토콜' })
+                        : pickLang(language, { zh: 'OpenAI 兼容', en: 'OpenAI Compatible', ja: 'OpenAI 互換', ko: 'OpenAI 호환' })}
                     </span>
                   </div>
                 </div>
@@ -1491,7 +1515,7 @@ function ModelConfigModal({
                 onClick={handleResetDefaults}
                 className="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 bg-white border border-slate-200 hover:border-blue-400 hover:text-blue-600 transition-colors"
               >
-                {language === 'zh' ? '恢复默认' : 'Reset Defaults'}
+                {pickLang(language, { zh: '恢复默认', en: 'Reset Defaults', ja: 'デフォルトに戻す', ko: '기본값 복원' })}
               </button>
             </div>
 
@@ -1499,7 +1523,7 @@ function ModelConfigModal({
             <div className="space-y-1.5">
               <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
                 <Network className="w-3.5 h-3.5 text-blue-600" />
-                {language === 'zh' ? '通信协议格式' : 'API Protocol'}
+                {pickLang(language, { zh: '通信协议格式', en: 'API Protocol', ja: 'API プロトコル', ko: 'API 프로토콜' })}
               </label>
               <div className="grid grid-cols-2 gap-2.5">
                 <button
@@ -1511,7 +1535,7 @@ function ModelConfigModal({
                       : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
                   }`}
                 >
-                  <span>OpenAI 兼容 (默认)</span>
+                  <span>{pickLang(language, { zh: 'OpenAI 兼容 (默认)', en: 'OpenAI Compatible (Default)', ja: 'OpenAI 互換 (デフォルト)', ko: 'OpenAI 호환 (기본값)' })}</span>
                   {protocol === 'openai' && <span className="text-blue-600 font-bold">✓</span>}
                 </button>
                 <button
@@ -1523,18 +1547,24 @@ function ModelConfigModal({
                       : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
                   }`}
                 >
-                  <span>Anthropic (Claude 原生)</span>
+                  <span>{pickLang(language, { zh: 'Anthropic (Claude 原生)', en: 'Anthropic (Claude Native)', ja: 'Anthropic (Claude ネイティブ)', ko: 'Anthropic (Claude 네이티브)' })}</span>
                   {protocol === 'anthropic' && <span className="text-blue-600 font-bold">✓</span>}
                 </button>
               </div>
               <div className="text-[11px] text-slate-500">
-                {language === 'zh'
-                  ? protocol === 'anthropic'
-                    ? '使用 Claude 原生 /messages 端点与 x-api-key 鉴权。支持 Anthropic 官方及各类 Claude 协议中转（如 Xiaomi MIMO token-plan /anthropic 等）。'
-                    : '使用标准 /chat/completions 端点与 Bearer 鉴权。适用于 OpenAI、DeepSeek、Qwen、MiniMax、OneAPI 及各大中转服务商。'
-                  : protocol === 'anthropic'
-                    ? 'Uses Claude native /messages endpoint with x-api-key. Compatible with Anthropic official & Xiaomi MIMO /anthropic.'
-                    : 'Uses standard /chat/completions endpoint. Compatible with OpenAI, DeepSeek, Qwen, OneAPI, etc.'}
+                {protocol === 'anthropic'
+                  ? pickLang(language, {
+                      zh: '使用 Claude 原生 /messages 端点与 x-api-key 鉴权。支持 Anthropic 官方及各类 Claude 协议中转（如 Xiaomi MIMO token-plan /anthropic 等）。',
+                      en: 'Uses Claude native /messages endpoint with x-api-key. Compatible with Anthropic official & Xiaomi MIMO /anthropic.',
+                      ja: 'Claude ネイティブの /messages エンドポイントと x-api-key 認証を使用します。Anthropic 公式および Claude プロトコル中継に対応しています。',
+                      ko: 'Claude 네이티브 /messages 엔드포인트와 x-api-key 인증을 사용합니다. Anthropic 공식 및 Claude 프로토콜 중계 서버를 지원합니다.',
+                    })
+                  : pickLang(language, {
+                      zh: '使用标准 /chat/completions 端点与 Bearer 鉴权。适用于 OpenAI、DeepSeek、Qwen、MiniMax、OneAPI 及各大中转服务商。',
+                      en: 'Uses standard /chat/completions endpoint. Compatible with OpenAI, DeepSeek, Qwen, OneAPI, etc.',
+                      ja: '標準の /chat/completions エンドポイントと Bearer 認証を使用します。OpenAI・DeepSeek・Qwen・MiniMax・OneAPI などに対応しています。',
+                      ko: '표준 /chat/completions 엔드포인트와 Bearer 인증을 사용합니다. OpenAI, DeepSeek, Qwen, MiniMax, OneAPI 등에 적합합니다.',
+                    })}
               </div>
             </div>
 
@@ -1634,13 +1664,13 @@ function ModelConfigModal({
                 onClick={onClose}
                 className="px-5 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50 transition-colors"
               >
-                {language === 'zh' ? '取消' : 'Cancel'}
+                {pickLang(language, { zh: '取消', en: 'Cancel', ja: 'キャンセル', ko: '취소' })}
               </button>
               <button
                 type="submit"
                 className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium transition-colors shadow-sm"
               >
-                {language === 'zh' ? '保存此插槽配置' : 'Save Slot Config'}
+                {pickLang(language, { zh: '保存此插槽配置', en: 'Save Slot Config', ja: 'このスロット設定を保存', ko: '이 슬롯 설정 저장' })}
               </button>
             </div>
           </form>

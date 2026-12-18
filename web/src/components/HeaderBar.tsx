@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Menu, X, ChevronDown } from 'lucide-react'
-import { t, type Language } from '../i18n/translations'
+import { Menu, X, ChevronDown, Coffee } from 'lucide-react'
+import { t, pickLang, type Language } from '../i18n/translations'
 import { useSystemConfig } from '../hooks/useSystemConfig'
+import { CoffeeModal } from './CoffeeModal'
 
 type Page =
   | 'competition'
@@ -41,6 +42,7 @@ export default function HeaderBar({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [languageDropdownOpen, setLanguageDropdownOpen] = useState(false)
   const [userDropdownOpen, setUserDropdownOpen] = useState(false)
+  const [coffeeModalOpen, setCoffeeModalOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
   const userDropdownRef = useRef<HTMLDivElement>(null)
   const { config: systemConfig } = useSystemConfig()
@@ -111,16 +113,35 @@ export default function HeaderBar({
                 navigate(tab.path)
               }
 
-              return navTabs.map((tab) => (
-                <button
-                  key={tab.page}
-                  onClick={() => handleNavClick(tab)}
-                  className={`text-sm font-semibold transition-all duration-200 relative px-3 py-2 rounded-lg
-                    ${currentPage === tab.page ? 'text-blue-600 bg-blue-50 font-bold' : 'text-slate-600 hover:text-blue-600 hover:bg-slate-100'}`}
-                >
-                  {tab.label}
-                </button>
-              ))
+              return (
+                <>
+                  {navTabs.map((tab) => (
+                    <button
+                      key={tab.page}
+                      onClick={() => handleNavClick(tab)}
+                      className={`text-sm font-semibold transition-all duration-200 relative px-3 py-2 rounded-lg
+                        ${currentPage === tab.page ? 'text-blue-600 bg-blue-50 font-bold' : 'text-slate-600 hover:text-blue-600 hover:bg-slate-100'}`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                  <span className="w-px h-4 bg-slate-200 mx-1" aria-hidden="true" />
+                  <button
+                    onClick={() => setCoffeeModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 text-sm font-semibold px-3 py-1.5 rounded-lg text-amber-700 bg-amber-50/80 hover:bg-amber-100 border border-amber-200/80 transition-colors"
+                  >
+                    <Coffee className="w-3.5 h-3.5 text-amber-600" />
+                    <span>
+                      {pickLang(language, {
+                        zh: '请喝咖啡',
+                        en: 'Coffee',
+                        ja: 'コーヒー',
+                        ko: '커피 후원',
+                      })}
+                    </span>
+                  </button>
+                </>
+              )
             })()}
           </div>
 
@@ -200,7 +221,7 @@ export default function HeaderBar({
                 className="flex items-center gap-2 px-3 py-2 rounded-lg transition-colors text-slate-600 hover:bg-slate-100"
               >
                 <span className="text-lg">
-                  {language === 'zh' ? '🇨🇳' : '🇺🇸'}
+                  {language === 'zh' ? '🇨🇳' : language === 'ja' ? '🇯🇵' : language === 'ko' ? '🇰🇷' : '🇺🇸'}
                 </span>
                 <ChevronDown className="w-4 h-4 text-slate-400" />
               </button>
@@ -228,6 +249,28 @@ export default function HeaderBar({
                   >
                     <span className="text-base">🇺🇸</span>
                     <span className="text-sm">English</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      onLanguageChange?.('ja')
+                      setLanguageDropdownOpen(false)
+                    }}
+                    className={`w-full flex items-center gap-2 px-3 py-2 transition-colors
+                      ${language === 'ja' ? 'bg-blue-50 text-blue-600 font-bold' : 'text-slate-700 hover:bg-slate-50'}`}
+                  >
+                    <span className="text-base">🇯🇵</span>
+                    <span className="text-sm">日本語</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      onLanguageChange?.('ko')
+                      setLanguageDropdownOpen(false)
+                    }}
+                    className={`w-full flex items-center gap-2 px-3 py-2 transition-colors
+                      ${language === 'ko' ? 'bg-blue-50 text-blue-600 font-bold' : 'text-slate-700 hover:bg-slate-50'}`}
+                  >
+                    <span className="text-base">🇰🇷</span>
+                    <span className="text-sm">한국어</span>
                   </button>
                 </div>
               )}
@@ -289,30 +332,52 @@ export default function HeaderBar({
                     setMobileMenuOpen(false)
                   }
 
-                  return navTabs.map((tab, i) => (
-                    <motion.button
-                      key={tab.page}
-                      initial={{ x: -20, opacity: 0 }}
-                      animate={{ x: 0, opacity: 1 }}
-                      transition={{ delay: 0.1 + i * 0.05 }}
-                      onClick={() => handleMobileNavClick(tab)}
-                      className={`text-2xl font-black tracking-tight text-left flex items-center gap-3
-                        ${currentPage === tab.page ? 'text-blue-600' : 'text-slate-600 hover:text-blue-600'}`}
-                    >
-                      {currentPage === tab.page && (
-                        <motion.div
-                          layoutId="active-indicator"
-                          className="w-2 h-2 rounded-full bg-blue-600"
-                        />
-                      )}
-                      {tab.label}
-                      {tab.requiresAuth && !isLoggedIn && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded border border-slate-200 text-slate-400 font-normal tracking-wide uppercase align-middle relative -top-1">
-                          LOGIN_REQ
-                        </span>
-                      )}
-                    </motion.button>
-                  ))
+                  return (
+                    <>
+                      {navTabs.map((tab, i) => (
+                        <motion.button
+                          key={tab.page}
+                          initial={{ x: -20, opacity: 0 }}
+                          animate={{ x: 0, opacity: 1 }}
+                          transition={{ delay: 0.1 + i * 0.05 }}
+                          onClick={() => handleMobileNavClick(tab)}
+                          className={`text-2xl font-black tracking-tight text-left flex items-center gap-3
+                            ${currentPage === tab.page ? 'text-blue-600' : 'text-slate-600 hover:text-blue-600'}`}
+                        >
+                          {currentPage === tab.page && (
+                            <motion.div
+                              layoutId="active-indicator"
+                              className="w-2 h-2 rounded-full bg-blue-600"
+                            />
+                          )}
+                          {tab.label}
+                          {tab.requiresAuth && !isLoggedIn && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded border border-slate-200 text-slate-400 font-normal tracking-wide uppercase align-middle relative -top-1">
+                              LOGIN_REQ
+                            </span>
+                          )}
+                        </motion.button>
+                      ))}
+                      <motion.button
+                        initial={{ x: -20, opacity: 0 }}
+                        animate={{ x: 0, opacity: 1 }}
+                        transition={{ delay: 0.1 + navTabs.length * 0.05 }}
+                        onClick={() => {
+                          setMobileMenuOpen(false)
+                          setCoffeeModalOpen(true)
+                        }}
+                        className="text-2xl font-black tracking-tight text-left flex items-center gap-3 text-amber-600 hover:text-amber-700"
+                      >
+                        <Coffee className="w-6 h-6" />
+                        {pickLang(language, {
+                          zh: '请喝咖啡',
+                          en: 'Buy Me a Coffee',
+                          ja: 'コーヒーを一杯奢る',
+                          ko: '커피 한 잔 후원하기',
+                        })}
+                      </motion.button>
+                    </>
+                  )
                 })()}
 
                 {/* Original Page Links */}
@@ -344,20 +409,20 @@ export default function HeaderBar({
                 {/* Account / Lang */}
                 <div className="grid grid-cols-2 gap-4">
                   {/* Lang Switcher */}
-                  <div className="flex bg-slate-100 rounded-xl p-1 border border-slate-200">
-                    {['zh', 'en'].map((lang) => (
+                  <div className="grid grid-cols-2 gap-1 bg-slate-100 rounded-xl p-1 border border-slate-200">
+                    {(['zh', 'en', 'ja', 'ko'] as const).map((lang) => (
                       <button
                         key={lang}
                         onClick={() => {
                           onLanguageChange?.(lang as Language)
                           setMobileMenuOpen(false)
                         }}
-                        className={`flex-1 py-3 text-sm font-bold rounded-lg transition-colors ${language === lang
+                        className={`py-2 text-xs font-bold rounded-lg transition-colors ${language === lang
                           ? 'bg-white text-blue-600 shadow-sm'
                           : 'text-slate-600'
                           }`}
                       >
-                        {lang === 'zh' ? '中文' : 'EN'}
+                        {lang === 'zh' ? '中文' : lang === 'ja' ? '日本語' : lang === 'ko' ? '한국어' : 'EN'}
                       </button>
                     ))}
                   </div>
@@ -389,6 +454,12 @@ export default function HeaderBar({
           </motion.div>
         )}
       </AnimatePresence>
+
+      <CoffeeModal
+        isOpen={coffeeModalOpen}
+        onClose={() => setCoffeeModalOpen(false)}
+        language={language}
+      />
     </nav>
   )
 }

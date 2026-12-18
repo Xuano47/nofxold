@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Plus, X, Ban, RefreshCw, TrendingDown, Layers, ListFilter, Info } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
+import { pickLang } from '../../i18n/translations'
 import type { CoinSourceConfig, ShortPoolSnapshot } from '../../types'
 
 const API_BASE = import.meta.env.VITE_API_BASE || ''
@@ -28,7 +29,6 @@ export function CoinSourceEditor({
   language,
 }: CoinSourceEditorProps) {
   const { token } = useAuth()
-  const isZh = language === 'zh'
 
   const [newCoin, setNewCoin] = useState('')
   const [newExcludedCoin, setNewExcludedCoin] = useState('')
@@ -80,11 +80,18 @@ export function CoinSourceEditor({
     }
   }, [showShortPool, token, fetchShortPool])
 
+  // Strip legacy xyz: prefix and normalize pair suffix
+  const formatInputSymbol = (input: string): string => {
+    let s = input.trim().toUpperCase()
+    if (s.startsWith('XYZ:')) {
+      s = s.slice(4)
+    }
+    return s.endsWith('USDT') || s.includes(':') ? s : `${s}USDT`
+  }
+
   const handleAddCoin = () => {
     if (!newCoin.trim()) return
-    const symbol = newCoin.toUpperCase().trim()
-    const formattedSymbol =
-      symbol.endsWith('USDT') || symbol.includes(':') ? symbol : `${symbol}USDT`
+    const formattedSymbol = formatInputSymbol(newCoin)
     const currentCoins = config.static_coins || []
     if (!currentCoins.includes(formattedSymbol)) {
       update({ static_coins: [...currentCoins, formattedSymbol] })
@@ -100,9 +107,7 @@ export function CoinSourceEditor({
 
   const handleAddExcludedCoin = () => {
     if (!newExcludedCoin.trim()) return
-    const symbol = newExcludedCoin.toUpperCase().trim()
-    const formattedSymbol =
-      symbol.endsWith('USDT') || symbol.includes(':') ? symbol : `${symbol}USDT`
+    const formattedSymbol = formatInputSymbol(newExcludedCoin)
     const currentExcluded = config.excluded_coins || []
     if (!currentExcluded.includes(formattedSymbol)) {
       update({ excluded_coins: [...currentExcluded, formattedSymbol] })
@@ -130,20 +135,50 @@ export function CoinSourceEditor({
   }> = [
     {
       value: 'static',
-      label: isZh ? '固定交易对' : 'Static Pairs',
-      desc: isZh ? '仅监控手动设置的固定列表' : 'Trade only your fixed symbol list',
+      label: pickLang(language, {
+        zh: '固定交易对',
+        en: 'Static Pairs',
+        ja: '固定銘柄',
+        ko: '고정 페어',
+      }),
+      desc: pickLang(language, {
+        zh: '仅监控手动设置的固定列表',
+        en: 'Trade only your fixed symbol list',
+        ja: '手動設定した固定銘柄のみを監視・取引',
+        ko: '수동으로 설정한 고정 종목만 감시·거래',
+      }),
       icon: ListFilter,
     },
     {
       value: 'short_pool',
-      label: isZh ? '做空推荐' : 'Short Pool',
-      desc: isZh ? '每小时自动扫描币安做空雷达池' : 'Hourly Binance short-alpha radar only',
+      label: pickLang(language, {
+        zh: '做空推荐',
+        en: 'Short Pool',
+        ja: 'ショート候補',
+        ko: '숏 추천',
+      }),
+      desc: pickLang(language, {
+        zh: '每小时自动扫描币安做空雷达池',
+        en: 'Hourly Binance short-alpha radar only',
+        ja: 'Binance ショート候補を毎時自動スキャン',
+        ko: '매시간 Binance 숏 알파 레이더 자동 스캔',
+      }),
       icon: TrendingDown,
     },
     {
       value: 'mixed',
-      label: isZh ? '混合交易对' : 'Mixed',
-      desc: isZh ? '固定交易对 + 做空推荐池叠加' : 'Static pairs + hourly Short Pool overlay',
+      label: pickLang(language, {
+        zh: '混合交易对',
+        en: 'Mixed',
+        ja: 'ミックス',
+        ko: '혼합 페어',
+      }),
+      desc: pickLang(language, {
+        zh: '固定交易对 + 做空推荐池叠加',
+        en: 'Static pairs + hourly Short Pool overlay',
+        ja: '固定銘柄 + 毎時ショート候補を併用',
+        ko: '고정 페어 + 매시간 숏 추천 풀 병행',
+      }),
       icon: Layers,
     },
   ]
@@ -160,7 +195,12 @@ export function CoinSourceEditor({
       {/* 3-mode selector */}
       <div>
         <label className="block text-sm font-medium mb-3 text-nofx-text">
-          {isZh ? '标的来源模式' : 'Symbol Source Mode'}
+          {pickLang(language, {
+            zh: '标的来源模式',
+            en: 'Symbol Source Mode',
+            ja: '銘柄ソースモード',
+            ko: '종목 소스 모드',
+          })}
         </label>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
           {modeOptions.map((opt) => {
@@ -195,12 +235,20 @@ export function CoinSourceEditor({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="text-sm font-medium text-nofx-text">
-                {isZh ? '暴露给 AI 的上限数量' : 'Max Candidates Exposed to AI'}
+                {pickLang(language, {
+                  zh: '暴露给 AI 的上限数量',
+                  en: 'Max Candidates Exposed to AI',
+                  ja: 'AI への公開候補上限数',
+                  ko: 'AI 노출 후보 상한 수',
+                })}
               </div>
               <p className="text-xs text-nofx-text-muted mt-0.5">
-                {isZh
-                  ? '后台每小时整点(HH:01)全量扫描不设上限，按 4h 收盘模型保留近 12h 触发并每小时刷新现价。已持仓标的无条件占用名额（剩余名额由做空池按优先级补齐）。'
-                  : 'Backend scans hourly (HH:01 UTC) on closed 4h bars with a 12h rolling window and hourly price updates. Open positions unconditionally occupy slots first.'}
+                {pickLang(language, {
+                  zh: '后台每小时整点(HH:01)全量扫描不设上限，按 4h 收盘模型保留近 12h 触发并每小时刷新现价。已持仓标的无条件占用名额（剩余名额由做空池按优先级补齐）。',
+                  en: 'Backend scans hourly (HH:01 UTC) on closed 4h bars with a 12h rolling window and hourly price updates. Open positions unconditionally occupy slots first.',
+                  ja: 'バックエンドは毎時 HH:01 UTC に確定4h足モデルで上限なく全銘柄スキャンし直近12時間のシグナルを保持・毎時価格更新。保有ポジションが優先して枠を使用します。',
+                  ko: '백엔드는 매시 HH:01 UTC에 마감된 4h 봉 모델로 상한 없이 전체 스캔하여 최근 12시간 시그널을 유지하고 매시간 현재가를 갱신합니다. 보유 포지션이 먼저 슬롯을 차지합니다.',
+                })}
               </p>
             </div>
             <div className="flex items-center gap-1.5">
@@ -234,9 +282,12 @@ export function CoinSourceEditor({
           <div className="flex items-start gap-2 text-xs text-nofx-text-muted bg-nofx-bg-lighter/60 px-3 py-2 rounded">
             <Info className="w-3.5 h-3.5 mt-0.5 shrink-0 text-nofx-gold" />
             <span>
-              {isZh
-                ? '做多池：未有灵感，请等更新。做空池：采用 180 天全市场 4h→48h 纯机器学习 Meta-LGBM 模型（27 维因果特征 + 1h 极端负费率保护 FundGuard），每小时整点（HH:01 UTC）拉取已收盘 4h K 线评分并滚动保留 12 小时触发标的（模型由作者不定时重训更新）。'
-                : 'Long Pool: No inspiration yet — stay tuned. Short Pool: 180d 4h→48h Pure-ML Meta-LGBM model (27 causal features + FundGuard) scanning closed 4h K-lines hourly with a 12h rolling window (retrained periodically by the author).'}
+              {pickLang(language, {
+                zh: '做多池：未有灵感，请等更新。做空池：采用 180 天全市场 4h→48h 纯机器学习 Meta-LGBM 模型（27 维因果特征 + 1h 极端负费率保护 FundGuard），每小时整点（HH:01 UTC）拉取已收盘 4h K 线评分并滚动保留 12 小时触发标的（模型由作者不定时重训更新）。',
+                en: 'Long Pool: No inspiration yet — stay tuned. Short Pool: 180d 4h→48h Pure-ML Meta-LGBM model (27 causal features + FundGuard) scanning closed 4h K-lines hourly with a 12h rolling window (retrained periodically by the author).',
+                ja: 'ロング候補：まだ着想なし、今後の更新をお待ちください。ショート候補：180日全市場 4h→48h 純粋ML Meta-LGBMモデル（27因果特徴量＋1h極端マイナスFR保護 FundGuard）が毎時 HH:01 UTC に確定4h足を評価し直近12時間のシグナルを保持します（モデルは作者が不定期に再学習・更新）。',
+                ko: '롱 추천 풀: 아직 영감이 없어 추후 업데이트 예정입니다. 숏 추천 풀: 180일 전체 시장 4h→48h 순수 ML Meta-LGBM 모델(27개 인과 피처 + 1h 극단적 음수 펀딩비 보호 FundGuard)이 매시 HH:01 UTC 마감된 4h 캔들을 스캔·점수화하여 12시간 롤링 윈도우로 유지합니다(모델은 제작자가 비정기적으로 재학습·업데이트).',
+              })}
             </span>
           </div>
 
@@ -245,7 +296,13 @@ export function CoinSourceEditor({
             <div className="flex items-center justify-between text-xs text-nofx-text-muted">
               <div className="flex flex-wrap items-center gap-3">
                 <span>
-                  {isZh ? '后台做空池' : 'Backend Pool'}:{' '}
+                  {pickLang(language, {
+                    zh: '后台做空池',
+                    en: 'Backend Pool',
+                    ja: 'バックエンド候補',
+                    ko: '백엔드 숏 풀',
+                  })}
+                  :{' '}
                   <strong className="text-nofx-text">
                     {poolSnap ? (poolSnap.candidates || []).length : '-'}
                   </strong>
@@ -257,10 +314,22 @@ export function CoinSourceEditor({
                   </span>
                 )}
                 <span>
-                  {isZh ? '最近扫描' : 'Updated'}: {formatUtcShort(poolSnap?.updated_at)}
+                  {pickLang(language, {
+                    zh: '最近扫描',
+                    en: 'Updated',
+                    ja: '最終更新',
+                    ko: '최근 스캔',
+                  })}
+                  : {formatUtcShort(poolSnap?.updated_at)}
                 </span>
                 <span>
-                  {isZh ? '下次整点' : 'Next'}: {formatUtcShort(poolSnap?.next_update_at)}
+                  {pickLang(language, {
+                    zh: '下次整点',
+                    en: 'Next',
+                    ja: '次回',
+                    ko: '다음 스캔',
+                  })}
+                  : {formatUtcShort(poolSnap?.next_update_at)}
                 </span>
               </div>
               <button
@@ -270,7 +339,14 @@ export function CoinSourceEditor({
                 className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-nofx-bg-lighter border border-nofx-gold/20 text-nofx-text hover:border-nofx-gold/50 transition-colors disabled:opacity-50"
               >
                 <RefreshCw className={`w-3 h-3 ${isLoadingPool ? 'animate-spin' : ''}`} />
-                <span>{isZh ? '立即刷新' : 'Refresh'}</span>
+                <span>
+                  {pickLang(language, {
+                    zh: '立即刷新',
+                    en: 'Refresh',
+                    ja: '今すぐ更新',
+                    ko: '새로고침',
+                  })}
+                </span>
               </button>
             </div>
 
@@ -279,15 +355,24 @@ export function CoinSourceEditor({
             )}
             {poolSnap?.last_error && (
               <div className="text-xs text-nofx-danger">
-                {isZh ? '最近扫描异常' : 'Last scan error'}: {poolSnap.last_error}
+                {pickLang(language, {
+                  zh: '最近扫描异常',
+                  en: 'Last scan error',
+                  ja: '直近スキャンエラー',
+                  ko: '최근 스캔 오류',
+                })}
+                : {poolSnap.last_error}
               </div>
             )}
 
             {poolSnap && (poolSnap.candidates || []).length === 0 ? (
               <div className="text-xs italic text-nofx-text-muted py-2">
-                {isZh
-                  ? '近 12 小时窗口暂无命中标的（宁缺毋滥，有持仓时仍会正常管理仓位）。'
-                  : 'No active short-pool hits in the last 12h window (open positions remain managed).'}
+                {pickLang(language, {
+                  zh: '近 12 小时窗口暂无命中标的（宁缺毋滥，有持仓时仍会正常管理仓位）。',
+                  en: 'No active short-pool hits in the last 12h window (open positions remain managed).',
+                  ja: '直近12時間ウィンドウの該当銘柄はありません（保有中ポジションの管理は継続されます）。',
+                  ko: '최근 12시간 내 포착된 숏 후보가 없습니다 (보유 포지션 관리는 정상 유지됩니다).',
+                })}
               </div>
             ) : (
               poolSnap && (
@@ -311,7 +396,12 @@ export function CoinSourceEditor({
                           </span>
                           {c.extended_drop && (
                             <span className="px-1.5 py-0.5 rounded bg-yellow-500/15 text-yellow-400">
-                              {isZh ? '已跌超6%降权' : 'Extended <=-6%'}
+                              {pickLang(language, {
+                                zh: '已跌超6%降权',
+                                en: 'Extended <=-6%',
+                                ja: '-6%超下落・減点',
+                                ko: '-6% 초과·감점',
+                              })}
                             </span>
                           )}
                           <span
@@ -322,12 +412,18 @@ export function CoinSourceEditor({
                             }`}
                           >
                             {inTopN
-                              ? isZh
-                                ? `#${idx + 1} 暴露`
-                                : `#${idx + 1} Exposed`
-                              : isZh
-                                ? `#${idx + 1} 候补`
-                                : `#${idx + 1} Reserve`}
+                              ? pickLang(language, {
+                                  zh: `#${idx + 1} 暴露`,
+                                  en: `#${idx + 1} Exposed`,
+                                  ja: `#${idx + 1} 公開`,
+                                  ko: `#${idx + 1} 노출`,
+                                })
+                              : pickLang(language, {
+                                  zh: `#${idx + 1} 候补`,
+                                  en: `#${idx + 1} Reserve`,
+                                  ja: `#${idx + 1} 予備`,
+                                  ko: `#${idx + 1} 대기`,
+                                })}
                           </span>
                         </div>
                         <div className="flex flex-wrap items-center gap-3 font-mono text-nofx-text-muted">
@@ -350,11 +446,16 @@ export function CoinSourceEditor({
         </div>
       )}
 
-      {/* 固定交易对 */}
+      {/* Static Trading Pairs */}
       {showStaticCoins && (
         <div>
           <label className="block text-sm font-medium mb-3 text-nofx-text">
-            {isZh ? '固定交易对' : 'Static Trading Pairs'}
+            {pickLang(language, {
+              zh: '固定交易对',
+              en: 'Static Trading Pairs',
+              ja: '固定取引ペア',
+              ko: '고정 거래 페어',
+            })}
           </label>
           <div className="flex flex-wrap gap-2 mb-3">
             {(config.static_coins || []).map((coin) => (
@@ -376,7 +477,12 @@ export function CoinSourceEditor({
             ))}
             {(config.static_coins || []).length === 0 && (
               <span className="text-xs italic text-nofx-text-muted">
-                {isZh ? '暂无固定交易对' : 'No static pairs configured'}
+                {pickLang(language, {
+                  zh: '暂无固定交易对',
+                  en: 'No static pairs configured',
+                  ja: '固定銘柄が未設定です',
+                  ko: '설정된 고정 페어가 없습니다',
+                })}
               </span>
             )}
           </div>
@@ -396,7 +502,12 @@ export function CoinSourceEditor({
                 className="px-4 py-2 rounded-lg flex items-center gap-2 transition-colors bg-nofx-gold text-black hover:bg-yellow-500"
               >
                 <Plus className="w-4 h-4" />
-                {isZh ? '添加币种' : 'Add Coin'}
+                {pickLang(language, {
+                  zh: '添加币种',
+                  en: 'Add Coin',
+                  ja: '銘柄を追加',
+                  ko: '코인 추가',
+                })}
               </button>
             </div>
           )}
@@ -408,13 +519,21 @@ export function CoinSourceEditor({
         <div className="flex items-center gap-2 mb-3">
           <Ban className="w-4 h-4 text-nofx-danger" />
           <label className="text-sm font-medium text-nofx-text">
-            {isZh ? '排除币种' : 'Excluded Coins'}
+            {pickLang(language, {
+              zh: '排除币种',
+              en: 'Excluded Coins',
+              ja: '除外銘柄',
+              ko: '제외 코인',
+            })}
           </label>
         </div>
         <p className="text-xs mb-3 text-nofx-text-muted">
-          {isZh
-            ? '这些币种将从固定列表与做空推荐池中同时排除，不会被交易'
-            : 'These coins are excluded from both static pairs and the Short Pool'}
+          {pickLang(language, {
+            zh: '这些币种将从固定列表与做空推荐池中同时排除，不会被交易',
+            en: 'These coins are excluded from both static pairs and the Short Pool',
+            ja: 'これらの銘柄は固定リストとショート候補プールの両方から除外されます',
+            ko: '이 코인들은 고정 목록과 숏 추천 풀 모두에서 제외됩니다',
+          })}
         </p>
         <div className="flex flex-wrap gap-2 mb-3">
           {(config.excluded_coins || []).map((coin) => (
@@ -436,7 +555,7 @@ export function CoinSourceEditor({
           ))}
           {(config.excluded_coins || []).length === 0 && (
             <span className="text-xs italic text-nofx-text-muted">
-              {isZh ? '无' : 'None'}
+              {pickLang(language, { zh: '无', en: 'None', ja: 'なし', ko: '없음' })}
             </span>
           )}
         </div>
@@ -456,7 +575,12 @@ export function CoinSourceEditor({
               className="px-4 py-2 rounded-lg flex items-center gap-2 transition-colors text-sm bg-nofx-danger text-white hover:bg-red-600"
             >
               <Ban className="w-4 h-4" />
-              {isZh ? '添加排除' : 'Add Excluded'}
+              {pickLang(language, {
+                zh: '添加排除',
+                en: 'Add Excluded',
+                ja: '除外に追加',
+                ko: '제외 추가',
+              })}
             </button>
           </div>
         )}

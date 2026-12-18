@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react'
 import { getSystemConfig } from '../lib/config'
 import { reset401Flag, httpClient } from '../lib/httpClient'
+import { getSavedLanguage, pickLang } from '../i18n/translations'
 
 interface User {
   id: string
@@ -124,7 +125,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
 
         // Unexpected success response
-        return { success: false, message: data.message || '登录响应异常' }
+        return {
+          success: false,
+          message:
+            data.message ||
+            pickLang(getSavedLanguage(), {
+              zh: '登录响应异常',
+              en: 'Unexpected login response',
+              ja: 'ログイン応答が異常です',
+              ko: '로그인 응답이 올바르지 않습니다',
+            }),
+        }
       } else {
         return {
           success: false,
@@ -132,7 +143,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       }
     } catch (error) {
-      return { success: false, message: '登录失败，请重试' }
+      return {
+        success: false,
+        message: pickLang(getSavedLanguage(), {
+          zh: '登录失败，请重试',
+          en: 'Login failed, please try again',
+          ja: 'ログインに失敗しました。再度お試しください',
+          ko: '로그인에 실패했습니다. 다시 시도해 주세요',
+        }),
+      }
     }
   }
 
@@ -170,10 +189,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         return { success: true }
       } else {
-        return { success: false, message: data.error || '登录失败' }
+        return {
+          success: false,
+          message:
+            data.error ||
+            pickLang(getSavedLanguage(), {
+              zh: '登录失败',
+              en: 'Login failed',
+              ja: 'ログインに失敗しました',
+              ko: '로그인에 실패했습니다',
+            }),
+        }
       }
     } catch (e) {
-      return { success: false, message: '登录失败，请重试' }
+      return {
+        success: false,
+        message: pickLang(getSavedLanguage(), {
+          zh: '登录失败，请重试',
+          en: 'Login failed, please try again',
+          ja: 'ログインに失敗しました。再度お試しください',
+          ko: '로그인에 실패했습니다. 다시 시도해 주세요',
+        }),
+      }
     }
   }
 

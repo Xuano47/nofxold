@@ -32,7 +32,7 @@ func (Strategy) TableName() string { return "strategies" }
 
 // StrategyConfig strategy configuration details (JSON structure)
 type StrategyConfig struct {
-	// language setting: "zh" for Chinese, "en" for English
+	// language setting: "zh" (Chinese), "en" (English), "ja" (Japanese), "ko" (Korean)
 	// This determines the language used for data formatting and prompt generation
 	Language string `json:"language,omitempty"`
 	// coin source configuration

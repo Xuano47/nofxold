@@ -270,9 +270,9 @@ export interface PromptSectionsConfig {
 }
 
 export interface StrategyConfig {
-  // Language setting: "zh" for Chinese, "en" for English
+  // Language setting: "zh" for Chinese, "en" for English, "ja" for Japanese, "ko" for Korean
   // Determines the language used for data formatting and prompt generation
-  language?: 'zh' | 'en';
+  language?: 'zh' | 'en' | 'ja' | 'ko';
   coin_source: CoinSourceConfig;
   indicators: IndicatorConfig;
   system_prompt?: string;
