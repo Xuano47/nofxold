@@ -32,6 +32,10 @@ type GateTrader struct {
 	contractsCache      map[string]*gateapi.Contract
 	contractsCacheMutex sync.RWMutex
 	cacheDuration       time.Duration
+
+	// Margin mode per contract (true = cross margin [default], false = isolated)
+	marginModeMu sync.RWMutex
+	marginModes  map[string]bool
 }
 
 // NewGateTrader creates a new Gate trader instance
@@ -55,6 +59,7 @@ func NewGateTrader(apiKey, secretKey string) *GateTrader {
 		ctx:            ctx,
 		contractsCache: make(map[string]*gateapi.Contract),
 		cacheDuration:  15 * time.Second,
+		marginModes:    make(map[string]bool),
 	}
 }
 
@@ -215,11 +220,42 @@ func (t *GateTrader) getContract(symbol string) (*gateapi.Contract, error) {
 	return &contract, nil
 }
 
-// SetLeverage sets the leverage for a symbol
+func (t *GateTrader) isCrossMarginMode(symbol string) bool {
+	contract := t.convertSymbol(symbol)
+	t.marginModeMu.RLock()
+	defer t.marginModeMu.RUnlock()
+	if t.marginModes != nil {
+		if isCross, ok := t.marginModes[contract]; ok {
+			return isCross
+		}
+	}
+	return true
+}
+
+func (t *GateTrader) setMarginModeCache(symbol string, isCross bool) {
+	contract := t.convertSymbol(symbol)
+	t.marginModeMu.Lock()
+	if t.marginModes == nil {
+		t.marginModes = make(map[string]bool)
+	}
+	t.marginModes[contract] = isCross
+	t.marginModeMu.Unlock()
+}
+
+// SetLeverage sets leverage (Gate uses leverage="0" + CrossLeverageLimit for cross margin, positive leverage for isolated).
 func (t *GateTrader) SetLeverage(symbol string, leverage int) error {
 	symbol = t.convertSymbol(symbol)
+	isCross := t.isCrossMarginMode(symbol)
 
-	_, _, err := t.client.FuturesApi.UpdatePositionLeverage(t.ctx, "usdt", symbol, fmt.Sprintf("%d", leverage), nil)
+	var err error
+	if isCross {
+		opts := &gateapi.UpdatePositionLeverageOpts{
+			CrossLeverageLimit: optional.NewString(fmt.Sprintf("%d", leverage)),
+		}
+		_, _, err = t.client.FuturesApi.UpdatePositionLeverage(t.ctx, "usdt", symbol, "0", opts)
+	} else {
+		_, _, err = t.client.FuturesApi.UpdatePositionLeverage(t.ctx, "usdt", symbol, fmt.Sprintf("%d", leverage), nil)
+	}
 	if err != nil {
 		// Gate.io may return error if leverage is already set
 		if strings.Contains(err.Error(), "RISK_LIMIT_EXCEEDED") {
@@ -229,16 +265,22 @@ func (t *GateTrader) SetLeverage(symbol string, leverage int) error {
 		return fmt.Errorf("failed to set leverage: %w", err)
 	}
 
-	logger.Infof("  [Gate] Leverage set to %dx for %s", leverage, symbol)
+	modeLabel := "cross"
+	if !isCross {
+		modeLabel = "isolated"
+	}
+	logger.Infof("  [Gate] Leverage set to %dx (%s) for %s", leverage, modeLabel, symbol)
 	return nil
 }
 
-// SetMarginMode sets margin mode (cross or isolated)
+// SetMarginMode records margin mode (applied via UpdatePositionLeverage when SetLeverage runs).
 func (t *GateTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
-	// Gate.io uses leverage=0 for cross margin, positive number for isolated
-	// This is handled through UpdatePositionLeverage with cross_leverage_limit
-	// For now, we'll skip explicit margin mode setting as it's tied to leverage
-	logger.Infof("  [Gate] Margin mode is set through leverage (0=cross)")
+	t.setMarginModeCache(symbol, isCrossMargin)
+	modeLabel := "cross"
+	if !isCrossMargin {
+		modeLabel = "isolated"
+	}
+	logger.Infof("  [Gate] Margin mode set to %s for %s", modeLabel, t.convertSymbol(symbol))
 	return nil
 }
 
@@ -940,15 +982,22 @@ func (t *GateTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 	return result, nil
 }
 
+// InvalidatePositionCache clears cached positions so the next GetPositions call fetches fresh data.
+func (t *GateTrader) InvalidatePositionCache() {
+	t.positionsCacheMutex.Lock()
+	t.cachedPositions = nil
+	t.positionsCacheTime = time.Time{}
+	t.positionsCacheMutex.Unlock()
+}
+
 // clearCache clears all caches
 func (t *GateTrader) clearCache() {
 	t.balanceCacheMutex.Lock()
 	t.cachedBalance = nil
+	t.balanceCacheTime = time.Time{}
 	t.balanceCacheMutex.Unlock()
 
-	t.positionsCacheMutex.Lock()
-	t.cachedPositions = nil
-	t.positionsCacheMutex.Unlock()
+	t.InvalidatePositionCache()
 }
 
 // Ensure GateTrader implements Trader interface

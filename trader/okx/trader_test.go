@@ -150,3 +150,104 @@ func TestOKXCancelAlgoOrders_SelectiveSLAndTP(t *testing.T) {
 		t.Fatalf("expected both algo-sl and algo-tp canceled, got %v", canceledIDs)
 	}
 }
+
+func TestOKXMarginModeAndLeverageByPositionMode(t *testing.T) {
+	type levCall struct {
+		InstID  string `json:"instId"`
+		Lever   string `json:"lever"`
+		MgnMode string `json:"mgnMode"`
+		PosSide string `json:"posSide"`
+	}
+	var levCalls []levCall
+	var orderBodies []map[string]interface{}
+	var algoBodies []map[string]interface{}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case okxLeveragePath:
+			raw, _ := io.ReadAll(r.Body)
+			var req levCall
+			if err := json.Unmarshal(raw, &req); err != nil {
+				t.Fatalf("decode leverage body: %v", err)
+			}
+			levCalls = append(levCalls, req)
+			writeOKXJSON(t, w, "0", "", []map[string]string{{"instId": req.InstID, "lever": req.Lever}})
+		case okxPendingOrdersPath, okxAlgoPendingPath:
+			writeOKXJSON(t, w, "0", "", []interface{}{})
+		case okxOrderPath:
+			raw, _ := io.ReadAll(r.Body)
+			var body map[string]interface{}
+			_ = json.Unmarshal(raw, &body)
+			orderBodies = append(orderBodies, body)
+			writeOKXJSON(t, w, "0", "", []map[string]string{{"ordId": "ord-1", "clOrdId": "c1", "sCode": "0", "sMsg": ""}})
+		case okxAlgoOrderPath:
+			raw, _ := io.ReadAll(r.Body)
+			var body map[string]interface{}
+			_ = json.Unmarshal(raw, &body)
+			algoBodies = append(algoBodies, body)
+			writeOKXJSON(t, w, "0", "", []map[string]string{{"algoId": "alg-1", "sCode": "0", "sMsg": ""}})
+		default:
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+
+	addExtraInstruments := func(tr *OKXTrader) {
+		tr.instrumentsCache["ETH-USDT-SWAP"] = &OKXInstrument{InstID: "ETH-USDT-SWAP", CtVal: 0.1, LotSz: 1, TickSz: 0.1}
+		tr.instrumentsCache["SOL-USDT-SWAP"] = &OKXInstrument{InstID: "SOL-USDT-SWAP", CtVal: 1, LotSz: 1, TickSz: 0.01}
+	}
+
+	// 1. long_short_mode + isolated => SetLeverage sends 2 requests with posSide=long/short, OpenLong & SetStopLoss send tdMode=isolated
+	trHedge := newTestOKXTrader(srv, "long_short_mode")
+	addExtraInstruments(trHedge)
+	if err := trHedge.SetMarginMode("BTCUSDT", false); err != nil {
+		t.Fatalf("SetMarginMode BTCUSDT isolated failed: %v", err)
+	}
+	if _, err := trHedge.OpenLong("BTCUSDT", 0.05, 10); err != nil {
+		t.Fatalf("OpenLong BTCUSDT failed: %v", err)
+	}
+	if err := trHedge.SetStopLoss("BTCUSDT", "LONG", 0.05, 45000); err != nil {
+		t.Fatalf("SetStopLoss BTCUSDT failed: %v", err)
+	}
+	if len(levCalls) != 2 ||
+		levCalls[0].MgnMode != "isolated" || levCalls[0].PosSide != "long" ||
+		levCalls[1].MgnMode != "isolated" || levCalls[1].PosSide != "short" {
+		t.Fatalf("expected 2 isolated hedge set-leverage calls, got %+v", levCalls)
+	}
+	if len(orderBodies) != 1 || orderBodies[0]["tdMode"] != "isolated" {
+		t.Fatalf("expected OpenLong tdMode=isolated, got %+v", orderBodies)
+	}
+	if len(algoBodies) != 1 || algoBodies[0]["tdMode"] != "isolated" {
+		t.Fatalf("expected SetStopLoss tdMode=isolated, got %+v", algoBodies)
+	}
+
+	// 2. net_mode + isolated => SetLeverage sends 1 request WITHOUT posSide
+	levCalls = nil
+	trNet := newTestOKXTrader(srv, "net_mode")
+	addExtraInstruments(trNet)
+	if err := trNet.SetMarginMode("ETHUSDT", false); err != nil {
+		t.Fatalf("SetMarginMode ETHUSDT isolated failed: %v", err)
+	}
+	if err := trNet.SetLeverage("ETHUSDT", 5); err != nil {
+		t.Fatalf("SetLeverage ETHUSDT net_mode failed: %v", err)
+	}
+	if len(levCalls) != 1 || levCalls[0].MgnMode != "isolated" || levCalls[0].PosSide != "" {
+		t.Fatalf("expected 1 isolated net_mode set-leverage without posSide, got %+v", levCalls)
+	}
+
+	// 3. cross margin => SetLeverage sends 1 request with mgnMode=cross and NO posSide, OpenLong sends tdMode=cross
+	levCalls = nil
+	orderBodies = nil
+	if err := trHedge.SetMarginMode("SOLUSDT", true); err != nil {
+		t.Fatalf("SetMarginMode SOLUSDT cross failed: %v", err)
+	}
+	if _, err := trHedge.OpenLong("SOLUSDT", 2, 7); err != nil {
+		t.Fatalf("OpenLong SOLUSDT failed: %v", err)
+	}
+	if len(levCalls) != 1 || levCalls[0].MgnMode != "cross" || levCalls[0].PosSide != "" {
+		t.Fatalf("expected 1 cross set-leverage without posSide, got %+v", levCalls)
+	}
+	if len(orderBodies) != 1 || orderBodies[0]["tdMode"] != "cross" {
+		t.Fatalf("expected OpenLong tdMode=cross, got %+v", orderBodies)
+	}
+}
