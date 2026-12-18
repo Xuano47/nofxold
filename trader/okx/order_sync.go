@@ -235,7 +235,7 @@ func resolveOKXTradeLegs(trade OKXTrade, openLongQty, openShortQty float64) []ok
 	}
 
 	// net_mode (one-way): infer open vs close from active open positions + realized PnL
-	const qtyTol = 0.0001
+	const qtyTol = 1e-8
 	sideLower := strings.ToLower(strings.TrimSpace(trade.Side))
 	if sideLower == "sell" {
 		if openLongQty > qtyTol {
