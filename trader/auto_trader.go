@@ -1493,16 +1493,13 @@ func (at *AutoTrader) executeOpenLongWithRecord(decision *kernel.Decision, actio
 		logger.Infof("  📌 Position memory saved for %s: %s", normPosKey, decision.Thesis)
 	}
 
-	// Keep a protective stop on the exchange; if either leg cannot be placed the
+	// Keep a protective stop on the exchange; if it cannot be placed the
 	// fresh exposure is closed instead of being left unprotected.
-	if err := at.trader.SetStopLoss(decision.Symbol, "LONG", quantity, decision.StopLoss); err != nil {
+	if err := at.setStopLossWithRetry(decision.Symbol, "LONG", quantity, decision.StopLoss); err != nil {
 		return at.closeUnprotectedPosition(decision.Symbol, "long", quantity, fmt.Errorf("failed to set mandatory stop loss: %w", err))
 	}
 	if decision.TakeProfit > 0 {
-		// Only place the leg when the AI actually provided one.
-		if err := at.trader.SetTakeProfit(decision.Symbol, "LONG", quantity, decision.TakeProfit); err != nil {
-			return at.closeUnprotectedPosition(decision.Symbol, "long", quantity, fmt.Errorf("failed to set mandatory take profit: %w", err))
-		}
+		at.reanchorTakeProfit(decision.Symbol, "LONG", "long", quantity, decision.TakeProfit, marketData.CurrentPrice, actionRecord)
 	} else {
 		logger.Infof("  ⚠ No take profit provided by AI; position opened with stop loss only")
 	}
@@ -1649,16 +1646,13 @@ func (at *AutoTrader) executeOpenShortWithRecord(decision *kernel.Decision, acti
 		logger.Infof("  📌 Position memory saved for %s: %s", normPosKey, decision.Thesis)
 	}
 
-	// Keep a protective stop on the exchange; if either leg cannot be placed the
+	// Keep a protective stop on the exchange; if it cannot be placed the
 	// fresh exposure is closed instead of being left unprotected.
-	if err := at.trader.SetStopLoss(decision.Symbol, "SHORT", quantity, decision.StopLoss); err != nil {
+	if err := at.setStopLossWithRetry(decision.Symbol, "SHORT", quantity, decision.StopLoss); err != nil {
 		return at.closeUnprotectedPosition(decision.Symbol, "short", quantity, fmt.Errorf("failed to set mandatory stop loss: %w", err))
 	}
 	if decision.TakeProfit > 0 {
-		// Only place the leg when the AI actually provided one.
-		if err := at.trader.SetTakeProfit(decision.Symbol, "SHORT", quantity, decision.TakeProfit); err != nil {
-			return at.closeUnprotectedPosition(decision.Symbol, "short", quantity, fmt.Errorf("failed to set mandatory take profit: %w", err))
-		}
+		at.reanchorTakeProfit(decision.Symbol, "SHORT", "short", quantity, decision.TakeProfit, marketData.CurrentPrice, actionRecord)
 	} else {
 		logger.Infof("  ⚠ No take profit provided by AI; position opened with stop loss only")
 	}
@@ -1808,8 +1802,13 @@ func isValidTPForSide(side string, tp, markPrice float64) bool {
 	return tp < markPrice
 }
 
-// findLivePosition queries the exchange for an active position matching symbol and side.
+var positionSyncPollDelay = 200 * time.Millisecond
+
+// findLivePosition queries the exchange (bypassing cache) for an active position matching symbol and side.
 func (at *AutoTrader) findLivePosition(symbol, wantSide string) (qty, entryPrice, markPrice float64, leverage int, err error) {
+	if invalidator, ok := at.trader.(positionCacheInvalidator); ok {
+		invalidator.InvalidatePositionCache()
+	}
 	positions, err := at.trader.GetPositions()
 	if err != nil {
 		return 0, 0, 0, 0, fmt.Errorf("failed to get positions: %w", err)
@@ -1857,31 +1856,82 @@ func (at *AutoTrader) findLivePosition(symbol, wantSide string) (qty, entryPrice
 	return qty, entryPrice, markPrice, leverage, nil
 }
 
-// reanchorProtection places SL (fail-closed) and optional TP for totalQty after scaling.
-func (at *AutoTrader) reanchorProtection(symbol, side string, totalQty, effectiveSL, effectiveTP, markPrice float64, actionRecord *store.DecisionAction) error {
+// waitForUpdatedPosition short-polls after a fill so exchanges with slight API
+// propagation lag report the updated size rather than stale pre-fill cache.
+func (at *AutoTrader) waitForUpdatedPosition(symbol, side string, prevQty float64, expectIncrease bool, fallbackQty float64) (qty, markPrice float64, closed bool) {
+	var lastMark float64
+	for attempt := 1; attempt <= 3; attempt++ {
+		liveQty, _, liveMark, _, err := at.findLivePosition(symbol, side)
+		if liveMark > 0 {
+			lastMark = liveMark
+		}
+		if err == nil {
+			if !expectIncrease && liveQty <= 0 {
+				return 0, lastMark, true
+			}
+			if (expectIncrease && liveQty > prevQty+1e-8) || (!expectIncrease && liveQty < prevQty-1e-8) {
+				return liveQty, lastMark, false
+			}
+		}
+		if attempt < 3 {
+			time.Sleep(positionSyncPollDelay)
+		}
+	}
+	logger.Warnf("  ⚠ Exchange position for %s %s did not reflect post-fill change after 3 polls (prev %.6f); using expected %.6f",
+		symbol, side, prevQty, fallbackQty)
+	return fallbackQty, lastMark, false
+}
+
+func (at *AutoTrader) reanchorTakeProfit(symbol, positionSide, side string, totalQty, effectiveTP, markPrice float64, actionRecord *store.DecisionAction) {
+	if effectiveTP <= 0 {
+		return
+	}
+	if !isValidTPForSide(side, effectiveTP, markPrice) {
+		logger.Infof("  ⚠ Existing/requested TP %.4f is on wrong side of mark %.4f, skipping TP re-anchor", effectiveTP, markPrice)
+		return
+	}
+	var lastErr error
+	for attempt := 1; attempt <= 3; attempt++ {
+		if lastErr = at.trader.SetTakeProfit(symbol, positionSide, totalQty, effectiveTP); lastErr == nil {
+			if actionRecord != nil {
+				actionRecord.TakeProfit = effectiveTP
+			}
+			logger.Infof("  🎯 Protection TP anchored for %.6f %s @ %.4f", totalQty, symbol, effectiveTP)
+			return
+		}
+		if attempt < 3 && len(stopLossRetryDelays) > 0 {
+			time.Sleep(stopLossRetryDelays[0])
+		}
+	}
+	logger.Warnf("  ⚠ Failed to set/re-anchor take profit %.4f for %s after 3 attempts (stop loss intact): %v", effectiveTP, symbol, lastErr)
+}
+
+// reanchorProtection places SL (fail-closed, with fallback to oldSL before emergency close)
+// and optional TP for totalQty after scaling.
+func (at *AutoTrader) reanchorProtection(symbol, side string, totalQty, oldSL, effectiveSL, effectiveTP, markPrice float64, actionRecord *store.DecisionAction) error {
 	positionSide := strings.ToUpper(side)
 	if effectiveSL > 0 {
 		if !isValidSLForSide(side, effectiveSL, markPrice) {
 			logger.Warnf("  ⚠ Protection SL %.4f invalid vs mark %.4f for %s %s; attempting anyway or closing", effectiveSL, markPrice, symbol, side)
 		}
 		if err := at.setStopLossWithRetry(symbol, positionSide, totalQty, effectiveSL); err != nil {
+			if oldSL > 0 && oldSL != effectiveSL {
+				logger.Warnf("  ⚠ New SL %.4f failed for %s after retries; attempting fallback to previous SL %.4f", effectiveSL, symbol, oldSL)
+				if rerr := at.setStopLossWithRetry(symbol, positionSide, totalQty, oldSL); rerr == nil {
+					actionRecord.StopLoss = oldSL
+					at.reanchorTakeProfit(symbol, positionSide, side, totalQty, effectiveTP, markPrice, actionRecord)
+					logger.Warnf("  🛡️ Restored previous SL %.4f for %.6f %s after new SL failed", oldSL, totalQty, symbol)
+					return fmt.Errorf("new stop loss %.4f failed, previous stop %.4f restored for %.6f %s: %w", effectiveSL, oldSL, totalQty, symbol, err)
+				} else {
+					logger.Errorf("  🚨 Failed to restore previous stop loss %.4f for %s: %v", oldSL, symbol, rerr)
+				}
+			}
 			return at.closeUnprotectedPosition(symbol, side, totalQty, fmt.Errorf("failed to re-anchor stop loss %.4f: %w", effectiveSL, err))
 		}
 		actionRecord.StopLoss = effectiveSL
 		logger.Infof("  🛡️ Protection SL anchored for %.6f %s @ %.4f", totalQty, symbol, effectiveSL)
 	}
-	if effectiveTP > 0 {
-		if isValidTPForSide(side, effectiveTP, markPrice) {
-			if err := at.trader.SetTakeProfit(symbol, positionSide, totalQty, effectiveTP); err != nil {
-				logger.Warnf("  ⚠ Failed to re-anchor take profit %.4f for %s (stop loss intact): %v", effectiveTP, symbol, err)
-			} else {
-				actionRecord.TakeProfit = effectiveTP
-				logger.Infof("  🎯 Protection TP anchored for %.6f %s @ %.4f", totalQty, symbol, effectiveTP)
-			}
-		} else {
-			logger.Infof("  ⚠ Existing/requested TP %.4f is on wrong side of mark %.4f, skipping TP re-anchor", effectiveTP, markPrice)
-		}
-	}
+	at.reanchorTakeProfit(symbol, positionSide, side, totalQty, effectiveTP, markPrice, actionRecord)
 	return nil
 }
 
@@ -2005,19 +2055,17 @@ func (at *AutoTrader) executeAddPositionWithRecord(decision *kernel.Decision, ac
 
 	at.recordAndConfirmOrder(order, decision.Symbol, "open_"+side, addQty, markPrice, leverage, 0)
 
-	newTotalQty, _, freshMark, _, posErr := at.findLivePosition(decision.Symbol, side)
-	if posErr != nil || newTotalQty <= 0 {
-		newTotalQty = oldQty + addQty
-	}
+	newTotalQty, freshMark, _ := at.waitForUpdatedPosition(decision.Symbol, side, oldQty, true, oldQty+addQty)
 	if freshMark > 0 {
 		markPrice = freshMark
 	}
 
-	if err := at.reanchorProtection(decision.Symbol, side, newTotalQty, effectiveSL, effectiveTP, markPrice, actionRecord); err != nil {
+	at.updatePositionStatusNote(decision.Symbol, decision.Action, decision.StatusNote)
+
+	if err := at.reanchorProtection(decision.Symbol, side, newTotalQty, oldSL, effectiveSL, effectiveTP, markPrice, actionRecord); err != nil {
 		return err
 	}
 
-	at.updatePositionStatusNote(decision.Symbol, decision.Action, decision.StatusNote)
 	logger.Infof("  ✓ Added %s %s: +%.6f (total %.6f)", side, decision.Symbol, addQty, newTotalQty)
 	return nil
 }
@@ -2116,10 +2164,8 @@ func (at *AutoTrader) executeReducePositionWithRecord(decision *kernel.Decision,
 
 	at.recordAndConfirmOrder(order, decision.Symbol, "close_"+side, reduceQty, markPrice, 0, entryPrice)
 
-	freshRemQty, _, freshMark, _, posErr := at.findLivePosition(decision.Symbol, side)
-	if posErr != nil {
-		freshRemQty = remainingQty
-	} else if freshRemQty <= 0 {
+	freshRemQty, freshMark, closed := at.waitForUpdatedPosition(decision.Symbol, side, totalQty, false, remainingQty)
+	if closed {
 		at.deletePositionMemory(decision.Symbol, side)
 		logger.Infof("  ✓ Reduce %s %s closed full position on exchange", side, decision.Symbol)
 		return nil
@@ -2128,24 +2174,36 @@ func (at *AutoTrader) executeReducePositionWithRecord(decision *kernel.Decision,
 		markPrice = freshMark
 	}
 
-	if err := at.reanchorProtection(decision.Symbol, side, freshRemQty, effectiveSL, effectiveTP, markPrice, actionRecord); err != nil {
+	at.updatePositionStatusNote(decision.Symbol, decision.Action, decision.StatusNote)
+
+	if err := at.reanchorProtection(decision.Symbol, side, freshRemQty, oldSL, effectiveSL, effectiveTP, markPrice, actionRecord); err != nil {
 		return err
 	}
 
-	at.updatePositionStatusNote(decision.Symbol, decision.Action, decision.StatusNote)
 	logger.Infof("  ✓ Reduced %s %s by %.0f%% (closed %.6f, remaining %.6f)", side, decision.Symbol, closePct*100, reduceQty, freshRemQty)
 	return nil
 }
 
-// setStopLossWithRetry places a stop-loss order with bounded retries.
+// Backoff delays between failed stop-loss placement attempts (~4.5s total window).
+var stopLossRetryDelays = []time.Duration{
+	300 * time.Millisecond,
+	600 * time.Millisecond,
+	1200 * time.Millisecond,
+	2400 * time.Millisecond,
+}
+
+// setStopLossWithRetry places a stop-loss order with exponential backoff retries.
 func (at *AutoTrader) setStopLossWithRetry(symbol, positionSide string, quantity, stopPrice float64) error {
 	var lastErr error
-	for attempt := 1; attempt <= 3; attempt++ {
+	maxAttempts := len(stopLossRetryDelays) + 1
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
 		if lastErr = at.trader.SetStopLoss(symbol, positionSide, quantity, stopPrice); lastErr == nil {
 			return nil
 		}
-		logger.Infof("  ⚠ SetStopLoss attempt %d/3 failed: %v", attempt, lastErr)
-		time.Sleep(300 * time.Millisecond)
+		logger.Infof("  ⚠ SetStopLoss attempt %d/%d failed: %v", attempt, maxAttempts, lastErr)
+		if attempt <= len(stopLossRetryDelays) {
+			time.Sleep(stopLossRetryDelays[attempt-1])
+		}
 	}
 	return lastErr
 }
@@ -2158,7 +2216,7 @@ func (at *AutoTrader) swapStopLoss(symbol, positionSide, side string, quantity, 
 	}
 	if err := at.setStopLossWithRetry(symbol, positionSide, quantity, newSL); err != nil {
 		if oldSL > 0 {
-			if rerr := at.trader.SetStopLoss(symbol, positionSide, quantity, oldSL); rerr == nil {
+			if rerr := at.setStopLossWithRetry(symbol, positionSide, quantity, oldSL); rerr == nil {
 				return fmt.Errorf("stop loss update to %.4f failed, previous stop %.4f restored: %w", newSL, oldSL, err)
 			} else {
 				logger.Errorf("  🚨 Failed to restore previous stop loss %.4f: %v", oldSL, rerr)
