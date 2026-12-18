@@ -1269,6 +1269,14 @@ func (at *AutoTrader) executeDecisionWithRecord(decision *kernel.Decision, actio
 		return at.executeOpenLongWithRecord(decision, actionRecord)
 	case "open_short":
 		return at.executeOpenShortWithRecord(decision, actionRecord)
+	case "add_long":
+		return at.executeAddPositionWithRecord(decision, actionRecord, "long")
+	case "add_short":
+		return at.executeAddPositionWithRecord(decision, actionRecord, "short")
+	case "reduce_long":
+		return at.executeReducePositionWithRecord(decision, actionRecord, "long")
+	case "reduce_short":
+		return at.executeReducePositionWithRecord(decision, actionRecord, "short")
 	case "close_long":
 		if at.shouldAutoCorrectCloseDirection(decision.Symbol, "long") {
 			logger.Warnf("⚠️ [%s] Action direction mismatch: received close_long for %s, but active position is SHORT (no long position found). Auto-correcting to close_short to protect trade.", at.name, decision.Symbol)
@@ -1777,6 +1785,355 @@ func (at *AutoTrader) executeUpdateStopLossWithRecord(decision *kernel.Decision,
 	// Update the rolling status note so the next prompt reflects this cycle's observation.
 	at.updatePositionStatusNote(decision.Symbol, decision.Action, decision.StatusNote)
 
+	return nil
+}
+
+func isValidSLForSide(side string, sl, markPrice float64) bool {
+	if markPrice <= 0 {
+		return sl > 0
+	}
+	if side == "long" {
+		return sl < markPrice
+	}
+	return sl > markPrice
+}
+
+func isValidTPForSide(side string, tp, markPrice float64) bool {
+	if markPrice <= 0 {
+		return tp > 0
+	}
+	if side == "long" {
+		return tp > markPrice
+	}
+	return tp < markPrice
+}
+
+// findLivePosition queries the exchange for an active position matching symbol and side.
+func (at *AutoTrader) findLivePosition(symbol, wantSide string) (qty, entryPrice, markPrice float64, leverage int, err error) {
+	positions, err := at.trader.GetPositions()
+	if err != nil {
+		return 0, 0, 0, 0, fmt.Errorf("failed to get positions: %w", err)
+	}
+	normTarget := market.Normalize(symbol)
+	for _, pos := range positions {
+		if market.Normalize(fmt.Sprint(pos["symbol"])) != normTarget {
+			continue
+		}
+		side, _ := pos["side"].(string)
+		if !strings.EqualFold(side, wantSide) {
+			continue
+		}
+		amt, _ := pos["positionAmt"].(float64)
+		if amt < 0 {
+			amt = -amt
+		}
+		if amt == 0 {
+			continue
+		}
+		qty = amt
+		if ep, ok := pos["entryPrice"].(float64); ok {
+			entryPrice = ep
+		}
+		if mp, ok := pos["markPrice"].(float64); ok {
+			markPrice = mp
+		}
+		switch lv := pos["leverage"].(type) {
+		case int:
+			leverage = lv
+		case int64:
+			leverage = int(lv)
+		case float64:
+			leverage = int(lv)
+		}
+		break
+	}
+	if markPrice <= 0 {
+		if mp, err := at.trader.GetMarketPrice(symbol); err == nil && mp > 0 {
+			markPrice = mp
+		} else if md, err := market.GetWithExchange(symbol, at.exchange); err == nil && md != nil && md.CurrentPrice > 0 {
+			markPrice = md.CurrentPrice
+		}
+	}
+	return qty, entryPrice, markPrice, leverage, nil
+}
+
+// reanchorProtection places SL (fail-closed) and optional TP for totalQty after scaling.
+func (at *AutoTrader) reanchorProtection(symbol, side string, totalQty, effectiveSL, effectiveTP, markPrice float64, actionRecord *store.DecisionAction) error {
+	positionSide := strings.ToUpper(side)
+	if effectiveSL > 0 {
+		if !isValidSLForSide(side, effectiveSL, markPrice) {
+			logger.Warnf("  ⚠ Protection SL %.4f invalid vs mark %.4f for %s %s; attempting anyway or closing", effectiveSL, markPrice, symbol, side)
+		}
+		if err := at.setStopLossWithRetry(symbol, positionSide, totalQty, effectiveSL); err != nil {
+			return at.closeUnprotectedPosition(symbol, side, totalQty, fmt.Errorf("failed to re-anchor stop loss %.4f: %w", effectiveSL, err))
+		}
+		actionRecord.StopLoss = effectiveSL
+		logger.Infof("  🛡️ Protection SL anchored for %.6f %s @ %.4f", totalQty, symbol, effectiveSL)
+	}
+	if effectiveTP > 0 {
+		if isValidTPForSide(side, effectiveTP, markPrice) {
+			if err := at.trader.SetTakeProfit(symbol, positionSide, totalQty, effectiveTP); err != nil {
+				logger.Warnf("  ⚠ Failed to re-anchor take profit %.4f for %s (stop loss intact): %v", effectiveTP, symbol, err)
+			} else {
+				actionRecord.TakeProfit = effectiveTP
+				logger.Infof("  🎯 Protection TP anchored for %.6f %s @ %.4f", totalQty, symbol, effectiveTP)
+			}
+		} else {
+			logger.Infof("  ⚠ Existing/requested TP %.4f is on wrong side of mark %.4f, skipping TP re-anchor", effectiveTP, markPrice)
+		}
+	}
+	return nil
+}
+
+// executeAddPositionWithRecord adds exposure to an existing same-side position and
+// re-anchors protective SL/TP orders onto the merged total quantity.
+func (at *AutoTrader) executeAddPositionWithRecord(decision *kernel.Decision, actionRecord *store.DecisionAction, side string) error {
+	logger.Infof("  ➕ Add %s: %s (+$%.2f)", side, decision.Symbol, decision.PositionSizeUSD)
+
+	oldQty, _, markPrice, posLeverage, err := at.findLivePosition(decision.Symbol, side)
+	if err != nil {
+		return err
+	}
+	if oldQty <= 0 {
+		return fmt.Errorf("no open %s position for %s to add to; use open_%s instead", side, decision.Symbol, side)
+	}
+	if markPrice <= 0 {
+		return fmt.Errorf("failed to determine current price for %s", decision.Symbol)
+	}
+
+	orders, err := at.trader.GetOpenOrders(decision.Symbol)
+	if err != nil {
+		return fmt.Errorf("cannot read current protection orders before add, aborting: %w", err)
+	}
+	oldSL, oldTP := findProtectionPrices(orders, side)
+
+	effectiveSL := decision.StopLoss
+	if effectiveSL <= 0 {
+		effectiveSL = oldSL
+	}
+	if effectiveSL <= 0 {
+		return fmt.Errorf("cannot add to %s: no stop_loss provided and no existing stop loss found", decision.Symbol)
+	}
+	if !isValidSLForSide(side, effectiveSL, markPrice) {
+		return fmt.Errorf("%s stop loss %.4f must be on protective side of current price %.4f", side, effectiveSL, markPrice)
+	}
+
+	effectiveTP := decision.TakeProfit
+	if effectiveTP <= 0 {
+		effectiveTP = oldTP
+	}
+	if effectiveTP > 0 && !isValidTPForSide(side, effectiveTP, markPrice) {
+		logger.Warnf("  ⚠ Take profit %.4f on wrong side of mark %.4f for %s add, clearing TP", effectiveTP, markPrice, decision.Symbol)
+		effectiveTP = 0
+	}
+
+	leverage := posLeverage
+	if leverage <= 0 {
+		leverage = decision.Leverage
+	}
+	if leverage <= 0 {
+		leverage = 5
+	}
+	if at.config.StrategyConfig != nil {
+		if maxLev := at.config.StrategyConfig.RiskControl.GetMaxLeverage(); maxLev > 0 && leverage > maxLev {
+			leverage = maxLev
+		}
+	}
+
+	balance, err := at.trader.GetBalance()
+	if err != nil {
+		return fmt.Errorf("failed to get account balance: %w", err)
+	}
+	availableBalance, _ := balance["availableBalance"].(float64)
+	equity := availableBalance
+	if eq, ok := balance["totalEquity"].(float64); ok && eq > 0 {
+		equity = eq
+	} else if eq, ok := balance["totalWalletBalance"].(float64); ok && eq > 0 {
+		equity = eq
+	}
+
+	existingNotional := oldQty * markPrice
+	maxTotalAllowed, _ := at.enforcePositionValueRatio(existingNotional+decision.PositionSizeUSD, equity, decision.Symbol)
+	remainingRoom := maxTotalAllowed - existingNotional
+	if remainingRoom <= 0 {
+		return fmt.Errorf("❌ [RISK CONTROL] existing %s position ($%.2f) already at single-coin position limit ($%.2f)", side, existingNotional, maxTotalAllowed)
+	}
+	addSizeUSD := math.Min(decision.PositionSizeUSD, remainingRoom)
+
+	marginFactor := 1.01/float64(leverage) + 0.001
+	maxAffordable := (availableBalance / marginFactor) * 0.98
+	if addSizeUSD > maxAffordable {
+		logger.Infof("  ⚠️ Add size %.2f exceeds max affordable %.2f, reducing", addSizeUSD, maxAffordable)
+		addSizeUSD = maxAffordable
+	}
+
+	maxMarginUsage := 0.9
+	if at.config.StrategyConfig != nil && at.config.StrategyConfig.RiskControl.MaxMarginUsage > 0 {
+		maxMarginUsage = at.config.StrategyConfig.RiskControl.MaxMarginUsage
+	}
+	marginUsed := equity - availableBalance
+	if marginUsed < 0 {
+		marginUsed = 0
+	}
+	if maxNewNotional := (equity*maxMarginUsage - marginUsed) * float64(leverage) * 0.98; addSizeUSD > maxNewNotional {
+		logger.Infof("  ⚠️ Add size %.2f exceeds max margin usage (%.0f%%), reducing to %.2f", addSizeUSD, maxMarginUsage*100, maxNewNotional)
+		addSizeUSD = maxNewNotional
+	}
+
+	if err := at.enforceMinPositionSize(addSizeUSD); err != nil {
+		return err
+	}
+	decision.PositionSizeUSD = addSizeUSD
+
+	addQty := addSizeUSD / markPrice
+	actionRecord.Quantity = addQty
+	actionRecord.Price = markPrice
+	actionRecord.Leverage = leverage
+
+	var order map[string]interface{}
+	if side == "long" {
+		order, err = at.trader.OpenLong(decision.Symbol, addQty, leverage)
+	} else {
+		order, err = at.trader.OpenShort(decision.Symbol, addQty, leverage)
+	}
+	if err != nil {
+		return err
+	}
+	if orderID, ok := order["orderId"].(int64); ok {
+		actionRecord.OrderID = orderID
+	}
+
+	at.recordAndConfirmOrder(order, decision.Symbol, "open_"+side, addQty, markPrice, leverage, 0)
+
+	newTotalQty, _, freshMark, _, posErr := at.findLivePosition(decision.Symbol, side)
+	if posErr != nil || newTotalQty <= 0 {
+		newTotalQty = oldQty + addQty
+	}
+	if freshMark > 0 {
+		markPrice = freshMark
+	}
+
+	if err := at.reanchorProtection(decision.Symbol, side, newTotalQty, effectiveSL, effectiveTP, markPrice, actionRecord); err != nil {
+		return err
+	}
+
+	at.updatePositionStatusNote(decision.Symbol, decision.Action, decision.StatusNote)
+	logger.Infof("  ✓ Added %s %s: +%.6f (total %.6f)", side, decision.Symbol, addQty, newTotalQty)
+	return nil
+}
+
+// executeReducePositionWithRecord partially closes an existing position and re-anchors
+// protective SL/TP orders onto the remaining quantity (allowing simultaneous breakeven SL move).
+func (at *AutoTrader) executeReducePositionWithRecord(decision *kernel.Decision, actionRecord *store.DecisionAction, side string) error {
+	closePct := decision.ClosePct
+	if closePct > 1 && closePct < 100 {
+		closePct /= 100.0
+	}
+	if closePct < 0.05 || closePct > 0.95 {
+		return fmt.Errorf("reduce close_pct must be between 0.05 and 0.95 (got %.4f)", decision.ClosePct)
+	}
+	logger.Infof("  ✂️ Reduce %s: %s (%.0f%%)", side, decision.Symbol, closePct*100)
+
+	totalQty, entryPrice, markPrice, _, err := at.findLivePosition(decision.Symbol, side)
+	if err != nil {
+		return err
+	}
+	if totalQty <= 0 && at.shouldAutoCorrectCloseDirection(decision.Symbol, side) {
+		flipped := "short"
+		if side == "short" {
+			flipped = "long"
+		}
+		logger.Warnf("⚠️ [%s] reduce_%s requested for %s, but active position is %s. Auto-correcting to reduce_%s.", at.name, side, decision.Symbol, strings.ToUpper(flipped), flipped)
+		side = flipped
+		decision.Action = "reduce_" + side
+		if actionRecord != nil {
+			actionRecord.Action = decision.Action
+		}
+		totalQty, entryPrice, markPrice, _, err = at.findLivePosition(decision.Symbol, side)
+		if err != nil {
+			return err
+		}
+	}
+	if totalQty <= 0 {
+		return fmt.Errorf("no open %s position found for %s to reduce", side, decision.Symbol)
+	}
+	if markPrice <= 0 {
+		return fmt.Errorf("failed to determine current price for %s", decision.Symbol)
+	}
+
+	orders, err := at.trader.GetOpenOrders(decision.Symbol)
+	if err != nil {
+		return fmt.Errorf("cannot read current protection orders before reduce, aborting: %w", err)
+	}
+	oldSL, oldTP := findProtectionPrices(orders, side)
+
+	reduceQty := totalQty * closePct
+	remainingQty := totalQty - reduceQty
+	reduceNotional := reduceQty * markPrice
+	remainingNotional := remainingQty * markPrice
+
+	const minReduceNotional = 5.0
+	const minRemainingNotional = 10.0
+	if reduceNotional < minReduceNotional {
+		return fmt.Errorf("reduce notional $%.2f below minimum $%.2f", reduceNotional, minReduceNotional)
+	}
+	if remainingNotional < minRemainingNotional {
+		return fmt.Errorf("remaining notional $%.2f after %.0f%% reduce would be below minimum $%.2f; use close_%s for full exit",
+			remainingNotional, closePct*100, minRemainingNotional, side)
+	}
+
+	effectiveSL := decision.StopLoss
+	if effectiveSL <= 0 {
+		effectiveSL = oldSL
+	}
+	if decision.StopLoss > 0 && !isValidSLForSide(side, decision.StopLoss, markPrice) {
+		return fmt.Errorf("%s stop loss %.4f must be on protective side of current price %.4f", side, decision.StopLoss, markPrice)
+	}
+
+	effectiveTP := decision.TakeProfit
+	if effectiveTP <= 0 {
+		effectiveTP = oldTP
+	}
+	if effectiveTP > 0 && !isValidTPForSide(side, effectiveTP, markPrice) {
+		logger.Warnf("  ⚠ Take profit %.4f on wrong side of mark %.4f for %s reduce, clearing TP", effectiveTP, markPrice, decision.Symbol)
+		effectiveTP = 0
+	}
+
+	var order map[string]interface{}
+	if side == "long" {
+		order, err = at.trader.CloseLong(decision.Symbol, reduceQty)
+	} else {
+		order, err = at.trader.CloseShort(decision.Symbol, reduceQty)
+	}
+	if err != nil {
+		return err
+	}
+	if orderID, ok := order["orderId"].(int64); ok {
+		actionRecord.OrderID = orderID
+	}
+	actionRecord.Quantity = reduceQty
+	actionRecord.Price = markPrice
+
+	at.recordAndConfirmOrder(order, decision.Symbol, "close_"+side, reduceQty, markPrice, 0, entryPrice)
+
+	freshRemQty, _, freshMark, _, posErr := at.findLivePosition(decision.Symbol, side)
+	if posErr != nil {
+		freshRemQty = remainingQty
+	} else if freshRemQty <= 0 {
+		at.deletePositionMemory(decision.Symbol, side)
+		logger.Infof("  ✓ Reduce %s %s closed full position on exchange", side, decision.Symbol)
+		return nil
+	}
+	if freshMark > 0 {
+		markPrice = freshMark
+	}
+
+	if err := at.reanchorProtection(decision.Symbol, side, freshRemQty, effectiveSL, effectiveTP, markPrice, actionRecord); err != nil {
+		return err
+	}
+
+	at.updatePositionStatusNote(decision.Symbol, decision.Action, decision.StatusNote)
+	logger.Infof("  ✓ Reduced %s %s by %.0f%% (closed %.6f, remaining %.6f)", side, decision.Symbol, closePct*100, reduceQty, freshRemQty)
 	return nil
 }
 
@@ -2347,12 +2704,12 @@ func sortDecisionsByPriority(decisions []kernel.Decision) []kernel.Decision {
 	// Define priority
 	getActionPriority := func(action string) int {
 		switch action {
-		case "close_long", "close_short":
-			return 1 // Highest priority: close positions first
-		case "open_long", "open_short":
-			return 2 // Second priority: open positions later
+		case "close_long", "close_short", "reduce_long", "reduce_short":
+			return 1 // Highest priority: close/reduce positions first to free margin
+		case "open_long", "open_short", "add_long", "add_short":
+			return 2 // Second priority: open/add positions later
 		case "update_stop_loss":
-			return 3 // Protect existing positions after opens
+			return 3 // Protect existing positions after opens/adds
 		case "hold", "wait":
 			return 4 // Lowest priority: wait
 		default:

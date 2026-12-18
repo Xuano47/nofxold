@@ -145,11 +145,12 @@ type Context struct {
 // Decision AI trading decision
 type Decision struct {
 	Symbol string `json:"symbol"`
-	Action string `json:"action"` // Standard: "open_long", "open_short", "close_long", "close_short", "hold", "wait", "update_stop_loss"
+	Action string `json:"action"` // Standard: "open_long", "open_short", "add_long", "add_short", "reduce_long", "reduce_short", "close_long", "close_short", "hold", "wait", "update_stop_loss"
 
-	// Opening position parameters
+	// Opening / scaling position parameters
 	Leverage        int     `json:"leverage,omitempty"`
 	PositionSizeUSD float64 `json:"position_size_usd,omitempty"`
+	ClosePct        float64 `json:"close_pct,omitempty"` // Partial close fraction in (0, 1), e.g. 0.5 = 50%
 	StopLoss        float64 `json:"stop_loss,omitempty"`
 	TakeProfit      float64 `json:"take_profit,omitempty"`
 
@@ -164,8 +165,8 @@ type Decision struct {
 	// prompt for that position as the fixed anchor.
 	Thesis string `json:"thesis,omitempty"`
 	// StatusNote is the one-sentence rolling status written on hold /
-	// update_stop_loss decisions; it overwrites the previous note so the prompt
-	// always carries only the most recent observation.
+	// update_stop_loss / add_* / reduce_* decisions; it overwrites the previous
+	// note so the prompt always carries only the most recent observation.
 	StatusNote string `json:"status_note,omitempty"`
 }
 
@@ -754,11 +755,15 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	exampleThesis := "4h downtrend, 1h rejected at EMA20"
 	exampleHoldNote := "1h EMA20 support intact; watch 70.2 invalidation next"
 	exampleSLNote := "Clear of entry; trailed stop above breakeven"
+	exampleAddNote := "Breakout confirmed with volume; adding 25% and tightening stop"
+	exampleReduceNote := "Hit +1.5R resistance; taking 50% profit and moving stop to breakeven"
 	statusNoteHint := "e.g. current PA + next focus / invalidation level"
 	if lang == LangChinese {
 		exampleThesis = "4h空头排列，1h反抽EMA20受阻"
 		exampleHoldNote = "回踩1h EMA20未破；下轮盯防70.2，1h收破则离场"
 		exampleSLNote = "已脱离成本区，止损推至保本上方"
+		exampleAddNote = "放量突破确认，顺势加仓并上移止损"
+		exampleReduceNote = "触及阻力位已达+1.5R，减仓50%落袋并将止损推至保本"
 		statusNoteHint = "e.g. 当前演化 + 下步盯防/失效边界"
 	}
 
@@ -783,12 +788,15 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 		examplePositionSize = math.Min(riskControl.MinPositionSize, maxExamplePos)
 	}
 	examplePositionSize = math.Round(examplePositionSize)
+	exampleAddSize := math.Max(12, math.Round(examplePositionSize*0.5))
 	exampleStopDistancePct := 1500.0 / 95500.0
 	sb.WriteString(fmt.Sprintf("  {\"symbol\": \"BTCUSDT\", \"action\": \"open_short\", \"leverage\": %d, \"position_size_usd\": %.0f, \"stop_loss\": 97000, \"take_profit\": 91000, \"confidence\": 85, \"risk_usd\": %.2f, \"thesis\": \"%s\"},\n",
 		maxLeverage, examplePositionSize, examplePositionSize*exampleStopDistancePct, exampleThesis))
 	sb.WriteString("  {\"symbol\": \"ETHUSDT\", \"action\": \"close_long\"},\n")
 	sb.WriteString("  {\"symbol\": \"DOGEUSDT\", \"action\": \"close_short\"},\n")
 	sb.WriteString(fmt.Sprintf("  {\"symbol\": \"SOLUSDT\", \"action\": \"hold\", \"status_note\": \"%s\"},\n", exampleHoldNote))
+	sb.WriteString(fmt.Sprintf("  {\"symbol\": \"BNBUSDT\", \"action\": \"add_long\", \"position_size_usd\": %.0f, \"stop_loss\": 612, \"status_note\": \"%s\"},\n", exampleAddSize, exampleAddNote))
+	sb.WriteString(fmt.Sprintf("  {\"symbol\": \"AVAXUSDT\", \"action\": \"reduce_short\", \"close_pct\": 0.5, \"stop_loss\": 24.5, \"status_note\": \"%s\"},\n", exampleReduceNote))
 	sb.WriteString(fmt.Sprintf("  {\"symbol\": \"ZECUSDT\", \"action\": \"update_stop_loss\", \"stop_loss\": 792, \"status_note\": \"%s\"}\n", exampleSLNote))
 	sb.WriteString("]\n```\n")
 	sb.WriteString("</decision>\n")
@@ -797,15 +805,17 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	sb.WriteString("<Field_Descriptions>\n")
 	sb.WriteString("## Field Description\n\n")
 	sb.WriteString("- **Decision Array Scope**: Every held position must have exactly one entry (use `hold` if unchanged); candidates may be omitted when taking no action, or if taking no action across all symbols with no positions held, output `[{\"symbol\": \"ALL\", \"action\": \"wait\"}]`\n")
-	sb.WriteString("- `action`: open_long | open_short | close_long | close_short | hold | wait | update_stop_loss\n")
+	sb.WriteString("- `action`: open_long | open_short | add_long | add_short | reduce_long | reduce_short | close_long | close_short | hold | wait | update_stop_loss\n")
 	sb.WriteString("- **Action Direction Matching (CRITICAL)**: When closing a held LONG position, you MUST use `close_long`. When closing a held SHORT position, you MUST use `close_short`. Never use close_long for a short position or close_short for a long position!\n")
 	sb.WriteString(fmt.Sprintf("- `confidence`: 0-100 (opening recommended ≥ %d)\n", riskControl.MinConfidence))
 	sb.WriteString("- `risk_usd`: the loss in USDT if the stop loss is hit = position_size_usd × (stop distance / entry price)\n")
 	sb.WriteString("- The example above is a trend-continuation short: entry 95500, stop 1500 away, target 4500 away, i.e. risk/reward = 1:3\n")
 	sb.WriteString("- Required when opening: leverage, position_size_usd, stop_loss, take_profit, confidence, risk_usd, thesis\n")
+	sb.WriteString("- `add_long` / `add_short`: add to an existing same-side position; requires `position_size_usd` (additional USD notional; merged total still respects Position Value Limit); optional `stop_loss` / `take_profit` (updates merged position protection; if omitted, existing protection is automatically re-anchored to the new total size); `status_note` recommended\n")
+	sb.WriteString("- `reduce_long` / `reduce_short`: partially close an existing position and optionally move `stop_loss` (e.g., to breakeven) and/or `take_profit` in the same decision; requires `close_pct` (`0.1`–`0.9`, e.g. `0.5` = close 50%; remaining notional must stay ≥ 10 USDT, otherwise use `close_long`/`close_short` for full exit); `status_note` recommended\n")
 	sb.WriteString("- `update_stop_loss`: move the protective stop (and optionally `take_profit` in the same decision) of an existing held position — long stops may only move UP, short stops only DOWN; always use absolute prices, never percentages. To change only `take_profit`, send `update_stop_loss` with the current `stop_loss` unchanged\n")
 	sb.WriteString("- `thesis` (required when opening): one sentence (≤35 chars) stating the specific entry driver — e.g. the pattern, level or catalyst you are trading. Do NOT repeat the stop-loss price here; that is already in `stop_loss`. Be concrete: avoid vague phrases like \"bullish sentiment\" or \"good setup\".\n")
-	sb.WriteString(fmt.Sprintf("- `status_note` (required on hold / update_stop_loss): concise note (≤80 chars) — summarize current PA progress and specify the key focus or invalidation trigger for the next cycle (%s)\n", statusNoteHint))
+	sb.WriteString(fmt.Sprintf("- `status_note` (required on hold / update_stop_loss / add_* / reduce_*): concise note (≤80 chars) — summarize current PA progress and specify the key focus or invalidation trigger for the next cycle (%s)\n", statusNoteHint))
 	sb.WriteString("- **IMPORTANT**: All numeric values must be calculated numbers, NOT formulas/expressions (e.g., use `27.76` not `3000 * 0.01`)\n")
 	sb.WriteString("</Field_Descriptions>\n")
 	sb.WriteString("</Output_Protocol>\n\n")
@@ -2150,10 +2160,58 @@ func validateDecisions(decisions []Decision, accountEquity float64, maxLeverage 
 	return nil
 }
 
+func validatePositionSizeBounds(symbol string, sizeUSD, accountEquity, maxPosRatio float64) error {
+	if sizeUSD <= 0 {
+		return fmt.Errorf("position size must be greater than 0: %.2f", sizeUSD)
+	}
+
+	const minPositionSizeGeneral = 12.0
+	const minPositionSizeBTCETH = 60.0
+	if symbol == "BTCUSDT" || symbol == "ETHUSDT" {
+		if sizeUSD < minPositionSizeBTCETH {
+			return fmt.Errorf("%s position amount too small (%.2f USDT), must be ≥%.2f USDT", symbol, sizeUSD, minPositionSizeBTCETH)
+		}
+	} else if sizeUSD < minPositionSizeGeneral {
+		return fmt.Errorf("position amount too small (%.2f USDT), must be ≥%.2f USDT", sizeUSD, minPositionSizeGeneral)
+	}
+
+	maxPositionValue := accountEquity * maxPosRatio
+	tolerance := maxPositionValue * 0.01
+	if sizeUSD > maxPositionValue+tolerance {
+		return fmt.Errorf("single coin position value cannot exceed %.0f USDT (%.1fx account equity), actual: %.0f", maxPositionValue, maxPosRatio, sizeUSD)
+	}
+	return nil
+}
+
+func validateStopVsTakeProfit(isLong bool, stopLoss, takeProfit float64) error {
+	if isLong {
+		if stopLoss >= takeProfit {
+			return fmt.Errorf("for long positions, stop loss price must be less than take profit price")
+		}
+	} else {
+		if stopLoss <= takeProfit {
+			return fmt.Errorf("for short positions, stop loss price must be greater than take profit price")
+		}
+	}
+	return nil
+}
+
+func clampLeverageLimit(d *Decision, maxLeverage int) {
+	if d.Leverage > maxLeverage {
+		logger.Infof("⚠️  [Leverage Fallback] %s leverage exceeded (%dx > %dx), auto-adjusting to limit %dx",
+			d.Symbol, d.Leverage, maxLeverage, maxLeverage)
+		d.Leverage = maxLeverage
+	}
+}
+
 func validateDecision(d *Decision, accountEquity float64, maxLeverage int, maxPosRatio float64) error {
 	validActions := map[string]bool{
 		"open_long":        true,
 		"open_short":       true,
+		"add_long":         true,
+		"add_short":        true,
+		"reduce_long":      true,
+		"reduce_short":     true,
 		"close_long":       true,
 		"close_short":      true,
 		"close":            true,
@@ -2168,49 +2226,18 @@ func validateDecision(d *Decision, accountEquity float64, maxLeverage int, maxPo
 	}
 
 	if d.Action == "open_long" || d.Action == "open_short" {
-		maxPositionValue := accountEquity * maxPosRatio
-
 		if d.Leverage <= 0 {
 			return fmt.Errorf("leverage must be greater than 0: %d", d.Leverage)
 		}
-		if d.Leverage > maxLeverage {
-			logger.Infof("⚠️  [Leverage Fallback] %s leverage exceeded (%dx > %dx), auto-adjusting to limit %dx",
-				d.Symbol, d.Leverage, maxLeverage, maxLeverage)
-			d.Leverage = maxLeverage
-		}
-		if d.PositionSizeUSD <= 0 {
-			return fmt.Errorf("position size must be greater than 0: %.2f", d.PositionSizeUSD)
-		}
-
-		const minPositionSizeGeneral = 12.0
-		const minPositionSizeBTCETH = 60.0
-
-		if d.Symbol == "BTCUSDT" || d.Symbol == "ETHUSDT" {
-			if d.PositionSizeUSD < minPositionSizeBTCETH {
-				return fmt.Errorf("%s opening amount too small (%.2f USDT), must be ≥%.2f USDT", d.Symbol, d.PositionSizeUSD, minPositionSizeBTCETH)
-			}
-		} else {
-			if d.PositionSizeUSD < minPositionSizeGeneral {
-				return fmt.Errorf("opening amount too small (%.2f USDT), must be ≥%.2f USDT", d.PositionSizeUSD, minPositionSizeGeneral)
-			}
-		}
-
-		tolerance := maxPositionValue * 0.01
-		if d.PositionSizeUSD > maxPositionValue+tolerance {
-			return fmt.Errorf("single coin position value cannot exceed %.0f USDT (%.1fx account equity), actual: %.0f", maxPositionValue, maxPosRatio, d.PositionSizeUSD)
+		clampLeverageLimit(d, maxLeverage)
+		if err := validatePositionSizeBounds(d.Symbol, d.PositionSizeUSD, accountEquity, maxPosRatio); err != nil {
+			return err
 		}
 		if d.StopLoss <= 0 || d.TakeProfit <= 0 {
 			return fmt.Errorf("stop loss and take profit must be greater than 0")
 		}
-
-		if d.Action == "open_long" {
-			if d.StopLoss >= d.TakeProfit {
-				return fmt.Errorf("for long positions, stop loss price must be less than take profit price")
-			}
-		} else {
-			if d.StopLoss <= d.TakeProfit {
-				return fmt.Errorf("for short positions, stop loss price must be greater than take profit price")
-			}
+		if err := validateStopVsTakeProfit(d.Action == "open_long", d.StopLoss, d.TakeProfit); err != nil {
+			return err
 		}
 
 		var entryPrice float64
@@ -2238,6 +2265,34 @@ func validateDecision(d *Decision, accountEquity float64, maxLeverage int, maxPo
 		if riskRewardRatio < 3.0 {
 			return fmt.Errorf("risk/reward ratio too low (%.2f:1), must be ≥3.0:1 [risk: %.2f%% reward: %.2f%%] [stop loss: %.2f take profit: %.2f]",
 				riskRewardRatio, riskPercent, rewardPercent, d.StopLoss, d.TakeProfit)
+		}
+	}
+
+	if d.Action == "add_long" || d.Action == "add_short" {
+		if d.Leverage > 0 {
+			clampLeverageLimit(d, maxLeverage)
+		}
+		if err := validatePositionSizeBounds(d.Symbol, d.PositionSizeUSD, accountEquity, maxPosRatio); err != nil {
+			return err
+		}
+		if d.StopLoss > 0 && d.TakeProfit > 0 {
+			if err := validateStopVsTakeProfit(d.Action == "add_long", d.StopLoss, d.TakeProfit); err != nil {
+				return err
+			}
+		}
+	}
+
+	if d.Action == "reduce_long" || d.Action == "reduce_short" {
+		if d.ClosePct > 1 && d.ClosePct < 100 {
+			d.ClosePct /= 100.0
+		}
+		if d.ClosePct < 0.05 || d.ClosePct > 0.95 {
+			return fmt.Errorf("reduce close_pct must be between 0.05 and 0.95 (e.g. 0.5 for 50%%); use close_long/close_short for 100%% exit (got %.4f)", d.ClosePct)
+		}
+		if d.StopLoss > 0 && d.TakeProfit > 0 {
+			if err := validateStopVsTakeProfit(d.Action == "reduce_long", d.StopLoss, d.TakeProfit); err != nil {
+				return err
+			}
 		}
 	}
 

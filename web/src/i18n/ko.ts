@@ -1084,8 +1084,13 @@ export const ko = {
     decision: {
       open_long: '롱 진입',
       open_short: '숏 진입',
+      add_long: '롱 추가 진입',
+      add_short: '숏 추가 진입',
+      reduce_long: '롱 부분 청산',
+      reduce_short: '숏 부분 청산',
       close_long: '롱 청산',
       close_short: '숏 청산',
+      update_stop_loss: 'SL/TP 수정',
       hold: '보유 유지',
       wait: '관망',
     },
