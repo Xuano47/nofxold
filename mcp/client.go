@@ -6,9 +6,12 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 )
+
+var reReasoningTagMCP = regexp.MustCompile(`(?s)<reasoning>(.*?)</reasoning>`)
 
 const (
 	ProviderCustom = "custom"
@@ -245,6 +248,8 @@ func (client *Client) parseMCPResponse(body []byte) (string, error) {
 				// Reasoning-style models (MiniMax, Qwen/mimo, DeepSeek) can leave
 				// content empty and put the whole reply here instead.
 				ReasoningContent string `json:"reasoning_content"`
+				// OpenRouter / gateway reasoning field alias.
+				Reasoning string `json:"reasoning"`
 			} `json:"message"`
 		} `json:"choices"`
 		Usage struct {
@@ -274,6 +279,11 @@ func (client *Client) parseMCPResponse(body []byte) (string, error) {
 	}
 
 	content := result.Choices[0].Message.Content
+	rc := result.Choices[0].Message.ReasoningContent
+	if strings.TrimSpace(rc) == "" {
+		rc = result.Choices[0].Message.Reasoning
+	}
+
 	if strings.TrimSpace(content) == "" {
 		// Reasoning-style models (MiniMax, Qwen/mimo, DeepSeek) sometimes leave
 		// content empty and dump the whole reply into reasoning_content. Only trust
@@ -281,7 +291,7 @@ func (client *Client) parseMCPResponse(body []byte) (string, error) {
 		// quotes the prompt's format example must never be parsed as a real decision,
 		// and returning it would also make the caller treat a JSON-less reply as
 		// usable and skip the fallback model.
-		if rc := result.Choices[0].Message.ReasoningContent; rc != "" {
+		if rc != "" {
 			if strings.Contains(rc, "<decision>") {
 				client.logger.Warnf("⚠️  [%s] Empty content, falling back to reasoning_content (%d chars, has <decision>)",
 					client.String(), len(rc))
@@ -291,9 +301,44 @@ func (client *Client) parseMCPResponse(body []byte) (string, error) {
 					client.String(), len(rc))
 			}
 		}
+	} else if strings.TrimSpace(rc) != "" {
+		content = mergeReasoningIntoContent(content, rc)
 	}
 
 	return content, nil
+}
+
+// mergeReasoningIntoContent preserves out-of-band reasoning (e.g. reasoning_content,
+// reasoning, or Claude thinking blocks) when content carries decisions but omits or
+// leaves <reasoning></reasoning> empty.
+func mergeReasoningIntoContent(content, reasoning string) string {
+	trimmedContent := strings.TrimSpace(content)
+	trimmedReasoning := strings.TrimSpace(reasoning)
+	if trimmedContent == "" || trimmedReasoning == "" {
+		return content
+	}
+
+	if loc := reReasoningTagMCP.FindStringSubmatchIndex(content); loc != nil {
+		inner := content[loc[2]:loc[3]]
+		if strings.TrimSpace(inner) != "" {
+			return content
+		}
+		return content[:loc[0]] + "<reasoning>\n" + trimmedReasoning + "\n</reasoning>" + content[loc[1]:]
+	}
+
+	if idx := strings.Index(content, "<decision>"); idx >= 0 {
+		if strings.TrimSpace(content[:idx]) == "" {
+			return content[:idx] + "<reasoning>\n" + trimmedReasoning + "\n</reasoning>\n" + content[idx:]
+		}
+		return content
+	}
+
+	lowerTrimmed := strings.ToLower(trimmedContent)
+	if strings.HasPrefix(trimmedContent, "[") || strings.HasPrefix(lowerTrimmed, "```json") {
+		return "<reasoning>\n" + trimmedReasoning + "\n</reasoning>\n" + content
+	}
+
+	return content
 }
 
 func (client *Client) buildUrl() string {

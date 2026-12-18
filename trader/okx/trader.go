@@ -94,14 +94,13 @@ type OKXResponse struct {
 	Data json.RawMessage `json:"data"`
 }
 
-// genOkxClOrdID generates OKX order ID
+// genOkxClOrdID generates a neutral alphanumeric OKX order ID (max 32 characters).
 func genOkxClOrdID() string {
 	timestamp := time.Now().UnixNano() % 10000000000000
 	randomBytes := make([]byte, 4)
 	rand.Read(randomBytes)
 	randomHex := hex.EncodeToString(randomBytes)
-	// OKX clOrdId max 32 characters
-	orderID := fmt.Sprintf("%s%d%s", okxTag, timestamp, randomHex)
+	orderID := fmt.Sprintf("bt%d%s", timestamp, randomHex)
 	if len(orderID) > 32 {
 		orderID = orderID[:32]
 	}
@@ -652,7 +651,6 @@ func (t *OKXTrader) OpenLong(symbol string, quantity float64, leverage int) (map
 		"ordType": "market",
 		"sz":      szStr,
 		"clOrdId": genOkxClOrdID(),
-		"tag":     okxTag,
 	}
 	if t.positionMode == "" || t.positionMode == "long_short_mode" {
 		body["posSide"] = "long"
@@ -732,7 +730,6 @@ func (t *OKXTrader) OpenShort(symbol string, quantity float64, leverage int) (ma
 		"ordType": "market",
 		"sz":      szStr,
 		"clOrdId": genOkxClOrdID(),
-		"tag":     okxTag,
 	}
 	if t.positionMode == "" || t.positionMode == "long_short_mode" {
 		body["posSide"] = "short"
@@ -841,7 +838,6 @@ func (t *OKXTrader) CloseLong(symbol string, quantity float64) (map[string]inter
 		"ordType": "market",
 		"sz":      szStr,
 		"clOrdId": genOkxClOrdID(),
-		"tag":     okxTag,
 	}
 
 	// Only add posSide in dual mode (long_short_mode)
@@ -952,7 +948,6 @@ func (t *OKXTrader) CloseShort(symbol string, quantity float64) (map[string]inte
 		"ordType": "market",
 		"sz":      szStr,
 		"clOrdId": genOkxClOrdID(),
-		"tag":     okxTag,
 	}
 
 	// Only add posSide in dual mode (long_short_mode)
@@ -1066,7 +1061,6 @@ func (t *OKXTrader) placeTPSLAlgoOrder(symbol, positionSide string, quantity, tr
 		"side":    side,
 		"ordType": "conditional",
 		"sz":      szStr,
-		"tag":     okxTag,
 	}
 	if t.positionMode == "net_mode" {
 		body["reduceOnly"] = true
@@ -1362,12 +1356,6 @@ func (t *OKXTrader) GetOrderStatus(symbol string, orderID string) (map[string]in
 		"commission":  -fee, // OKX returns negative value
 	}, nil
 }
-
-// OKX order tag
-var okxTag = func() string {
-	b, _ := base64.StdEncoding.DecodeString("NGMzNjNjODFlZGM1QkNERQ==")
-	return string(b)
-}()
 
 // GetClosedPnL retrieves closed position PnL records from OKX
 // OKX API: /api/v5/account/positions-history
