@@ -463,3 +463,76 @@ func TestGateGetOpenOrdersAndCancelTriggerOrders_LongAndShortSelective(t *testin
 	assert.NoError(t, tr.CancelTakeProfitOrders("BTCUSDT"))
 	assert.Equal(t, []string{"102", "202"}, canceledIDs)
 }
+
+func TestGateCrossVsIsolatedLeverageAndInvalidatePositionCache(t *testing.T) {
+	type levQuery struct {
+		Leverage           string
+		CrossLeverageLimit string
+	}
+	var levQueries []levQuery
+	posCalls := 0
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.Contains(r.URL.Path, "/futures/usdt/positions/BTC_USDT/leverage") && r.Method == "POST":
+			q := r.URL.Query()
+			levQueries = append(levQueries, levQuery{
+				Leverage:           q.Get("leverage"),
+				CrossLeverageLimit: q.Get("cross_leverage_limit"),
+			})
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"contract": "BTC_USDT"})
+		case strings.Contains(r.URL.Path, "/futures/usdt/contracts/") && r.Method == "GET":
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
+				"name":              "BTC_USDT",
+				"quanto_multiplier": "0.001",
+				"order_price_round": "0.1",
+			})
+		case strings.HasSuffix(r.URL.Path, "/futures/usdt/positions") && r.Method == "GET":
+			posCalls++
+			_ = json.NewEncoder(w).Encode([]map[string]interface{}{{
+				"contract":          "BTC_USDT",
+				"size":              10,
+				"entry_price":       "50000",
+				"mark_price":        "50100",
+				"unrealised_pnl":    "1",
+				"leverage":          "0",
+				"liq_price":         "40000",
+				"margin":            "50",
+				"value":             "500",
+				"cross_leverage_limit": "10",
+			}})
+		default:
+			t.Fatalf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+
+	tr := newTestGateTraderWithServer(srv)
+	tr.cacheDuration = 15 * time.Second
+
+	// Cross margin => leverage="0", cross_leverage_limit="10"
+	assert.NoError(t, tr.SetMarginMode("BTCUSDT", true))
+	assert.NoError(t, tr.SetLeverage("BTCUSDT", 10))
+
+	// Isolated margin => leverage="10", cross_leverage_limit=""
+	assert.NoError(t, tr.SetMarginMode("BTCUSDT", false))
+	assert.NoError(t, tr.SetLeverage("BTCUSDT", 10))
+
+	if assert.Len(t, levQueries, 2) {
+		assert.Equal(t, levQuery{Leverage: "0", CrossLeverageLimit: "10"}, levQueries[0])
+		assert.Equal(t, levQuery{Leverage: "10", CrossLeverageLimit: ""}, levQueries[1])
+	}
+
+	// Position cache & InvalidatePositionCache
+	_, err := tr.GetPositions()
+	assert.NoError(t, err)
+	_, err = tr.GetPositions()
+	assert.NoError(t, err)
+	assert.Equal(t, 1, posCalls)
+
+	tr.InvalidatePositionCache()
+	_, err = tr.GetPositions()
+	assert.NoError(t, err)
+	assert.Equal(t, 2, posCalls)
+}

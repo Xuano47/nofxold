@@ -217,6 +217,23 @@ func (t *FuturesTrader) GetPositions() ([]map[string]interface{}, error) {
 	return result, nil
 }
 
+// InvalidatePositionCache clears cached positions so the next GetPositions call fetches fresh data.
+func (t *FuturesTrader) InvalidatePositionCache() {
+	t.positionsCacheMutex.Lock()
+	t.cachedPositions = nil
+	t.positionsCacheTime = time.Time{}
+	t.positionsCacheMutex.Unlock()
+}
+
+func (t *FuturesTrader) clearCache() {
+	t.balanceCacheMutex.Lock()
+	t.cachedBalance = nil
+	t.balanceCacheTime = time.Time{}
+	t.balanceCacheMutex.Unlock()
+
+	t.InvalidatePositionCache()
+}
+
 // SetMarginMode sets margin mode
 func (t *FuturesTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 	var marginType futures.MarginType
@@ -359,6 +376,8 @@ func (t *FuturesTrader) OpenLong(symbol string, quantity float64, leverage int) 
 		return nil, fmt.Errorf("failed to open long position: %w", err)
 	}
 
+	t.clearCache()
+
 	logger.Infof("✓ Opened long position successfully: %s quantity: %s", symbol, quantityStr)
 	logger.Infof("  Order ID: %d", order.OrderID)
 
@@ -414,6 +433,8 @@ func (t *FuturesTrader) OpenShort(symbol string, quantity float64, leverage int)
 		return nil, fmt.Errorf("failed to open short position: %w", err)
 	}
 
+	t.clearCache()
+
 	logger.Infof("✓ Opened short position successfully: %s quantity: %s", symbol, quantityStr)
 	logger.Infof("  Order ID: %d", order.OrderID)
 
@@ -428,6 +449,7 @@ func (t *FuturesTrader) OpenShort(symbol string, quantity float64, leverage int)
 func (t *FuturesTrader) CloseLong(symbol string, quantity float64) (map[string]interface{}, error) {
 	// If quantity is 0, get current position quantity
 	if quantity == 0 {
+		t.InvalidatePositionCache()
 		positions, err := t.GetPositions()
 		if err != nil {
 			return nil, err
@@ -471,6 +493,7 @@ func (t *FuturesTrader) CloseLong(symbol string, quantity float64) (map[string]i
 	if err := t.CancelAllOrders(symbol); err != nil {
 		logger.Infof("  ⚠ Failed to cancel pending orders: %v", err)
 	}
+	t.clearCache()
 
 	result := make(map[string]interface{})
 	result["orderId"] = order.OrderID
@@ -483,6 +506,7 @@ func (t *FuturesTrader) CloseLong(symbol string, quantity float64) (map[string]i
 func (t *FuturesTrader) CloseShort(symbol string, quantity float64) (map[string]interface{}, error) {
 	// If quantity is 0, get current position quantity
 	if quantity == 0 {
+		t.InvalidatePositionCache()
 		positions, err := t.GetPositions()
 		if err != nil {
 			return nil, err
@@ -526,6 +550,7 @@ func (t *FuturesTrader) CloseShort(symbol string, quantity float64) (map[string]
 	if err := t.CancelAllOrders(symbol); err != nil {
 		logger.Infof("  ⚠ Failed to cancel pending orders: %v", err)
 	}
+	t.clearCache()
 
 	result := make(map[string]interface{})
 	result["orderId"] = order.OrderID

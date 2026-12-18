@@ -420,3 +420,76 @@ func TestGetBrOrderID(t *testing.T) {
 		ids[id] = true
 	}
 }
+
+func TestBinanceInvalidatePositionCacheAndClearCache(t *testing.T) {
+	posCalls := 0
+	mockServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/fapi/v2/positionRisk":
+			posCalls++
+			_ = json.NewEncoder(w).Encode([]map[string]interface{}{{
+				"symbol":           "BTCUSDT",
+				"positionAmt":      "0.5",
+				"entryPrice":       "50000.00",
+				"markPrice":        "50500.00",
+				"unRealizedProfit": "250.00",
+				"liquidationPrice": "45000.00",
+				"leverage":         "10",
+				"positionSide":     "LONG",
+			}})
+		case "/fapi/v1/exchangeInfo":
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
+				"symbols": []map[string]interface{}{{
+					"symbol":            "BTCUSDT",
+					"status":            "TRADING",
+					"baseAsset":         "BTC",
+					"quoteAsset":        "USDT",
+					"pricePrecision":    2,
+					"quantityPrecision": 3,
+					"filters": []map[string]interface{}{
+						{"filterType": "PRICE_FILTER", "minPrice": "0.1", "maxPrice": "1000000", "tickSize": "0.1"},
+						{"filterType": "LOT_SIZE", "minQty": "0.001", "maxQty": "1000", "stepSize": "0.001"},
+					},
+				}},
+			})
+		case "/fapi/v1/ticker/price", "/fapi/v2/ticker/price":
+			_ = json.NewEncoder(w).Encode([]map[string]interface{}{{"symbol": "BTCUSDT", "price": "50000.00"}})
+		case "/fapi/v1/leverage":
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"leverage": 10, "maxNotionalValue": "1000000", "symbol": "BTCUSDT"})
+		case "/fapi/v1/allOpenOrders":
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"code": 200, "msg": "ok"})
+		case "/fapi/v1/order":
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"orderId": 999, "symbol": "BTCUSDT", "status": "FILLED"})
+		default:
+			_ = json.NewEncoder(w).Encode([]interface{}{})
+		}
+	}))
+	defer mockServer.Close()
+
+	client := futures.NewClient("test-key", "test-secret")
+	client.BaseURL = mockServer.URL
+	client.HTTPClient = mockServer.Client()
+
+	tr := &FuturesTrader{
+		client:        client,
+		cacheDuration: 15 * time.Second,
+	}
+
+	_, err := tr.GetPositions()
+	assert.NoError(t, err)
+	_, err = tr.GetPositions()
+	assert.NoError(t, err)
+	assert.Equal(t, 1, posCalls, "second GetPositions within cacheDuration should hit cache")
+
+	tr.InvalidatePositionCache()
+	_, err = tr.GetPositions()
+	assert.NoError(t, err)
+	assert.Equal(t, 2, posCalls, "InvalidatePositionCache should force fresh /fapi/v2/positionRisk request")
+
+	_, err = tr.OpenLong("BTCUSDT", 0.01, 10)
+	assert.NoError(t, err)
+	_, err = tr.GetPositions()
+	assert.NoError(t, err)
+	assert.Equal(t, 3, posCalls, "OpenLong should invalidate cached positions via clearCache")
+}

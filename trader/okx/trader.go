@@ -45,8 +45,10 @@ type OKXTrader struct {
 	passphrase string
 	baseURL    string // defaults to okxBaseURL when empty
 
-	// Margin mode setting
+	// Margin mode setting ("cross" or "isolated", tracked per instId)
 	isCrossMargin bool
+	marginModeMu  sync.RWMutex
+	marginModes   map[string]string
 
 	// Position mode: "long_short_mode" (hedge) or "net_mode" (one-way)
 	positionMode string
@@ -122,6 +124,7 @@ func NewOKXTrader(apiKey, secretKey, passphrase string) *OKXTrader {
 		httpClient:       httpClient,
 		cacheDuration:    15 * time.Second,
 		instrumentsCache: make(map[string]*OKXInstrument),
+		marginModes:      make(map[string]string),
 	}
 
 	// Get current position mode first
@@ -419,6 +422,8 @@ func (t *OKXTrader) GetPositions() ([]map[string]interface{}, error) {
 		mgnMode := pos.MgnMode
 		if mgnMode == "" {
 			mgnMode = "cross"
+		} else {
+			t.setMarginModeCache(pos.InstId, mgnMode)
 		}
 
 		posMap := map[string]interface{}{
@@ -520,63 +525,91 @@ func (t *OKXTrader) getInstrument(symbol string) (*OKXInstrument, error) {
 	return instrument, nil
 }
 
-// SetMarginMode sets margin mode
-func (t *OKXTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
+func (t *OKXTrader) getMarginMode(symbol string) string {
 	instId := t.convertSymbol(symbol)
+	t.marginModeMu.RLock()
+	defer t.marginModeMu.RUnlock()
+	if t.marginModes != nil {
+		if mode, ok := t.marginModes[instId]; ok && (mode == "cross" || mode == "isolated") {
+			return mode
+		}
+	}
+	return "cross"
+}
 
+func (t *OKXTrader) setMarginModeCache(symbol, mode string) {
+	if mode != "cross" && mode != "isolated" {
+		return
+	}
+	instId := t.convertSymbol(symbol)
+	t.marginModeMu.Lock()
+	if t.marginModes == nil {
+		t.marginModes = make(map[string]string)
+	}
+	t.marginModes[instId] = mode
+	t.marginModeMu.Unlock()
+}
+
+// SetMarginMode records margin mode ("cross" or "isolated") used as tdMode/mgnMode in OKX orders and set-leverage.
+func (t *OKXTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 	mgnMode := "isolated"
 	if isCrossMargin {
 		mgnMode = "cross"
 	}
 
-	body := map[string]interface{}{
-		"instId":  instId,
-		"mgnMode": mgnMode,
-	}
-
-	_, err := t.doRequest("POST", "/api/v5/account/set-isolated-mode", body)
-	if err != nil {
-		// Ignore error if already in target mode
-		if strings.Contains(err.Error(), "already") {
-			logger.Infof("  ✓ %s margin mode is already %s", symbol, mgnMode)
-			return nil
-		}
-		// Cannot change when there are positions
-		if strings.Contains(err.Error(), "position") {
-			logger.Infof("  ⚠️ %s has positions, cannot change margin mode", symbol)
-			return nil
-		}
-		return err
-	}
-
+	t.isCrossMargin = isCrossMargin
+	t.setMarginModeCache(symbol, mgnMode)
 	logger.Infof("  ✓ %s margin mode set to %s", symbol, mgnMode)
 	return nil
 }
 
-// SetLeverage sets leverage
+// SetLeverage sets leverage following OKX V5 rules:
+// posSide ("long"/"short") is required for isolated margin in long_short_mode, and omitted for cross or net_mode.
 func (t *OKXTrader) SetLeverage(symbol string, leverage int) error {
 	instId := t.convertSymbol(symbol)
+	mgnMode := t.getMarginMode(symbol)
 
-	// Set leverage for both long and short
-	for _, posSide := range []string{"long", "short"} {
+	setOnce := func(posSide string) error {
 		body := map[string]interface{}{
 			"instId":  instId,
 			"lever":   strconv.Itoa(leverage),
-			"mgnMode": "cross",
-			"posSide": posSide,
+			"mgnMode": mgnMode,
+		}
+		if posSide != "" {
+			body["posSide"] = posSide
 		}
 
 		_, err := t.doRequest("POST", okxLeveragePath, body)
 		if err != nil {
-			// Ignore if already at target leverage
 			if strings.Contains(err.Error(), "same") {
-				continue
+				return nil
 			}
-			logger.Infof("  ⚠️ Failed to set %s %s leverage: %v", symbol, posSide, err)
+			return err
+		}
+		return nil
+	}
+
+	if mgnMode == "isolated" && t.positionMode != "net_mode" {
+		var firstErr error
+		for _, posSide := range []string{"long", "short"} {
+			if err := setOnce(posSide); err != nil {
+				logger.Infof("  ⚠️ Failed to set %s %s isolated leverage: %v", symbol, posSide, err)
+				if firstErr == nil {
+					firstErr = err
+				}
+			}
+		}
+		if firstErr != nil {
+			return firstErr
+		}
+	} else {
+		if err := setOnce(""); err != nil {
+			logger.Infof("  ⚠️ Failed to set %s %s leverage: %v", symbol, mgnMode, err)
+			return err
 		}
 	}
 
-	logger.Infof("  ✓ %s leverage set to %dx", symbol, leverage)
+	logger.Infof("  ✓ %s %s leverage set to %dx", symbol, mgnMode, leverage)
 	return nil
 }
 
@@ -614,7 +647,7 @@ func (t *OKXTrader) OpenLong(symbol string, quantity float64, leverage int) (map
 
 	body := map[string]interface{}{
 		"instId":  instId,
-		"tdMode":  "cross",
+		"tdMode":  t.getMarginMode(symbol),
 		"side":    "buy",
 		"ordType": "market",
 		"sz":      szStr,
@@ -649,6 +682,7 @@ func (t *OKXTrader) OpenLong(symbol string, quantity float64, leverage int) (map
 		return nil, fmt.Errorf("failed to open long position: %s", msg)
 	}
 
+	t.InvalidatePositionCache()
 	logger.Infof("✓ OKX opened long position successfully: %s size: %s", symbol, szStr)
 	logger.Infof("  Order ID: %s", orders[0].OrdId)
 
@@ -693,7 +727,7 @@ func (t *OKXTrader) OpenShort(symbol string, quantity float64, leverage int) (ma
 
 	body := map[string]interface{}{
 		"instId":  instId,
-		"tdMode":  "cross",
+		"tdMode":  t.getMarginMode(symbol),
 		"side":    "sell",
 		"ordType": "market",
 		"sz":      szStr,
@@ -728,6 +762,7 @@ func (t *OKXTrader) OpenShort(symbol string, quantity float64, leverage int) (ma
 		return nil, fmt.Errorf("failed to open short position: %s", msg)
 	}
 
+	t.InvalidatePositionCache()
 	logger.Infof("✓ OKX opened short position successfully: %s size: %s", symbol, szStr)
 	logger.Infof("  Order ID: %s", orders[0].OrdId)
 
@@ -1027,7 +1062,7 @@ func (t *OKXTrader) placeTPSLAlgoOrder(symbol, positionSide string, quantity, tr
 
 	body := map[string]interface{}{
 		"instId":  instId,
-		"tdMode":  "cross",
+		"tdMode":  t.getMarginMode(symbol),
 		"side":    side,
 		"ordType": "conditional",
 		"sz":      szStr,
