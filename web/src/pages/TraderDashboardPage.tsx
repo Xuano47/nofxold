@@ -7,14 +7,13 @@ import { PositionHistory } from '../components/PositionHistory'
 import { confirmToast, notify } from '../lib/notify'
 import { formatPrice, formatQuantity } from '../utils/format'
 import { t, pickLang, type Language } from '../i18n/translations'
-import { LogOut, Loader2, Eye, EyeOff, Copy, Check } from 'lucide-react'
+import { LogOut, Loader2, Eye, EyeOff, Copy, Check, Play, Square } from 'lucide-react'
 import { DeepVoidBackground } from '../components/DeepVoidBackground'
 import type {
     SystemStatus,
     AccountInfo,
     Position,
     DecisionRecord,
-    Statistics,
     TraderInfo,
     Exchange,
 } from '../types'
@@ -30,8 +29,18 @@ function getModelDisplayName(modelId: string): string {
             return 'Qwen'
         case 'claude':
             return 'Claude'
+        case 'openai':
+            return 'OpenAI'
+        case 'gemini':
+            return 'Gemini'
+        case 'grok':
+            return 'Grok'
+        case 'kimi':
+            return 'Kimi'
+        case 'minimax':
+            return 'MiniMax'
         default:
-            return modelId.toUpperCase()
+            return modelId
     }
 }
 
@@ -85,7 +94,6 @@ interface TraderDashboardPageProps {
     decisions?: DecisionRecord[]
     decisionsLimit: number
     onDecisionsLimitChange: (limit: number) => void
-    stats?: Statistics
     lastUpdate: string
     language: Language
     exchanges?: Exchange[]
@@ -109,6 +117,7 @@ export function TraderDashboardPage({
     exchanges,
 }: TraderDashboardPageProps) {
     const [closingPosition, setClosingPosition] = useState<string | null>(null)
+    const [togglingStatus, setTogglingStatus] = useState<boolean>(false)
     const [showWalletAddress, setShowWalletAddress] = useState<boolean>(false)
     const [copiedAddress, setCopiedAddress] = useState<boolean>(false)
 
@@ -167,16 +176,19 @@ export function TraderDashboardPage({
 
         if (!confirmed) return
 
-        setClosingPosition(symbol)
+        const posKey = `${symbol}:${side}`
+        setClosingPosition(posKey)
         try {
             await api.closePosition(selectedTraderId, symbol, side)
             notify.success(
                 pickLang(language, { zh: '平仓成功', en: 'Position closed successfully', ja: '決済が完了しました', ko: '포지션이 청산되었습니다' })
             )
-            // 使用 SWR mutate 刷新数据而非重新加载页面
+            // 使用 SWR mutate 刷新持仓、账户、净值曲线与历史持仓
             await Promise.all([
                 mutate(`positions-${selectedTraderId}`),
                 mutate(`account-${selectedTraderId}`),
+                mutate(`equity-history-${selectedTraderId}`),
+                mutate((k) => Array.isArray(k) && k[0] === 'position-history' && k[1] === selectedTraderId),
             ])
         } catch (err: unknown) {
             const errorMsg =
@@ -186,6 +198,39 @@ export function TraderDashboardPage({
             notify.error(errorMsg)
         } finally {
             setClosingPosition(null)
+        }
+    }
+
+    const isRunning = status?.is_running ?? selectedTrader?.is_running ?? false
+
+    // 启动 / 停止交易员
+    const handleToggleRunning = async () => {
+        if (!selectedTraderId || togglingStatus) return
+        setTogglingStatus(true)
+        try {
+            if (isRunning) {
+                await api.stopTrader(selectedTraderId)
+                notify.success(
+                    pickLang(language, { zh: '已停止交易员', en: 'Trader stopped', ja: 'トレーダーを停止しました', ko: '트레이더를 중지했습니다' })
+                )
+            } else {
+                await api.startTrader(selectedTraderId)
+                notify.success(
+                    pickLang(language, { zh: '已启动交易员', en: 'Trader started', ja: 'トレーダーを起動しました', ko: '트레이더를 시작했습니다' })
+                )
+            }
+            await Promise.all([
+                mutate('traders'),
+                mutate(`status-${selectedTraderId}`),
+            ])
+        } catch (err: unknown) {
+            const errorMsg =
+                err instanceof Error
+                    ? err.message
+                    : pickLang(language, { zh: '操作失败', en: 'Operation failed', ja: '操作に失敗しました', ko: '작업에 실패했습니다' })
+            notify.error(errorMsg)
+        } finally {
+            setTogglingStatus(false)
         }
     }
 
@@ -315,18 +360,53 @@ export function TraderDashboardPage({
                 <div
                     className="mb-6 rounded-xl p-6 animate-scale-in bg-white border border-slate-200 shadow-sm"
                 >
-                    <div className="flex items-start justify-between mb-4">
+                    <div className="flex items-start justify-between mb-4 gap-4 flex-wrap">
                         <div className="flex flex-col">
-                            <span className="text-3xl tracking-tight text-slate-900 font-semibold">
-                                {selectedTrader.trader_name}
-                            </span>
+                            <div className="flex items-center gap-3 flex-wrap">
+                                <span className="text-3xl tracking-tight text-slate-900 font-semibold">
+                                    {selectedTrader.trader_name}
+                                </span>
+                                <span
+                                    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${isRunning
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                        : 'bg-slate-100 text-slate-600 border-slate-200'
+                                        }`}
+                                >
+                                    <span className={`w-1.5 h-1.5 rounded-full ${isRunning ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
+                                    {isRunning
+                                        ? pickLang(language, { zh: '运行中', en: 'Running', ja: '稼働中', ko: '실행 중' })
+                                        : pickLang(language, { zh: '已停止', en: 'Stopped', ja: '停止中', ko: '중지됨' })}
+                                </span>
+                            </div>
                             <span className="text-xs font-mono text-slate-500 flex items-center gap-2 mt-1">
                                 <div className="w-1.5 h-1.5 bg-blue-600 rounded-full" />
                                 ID: {selectedTrader.trader_id.slice(0, 8)}...
                             </span>
                         </div>
 
-                        <div className="flex items-center gap-4">
+                        <div className="flex items-center gap-3 flex-wrap">
+                            {/* Start / Stop Toggle */}
+                            <button
+                                type="button"
+                                onClick={() => void handleToggleRunning()}
+                                disabled={togglingStatus}
+                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors disabled:opacity-50 ${isRunning
+                                    ? 'bg-red-50 text-red-600 border-red-200 hover:bg-red-100'
+                                    : 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700'
+                                    }`}
+                            >
+                                {togglingStatus ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : isRunning ? (
+                                    <Square className="w-3.5 h-3.5" />
+                                ) : (
+                                    <Play className="w-3.5 h-3.5" />
+                                )}
+                                {isRunning
+                                    ? pickLang(language, { zh: '停止', en: 'Stop', ja: '停止', ko: '중지' })
+                                    : pickLang(language, { zh: '启动', en: 'Start', ja: '起動', ko: '시작' })}
+                            </button>
+
                             {/* Trader Selector */}
                             {traders && traders.length > 0 && (
                                 <div className="flex items-center gap-2 bg-slate-50 px-1 py-1 rounded-lg border border-slate-200 shadow-sm">
@@ -432,10 +512,12 @@ export function TraderDashboardPage({
                     </div>
                 </div>
 
-                {/* Debug Info */}
+                {/* Live Status Strip */}
                 {account && (
                     <div className="mb-4 px-3 py-1.5 rounded-lg bg-white/80 border border-slate-200 text-[10px] font-mono text-slate-500 flex justify-between items-center shadow-sm">
-                        <span>SYSTEM_STATUS::ONLINE</span>
+                        <span className={isRunning ? 'text-emerald-600 font-semibold' : 'text-slate-500 font-semibold'}>
+                            SYSTEM_STATUS::{isRunning ? 'RUNNING' : 'STOPPED'}
+                        </span>
                         <div className="flex gap-4">
                             <span>LAST_UPDATE::{lastUpdate}</span>
                             <span>EQ::{account?.total_equity?.toFixed(2)}</span>
@@ -451,7 +533,7 @@ export function TraderDashboardPage({
                         value={`${account?.total_equity?.toFixed(2) || '0.00'}`}
                         unit="USDT"
                         change={account?.total_pnl_pct || 0}
-                        positive={(account?.total_pnl ?? 0) > 0}
+                        positive={(account?.total_pnl ?? 0) >= 0}
                         icon="💰"
                     />
                     <StatCard
@@ -517,14 +599,14 @@ export function TraderDashboardPage({
                                                     <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-left">{t('symbol', language)}</th>
                                                     <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-center">{t('side', language)}</th>
                                                     <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-center">{pickLang(language, { zh: '操作', en: 'Action', ja: '操作', ko: '작업' })}</th>
-                                                    <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-right hidden md:table-cell" title={t('entryPrice', language)}>{pickLang(language, { zh: '入场价', en: 'Entry', ja: '建値', ko: '진입가' })}</th>
-                                                    <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-right hidden md:table-cell" title={t('markPrice', language)}>{pickLang(language, { zh: '标记价', en: 'Mark', ja: 'マーク', ko: '마크 가격' })}</th>
+                                                    <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-right" title={t('entryPrice', language)}>{pickLang(language, { zh: '入场价', en: 'Entry', ja: '建値', ko: '진입가' })}</th>
+                                                    <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-right" title={t('markPrice', language)}>{pickLang(language, { zh: '标记价', en: 'Mark', ja: 'マーク', ko: '마크 가격' })}</th>
                                                     <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-right" title={t('quantity', language)}>{pickLang(language, { zh: '数量', en: 'Qty', ja: '数量', ko: '수량' })}</th>
                                                     <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-right hidden md:table-cell" title={t('positionValue', language)}>{pickLang(language, { zh: '价值', en: 'Value', ja: '価値', ko: '가치' })}</th>
                                                     <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-center hidden md:table-cell" title={t('leverage', language)}>{pickLang(language, { zh: '杠杆', en: 'Lev.', ja: 'レバ', ko: '레버리지' })}</th>
                                                     <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-right" title={pickLang(language, { zh: '浮盈 (USDT)', en: 'Unrealized PnL (USDT)', ja: '未実現損益 (USDT)', ko: '미실현 손익 (USDT)' })}>{pickLang(language, { zh: '浮盈', en: 'uPnL', ja: '含み損益', ko: '미실현 손익' })}</th>
                                                     <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-right hidden md:table-cell" title={t('liqPrice', language)}>{pickLang(language, { zh: '强平价', en: 'Liq.', ja: '清算価格', ko: '청산가' })}</th>
-                                                    <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-right hidden md:table-cell" title={pickLang(language, { zh: '止盈价 (绿) / 止损价 (红)', en: 'Take Profit (Green) / Stop Loss (Red)', ja: '利確 (緑) / 損切り (赤)', ko: '익절 (초록) / 손절 (빨강)' })}>{pickLang(language, { zh: '止盈 / 止损', en: 'TP / SL', ja: 'TP / SL', ko: 'TP / SL' })}</th>
+                                                    <th className="px-2 py-2.5 font-semibold text-slate-600 whitespace-nowrap text-right" title={pickLang(language, { zh: '止盈价 (绿) / 止损价 (红)', en: 'Take Profit (Green) / Stop Loss (Red)', ja: '利確 (緑) / 損切り (赤)', ko: '익절 (초록) / 손절 (빨강)' })}>{pickLang(language, { zh: '止盈 / 止损', en: 'TP / SL', ja: 'TP / SL', ko: 'TP / SL' })}</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
@@ -550,11 +632,11 @@ export function TraderDashboardPage({
                                                                     e.stopPropagation()
                                                                     handleClosePosition(pos.symbol, pos.side.toUpperCase())
                                                                 }}
-                                                                disabled={closingPosition === pos.symbol}
+                                                                disabled={closingPosition === `${pos.symbol}:${pos.side.toUpperCase()}`}
                                                                 className="inline-flex items-center gap-1 px-2 py-1 rounded text-[10px] font-semibold transition-all hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed mx-auto bg-red-50 text-red-600 border border-red-200 hover:bg-red-100"
                                                                 title={pickLang(language, { zh: '平仓', en: 'Close Position', ja: 'ポジション決済', ko: '포지션 청산' })}
                                                             >
-                                                                {closingPosition === pos.symbol ? (
+                                                                {closingPosition === `${pos.symbol}:${pos.side.toUpperCase()}` ? (
                                                                     <Loader2 className="w-3 h-3 animate-spin" />
                                                                 ) : (
                                                                     <LogOut className="w-3 h-3" />
@@ -562,8 +644,8 @@ export function TraderDashboardPage({
                                                                 {pickLang(language, { zh: '平仓', en: 'Close', ja: '決済', ko: '청산' })}
                                                             </button>
                                                         </td>
-                                                        <td className="px-2 py-3 font-mono whitespace-nowrap text-right text-slate-900 hidden md:table-cell">{formatPrice(pos.entry_price)}</td>
-                                                        <td className="px-2 py-3 font-mono whitespace-nowrap text-right text-slate-900 hidden md:table-cell">{formatPrice(pos.mark_price)}</td>
+                                                        <td className="px-2 py-3 font-mono whitespace-nowrap text-right text-slate-900">{formatPrice(pos.entry_price)}</td>
+                                                        <td className="px-2 py-3 font-mono whitespace-nowrap text-right text-slate-900">{formatPrice(pos.mark_price)}</td>
                                                         <td className="px-2 py-3 font-mono whitespace-nowrap text-right text-slate-900">{formatQuantity(pos.quantity)}</td>
                                                         <td className="px-2 py-3 font-mono font-bold whitespace-nowrap text-right text-slate-900 hidden md:table-cell">{(pos.quantity * pos.mark_price).toFixed(2)}</td>
                                                         <td className="px-2 py-3 font-mono whitespace-nowrap text-center text-blue-600 font-semibold hidden md:table-cell">{pos.leverage}x</td>
@@ -576,7 +658,7 @@ export function TraderDashboardPage({
                                                             </span>
                                                         </td>
                                                         <td className="px-2 py-3 font-mono whitespace-nowrap text-right text-slate-500 hidden md:table-cell">{formatPrice(pos.liquidation_price)}</td>
-                                                        <td className="px-2 py-3 font-mono whitespace-nowrap text-right hidden md:table-cell">
+                                                        <td className="px-2 py-3 font-mono whitespace-nowrap text-right">
                                                             <div className="flex flex-col items-end leading-tight text-[11px]">
                                                                 <div className="flex items-center gap-1">
                                                                     <span className="text-[9px] text-slate-400 font-mono">TP</span>

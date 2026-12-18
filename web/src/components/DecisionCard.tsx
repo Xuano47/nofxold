@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { DecisionRecord, DecisionAction } from '../types'
-import { t, type Language } from '../i18n/translations'
+import { t, pickLang, type Language } from '../i18n/translations'
+import { formatQuantity } from '../utils/format'
 
 interface DecisionCardProps {
   decision: DecisionRecord
@@ -155,6 +156,36 @@ function ActionCard({ action, language, onSymbolClick }: { action: DecisionActio
               {action.leverage}x
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Scaling / SL-TP Update Details */}
+      {!isOpen && (action.action.startsWith('reduce_') || action.action === 'update_stop_loss') && (Boolean(action.stop_loss) || Boolean(action.take_profit) || (action.action.startsWith('reduce_') && Boolean(action.price || action.quantity))) && (
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 mt-3 pt-3 text-xs font-mono" style={{ borderTop: '1px solid #E2E8F0' }}>
+          {action.action.startsWith('reduce_') && action.price > 0 && (
+            <div>
+              <span style={{ color: '#64748B' }}>{pickLang(language, { zh: '成交价', en: 'Price', ja: '約定価格', ko: '체결가' })}: </span>
+              <span className="font-semibold" style={{ color: '#0F172A' }}>{formatPrice(action.price)}</span>
+            </div>
+          )}
+          {action.action.startsWith('reduce_') && action.quantity > 0 && (
+            <div>
+              <span style={{ color: '#64748B' }}>{t('quantity', language)}: </span>
+              <span className="font-semibold" style={{ color: '#0F172A' }}>{formatQuantity(action.quantity)}</span>
+            </div>
+          )}
+          {action.stop_loss !== undefined && action.stop_loss > 0 && (
+            <div>
+              <span style={{ color: '#DC2626' }}>{t('stopLoss', language)}: </span>
+              <span className="font-semibold" style={{ color: '#DC2626' }}>{formatPrice(action.stop_loss)}</span>
+            </div>
+          )}
+          {action.take_profit !== undefined && action.take_profit > 0 && (
+            <div>
+              <span style={{ color: '#16A34A' }}>{t('takeProfit', language)}: </span>
+              <span className="font-semibold" style={{ color: '#16A34A' }}>{formatPrice(action.take_profit)}</span>
+            </div>
+          )}
         </div>
       )}
 

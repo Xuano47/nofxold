@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
+import useSWR from 'swr'
 import { api } from '../lib/api'
 import { useLanguage } from '../contexts/LanguageContext'
 import { t, pickLang, getDateLocale, type Language } from '../i18n/translations'
@@ -6,7 +7,7 @@ import { MetricTooltip } from './MetricTooltip'
 import { formatPrice, formatQuantity } from '../utils/format'
 import type {
   HistoricalPosition,
-  TraderStats,
+  PositionHistoryResponse,
   SymbolStats,
   DirectionStats,
 } from '../types'
@@ -331,12 +332,6 @@ function PositionRow({ position }: { position: HistoricalPosition }) {
 
 export function PositionHistory({ traderId }: PositionHistoryProps) {
   const { language } = useLanguage()
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [positions, setPositions] = useState<HistoricalPosition[]>([])
-  const [stats, setStats] = useState<TraderStats | null>(null)
-  const [symbolStats, setSymbolStats] = useState<SymbolStats[]>([])
-  const [directionStats, setDirectionStats] = useState<DirectionStats[]>([])
 
   // Pagination state
   const [pageSize, setPageSize] = useState<number>(20)
@@ -348,28 +343,26 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
   const [sortBy, setSortBy] = useState<'time' | 'pnl' | 'pnl_pct'>('time')
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        setLoading(true)
-        setError(null)
-        // Fetch more data than needed to support filtering, but respect pageSize for initial load
-        const data = await api.getPositionHistory(traderId, Math.max(200, pageSize * 5))
-        setPositions(data.positions || [])
-        setStats(data.stats)
-        setSymbolStats(data.symbol_stats || [])
-        setDirectionStats(data.direction_stats || [])
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load history')
-      } finally {
-        setLoading(false)
-      }
+  const { data, error: swrError, isLoading } = useSWR<PositionHistoryResponse>(
+    traderId ? ['position-history', traderId, pageSize] : null,
+    () => api.getPositionHistory(traderId, Math.max(200, pageSize * 5)),
+    {
+      refreshInterval: 30000,
+      revalidateOnFocus: false,
+      dedupingInterval: 10000,
     }
+  )
 
-    if (traderId) {
-      fetchData()
-    }
-  }, [traderId, pageSize])
+  const positions = data?.positions || []
+  const stats = data?.stats || null
+  const symbolStats = data?.symbol_stats || []
+  const directionStats = data?.direction_stats || []
+  const loading = isLoading && !data
+  const error = swrError
+    ? swrError instanceof Error
+      ? swrError.message
+      : 'Failed to load history'
+    : null
 
   // Get unique symbols for filter
   const uniqueSymbols = useMemo(() => {
@@ -403,11 +396,15 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
           comparison = (a.realized_pnl || 0) - (b.realized_pnl || 0)
           break
         case 'pnl_pct': {
-          const aPrice = a.entry_price || 1
-          const bPrice = b.entry_price || 1
-          const aPct = ((a.exit_price || 0) - aPrice) / aPrice * 100
-          const bPct = ((b.exit_price || 0) - bPrice) / bPrice * 100
-          comparison = aPct - bPct
+          const calcPct = (p: HistoricalPosition) => {
+            const entry = p.entry_price || 0
+            if (entry <= 0) return 0
+            const exit = p.exit_price || 0
+            return (p.side || '').toUpperCase() === 'LONG'
+              ? ((exit - entry) / entry) * 100
+              : ((entry - exit) / entry) * 100
+          }
+          comparison = calcPct(a) - calcPct(b)
           break
         }
       }
