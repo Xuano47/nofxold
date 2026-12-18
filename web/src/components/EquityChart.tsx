@@ -133,18 +133,19 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
       ? validHistory.slice(-MAX_DISPLAY_POINTS)
       : validHistory
 
-  // 计算初始余额（优先从 account 获取配置的初始余额，备选从历史数据反推）
+  // 计算初始余额（优先从 account 获取配置的初始余额，备选从历史数据反推；0 余额测试号不回退到 1000）
   const initialBalance =
-    account?.initial_balance || // 从交易员配置读取真实初始余额
-    (validHistory[0]
-      ? validHistory[0].total_equity - validHistory[0].pnl
-      : undefined) || // 备选：淨值 - 盈亏
-    1000 // 默认值（与创建交易员时的默认配置一致）
+    account?.initial_balance !== undefined && account?.initial_balance !== null
+      ? account.initial_balance
+      : validHistory[0]
+        ? validHistory[0].total_equity - validHistory[0].pnl
+        : 1000
 
   // 转换数据格式
   const chartData = displayHistory.map((point, index) => {
     const pnl = point.total_equity - initialBalance
-    const pnlPct = ((pnl / initialBalance) * 100).toFixed(2)
+    const pnlPct =
+      initialBalance > 0 ? ((pnl / initialBalance) * 100).toFixed(2) : '0.00'
     return {
       time: new Date(point.timestamp).toLocaleTimeString(getDateLocale(language), {
         hour: '2-digit',
@@ -177,7 +178,7 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
       const minVal = Math.min(...values, initialBalance)
       const maxVal = Math.max(...values, initialBalance)
       const range = maxVal - minVal
-      const padding = Math.max(range * 0.15, initialBalance * 0.01) // 至少留1%余量
+      const padding = Math.max(range * 0.15, initialBalance > 0 ? initialBalance * 0.01 : 1) // 至少留1%余量
       return [Math.floor(minVal - padding), Math.ceil(maxVal + padding)]
     }
   }
