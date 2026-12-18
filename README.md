@@ -139,7 +139,7 @@ Make sure you have **no open positions** and match your exchange's position mode
 
 ### v1.6.0 (2026-12-18)
 - **Major Short Pool Upgrade (`180d 4h → 48h` + `FundGuard`)**: Upgraded the built-in Meta-LGBM short radar from 90-day 1h (18 features) to 180-day 4h→48h (27 causal features, factoring fees and hourly funding into net return), stretched the rolling window from 6h to **12h**, and added **`FundGuard`** to skip coins with extreme 1h negative funding rates (`≤ -0.20%`) so shorts don't get bled out before dumping.
-- **Zero Telemetry & Execution Polish**: Removed legacy upstream anonymous telemetry (`experience`) and dead code, tightened position quantity tolerance to `1e-8` for small BTC trades, and fixed incremental order sync + leverage/margin-mode/SL-cleanup edge cases across Binance, OKX, Gate, Bitget, and Hyperliquid.
+- **Execution & Codebase Cleanup**: Removed dead upstream code, tightened position quantity tolerance to `1e-8` for small BTC trades, and fixed incremental order sync + leverage/margin-mode/SL-cleanup edge cases across Binance, OKX, Gate, Bitget, and Hyperliquid.
 
 ### v1.5.0 (2026-12-18)
 - **Focused on 5 Exchanges (Binance / OKX / Gate / Bitget / Hyperliquid)**: Removed 5 unmaintained exchange adapters (`Bybit`, `KuCoin`, `Aster`, `Lighter`, `Indodax`) along with dead legacy hooks (`ai500`, `oi_top`, `vergex`) and unused Go dependencies.

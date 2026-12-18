@@ -32,6 +32,9 @@ type Config struct {
 	// TransportEncryption enables browser-side encryption for API keys
 	// Requires HTTPS or localhost. Set to false for HTTP access via IP.
 	TransportEncryption bool
+
+	// TelemetryEnabled controls anonymous startup/24h heartbeat counting (opt-out via DISABLE_TELEMETRY=true).
+	TelemetryEnabled bool
 }
 
 // Init initializes global configuration (from .env)
@@ -40,6 +43,7 @@ func Init() {
 		APIServerPort:       8080,
 		RegistrationEnabled: true,
 		MaxUsers:            10, // Default: 10 users allowed
+		TelemetryEnabled:    true,
 		// Database defaults
 		DBType:    "sqlite",
 		DBPath:    "data/data.db",
@@ -78,6 +82,10 @@ func Init() {
 	// Set TRANSPORT_ENCRYPTION=true to enable (requires HTTPS or localhost)
 	if v := os.Getenv("TRANSPORT_ENCRYPTION"); v != "" {
 		cfg.TransportEncryption = strings.ToLower(v) == "true"
+	}
+
+	if v := strings.TrimSpace(strings.ToLower(os.Getenv("DISABLE_TELEMETRY"))); v == "true" || v == "1" {
+		cfg.TelemetryEnabled = false
 	}
 
 	// Database configuration
