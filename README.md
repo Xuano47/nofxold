@@ -100,38 +100,12 @@ Make sure you have **no open positions** and match your exchange's position mode
 
 ## Core Features
 
-### 1. AI Decision Engine & Clean Bookkeeping
-
-1. **Position Memory (`thesis` + per-cycle note) ⭐ Core Highlight**:
-   - Every new position requires a short entry thesis (≤ 35 chars) that stays pinned for the life of the trade, while the AI updates a rolling status note each cycle so it never loses the plot mid-trade.
-2. **Zero Historical PnL Tilt**:
-   - Past win rates and recent closed-trade PnL are deliberately kept out of prompts—decisions focus strictly on current market structure, equity, and open positions.
-3. **Bring Your Own LLM (8 Slots, Failover & Compact Mode)**:
-   - Plug in DeepSeek, OpenAI, Claude, Qwen, local Ollama / vLLM, or any OpenAI-compatible relay, with an optional fallback model if the primary times out.
-   - **Compact Mode (Default)** computes indicators over full 30–100 bars locally while sending only price range, position-in-range, net change, and the last 5 candles—cutting ~75% of tokens. Prompt edits take effect on the very next cycle without restarting.
-4. **Clean Sync Across Restarts**:
-   - Each trader's records are isolated and resume from the last recorded fill, so restarts never double-count fills or drag in pre-bot account history. Deleting a trader cleans up all its records together.
-
----
-
-### 2. Keyless Market Intelligence & Short Radar
-
-1. **3-Mode Coin Picker & Hourly Short Pool**:
-   - Choose between your fixed symbol list, an hourly AI Short Pool radar, or both combined. Every hour on the hour (`HH:01 UTC`), a 180-day `4h → 48h` Meta-LGBM model scans closed 4h bars for overstretched short setups (12h rolling window + `FundGuard` filtering out extreme 1h negative funding rates); coins that already dropped > 6% after triggering are pushed down to avoid chasing late shorts, and open positions keep their slots first.
-2. **Order Flow, Spot vs Perp & Live Liquidations**:
-   - Combines 15m/1h/4h/24h net taker delta (strictly separating closed bars from live forming bars), Binance spot-vs-perp divergence, and real-time forced liquidations across Binance, OKX, and Bybit (1h / 4h / 24h).
-3. **Derivatives, Volume Profile & Macro**:
-   - Side-by-side Binance / Bybit / OKX funding rates plus Binance quarterly futures basis, 30-day volume profile (POC / Value Area) + realized volatility on daily context, Deribit BTC/ETH options (Max Pain, OI walls, skew & dealer Gamma), and macro signals (`QQQ`, `DXY`, `VIX`, `US10Y`, `BTC.D`, `ETH/BTC`)—all 100% keyless and toggleable.
-
----
-
-### 3. Code-Enforced Hard Risk Controls (Never Relies on LLM "Discipline")
-
-1. **Trade Throttle**: Blocks duplicate hedging entries on the same symbol, enforces a configurable post-close cooldown (default 15m, set `0` to disable; reversals allowed), and locks voluntary closes for 15m after entry (unless price hits `≤ -3%` loss or `≥ +8%` gain).
-2. **Mandatory Stop-Loss & Naked Fallback**: Every entry must carry a valid stop-loss; if placing the exchange SL fails, the engine immediately market-closes the position instead of leaving it unprotected.
-3. **Risk-Reducing Trailing Stop-Loss**: Trailing adjustments only tighten risk (raising SL on longs, lowering on shorts) and automatically restore the previous SL if the replacement fails.
-4. **Price-Based Drawdown Take-Profit**: Once price moves `≥ +5%` in favor and pulls back `≥ 40%` from peak, code closes automatically to lock profits—measured on underlying price so leverage doesn't trigger false exits.
-5. **Leverage & Position-Cap Interlock**: Syncs 1–125x leverage on the exchange before entry and hard-caps single-symbol notional value against total equity.
+- **Bring Your Own LLM + ~75% Token Savings**: 8 model slots supporting DeepSeek, OpenAI, Claude, Qwen, local Ollama/vLLM, and more (with primary/fallback failover). Indicators are computed locally so only compact market summaries reach the LLM; strategy edits apply live on the next cycle, and a dedicated **Dry-Run** test view lets you validate live prompts and AI decisions without placing orders.
+- **Full Position Management & Trade Memory**: Supports opening, scaling in (`add_*`), partial profit-taking (`reduce_*`) with breakeven stop moves, and trailing stop-losses. Each position pins its entry thesis and rolling cycle notes while deliberately hiding past PnL so the AI never tilts or loses context.
+- **Keyless Market Intelligence (Zero API Keys)**: Built-in multi-TF order flow, spot-vs-perp divergence, multi-exchange live liquidations, cross-exchange funding & basis, 30-day volume profile, Deribit options data, and macro context (`QQQ`, `DXY`, `VIX`, `US10Y`, `BTC.D`)—all toggleable in Strategy Studio.
+- **Hourly ML Short Pool Radar**: Switch between fixed watchlists, an hourly 180-day `4h → 48h` Meta-LGBM short radar, or hybrid mode—complete with `FundGuard` to skip extreme 1h negative-funding traps.
+- **Code-Enforced Hard Risk Controls**: Interlocked leverage & single-coin notional caps, mandatory exchange stop-losses on opens and scaling (auto market-closes unprotected exposure if SL placement fails), risk-reducing trailing stops, re-entry cooldowns, and price-based drawdown take-profit.
+- **Clean Incremental Sync & Trader Isolation**: Resumes cleanly from the last recorded fill across restarts without dragging in old account history; each trader's ledger and config stay isolated and delete cleanly.
 
 ---
 
