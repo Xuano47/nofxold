@@ -28,7 +28,7 @@ If this project helps your live trading, tips toward ongoing maintenance are muc
 ### Option A: Windows Portable Executable (`nofxold.exe`) (Recommended for Windows Desktop — Zero Setup)
 
 - **Download**: Grab the latest `nofxold.exe` from [GitHub Releases](https://github.com/Xuano47/nofxold/releases/latest) (optional checksum check via `nofxold.exe.sha256`).
-- **Launch**: Put `nofxold.exe` in a clean English folder (like `D:\nofxold\`—avoid drive roots or paths with spaces/non-ASCII characters) and **double-click**.
+- **Launch**: Put `nofxold.exe` in a clean English folder (like `D:\bunny\`—avoid drive roots or paths with spaces/non-ASCII characters) and **double-click**.
 - **First Run**: Automatically creates its local config (`.env`) and database (`data/data.db`) in the same folder, then opens `http://127.0.0.1:3000` in your browser.
 - **Stop**: Click **Stop** on running traders in the WebUI first, then **right-click the `nofxold` tray icon → Exit**.
 - **Upgrade**: Exit from the system tray and overwrite `nofxold.exe` with the new version (`.env` and your database stay untouched).
