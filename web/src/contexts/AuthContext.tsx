@@ -27,10 +27,6 @@ interface AuthContextType {
     password: string,
     betaCode?: string
   ) => Promise<{ success: boolean; message?: string }>
-  resetPassword: (
-    email: string,
-    newPassword: string
-  ) => Promise<{ success: boolean; message?: string }>
   logout: () => void
   isLoading: boolean
 }
@@ -285,39 +281,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-  const resetPassword = async (email: string, newPassword: string) => {
-    try {
-      const response = await fetch('/api/reset-password', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          email,
-          new_password: newPassword,
-        }),
-      })
-
-      const data = await response.json()
-
-      if (response.ok) {
-        return { success: true, message: data.message }
-      } else {
-        return { success: false, message: data.error }
-      }
-    } catch (error) {
-      return {
-        success: false,
-        message: pickLang(getSavedLanguage(), {
-          zh: '密码重置失败，请重试',
-          en: 'Password reset failed, please try again',
-          ja: 'パスワードのリセットに失敗しました。再度お試しください',
-          ko: '비밀번호 재설정에 실패했습니다. 다시 시도해 주세요',
-        }),
-      }
-    }
-  }
-
   const logout = () => {
     const savedToken = localStorage.getItem('auth_token')
     if (savedToken) {
@@ -342,7 +305,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         login,
         loginAdmin,
         register,
-        resetPassword,
         logout,
         isLoading,
       }}

@@ -7,7 +7,6 @@ import { TraderDashboardPage } from './pages/TraderDashboardPage'
 import { AITradersPage } from './components/AITradersPage'
 import { LoginPage } from './components/LoginPage'
 import { RegisterPage } from './components/RegisterPage'
-import { ResetPasswordPage } from './components/ResetPasswordPage'
 import { CompetitionPage } from './components/CompetitionPage'
 import { LandingPage } from './pages/LandingPage'
 import { StrategyStudioPage } from './pages/StrategyStudioPage'
@@ -311,14 +310,6 @@ function App() {
   }
   if (route === '/register') {
     return <RegisterPage />
-  }
-  if (route === '/faq') {
-    window.history.replaceState({}, '', '/')
-    window.dispatchEvent(new PopStateEvent('popstate'))
-    return null
-  }
-  if (route === '/reset-password') {
-    return <ResetPasswordPage />
   }
   // Show landing page for root route
   if (route === '/' || route === '') {

@@ -13,9 +13,8 @@ import (
 
 // Store unified data storage interface
 type Store struct {
-	gdb    *gorm.DB  // GORM database connection
-	db     *sql.DB   // Legacy sql.DB for backward compatibility
-	driver *DBDriver // Database driver for abstraction (legacy)
+	gdb *gorm.DB // GORM database connection
+	db  *sql.DB  // Legacy sql.DB for backward compatibility
 
 	// Sub-stores (lazy initialization)
 	user     *UserStore
@@ -267,9 +266,6 @@ func (s *Store) Order() *OrderStore {
 
 // Close closes database connection
 func (s *Store) Close() error {
-	if s.driver != nil {
-		return s.driver.Close()
-	}
 	if s.db != nil {
 		return s.db.Close()
 	}
@@ -281,16 +277,8 @@ func (s *Store) GormDB() *gorm.DB {
 	return s.gdb
 }
 
-// Driver returns database driver for abstraction (legacy)
-func (s *Store) Driver() *DBDriver {
-	return s.driver
-}
-
 // DBType returns current database type
 func (s *Store) DBType() DBType {
-	if s.driver != nil {
-		return s.driver.Type
-	}
 	// Detect from GORM dialector
 	if s.gdb != nil {
 		switch s.gdb.Dialector.Name() {
@@ -301,11 +289,6 @@ func (s *Store) DBType() DBType {
 		}
 	}
 	return DBTypeSQLite
-}
-
-// q converts query placeholders for current database type (legacy helper)
-func (s *Store) q(query string) string {
-	return convertQuery(query, s.DBType())
 }
 
 // DB gets underlying database connection (for legacy code compatibility)
