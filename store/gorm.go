@@ -10,6 +10,26 @@ import (
 	"gorm.io/gorm/logger"
 )
 
+// DBType represents database type
+type DBType string
+
+const (
+	DBTypeSQLite   DBType = "sqlite"
+	DBTypePostgres DBType = "postgres"
+)
+
+// DBConfig database configuration
+type DBConfig struct {
+	Type     DBType // sqlite or postgres
+	Path     string // SQLite file path (for sqlite)
+	Host     string // PostgreSQL host (for postgres)
+	Port     int    // PostgreSQL port (for postgres)
+	User     string // PostgreSQL user (for postgres)
+	Password string // PostgreSQL password (for postgres)
+	DBName   string // PostgreSQL database name (for postgres)
+	SSLMode  string // PostgreSQL SSL mode (for postgres)
+}
+
 // GormDB is the global GORM database connection
 var gormDB *gorm.DB
 
@@ -80,7 +100,6 @@ func InitGormPostgres(host string, port int, user, password, dbname, sslmode str
 }
 
 // InitGormWithConfig initializes GORM with provided configuration
-// Uses DBConfig from driver.go
 func InitGormWithConfig(cfg DBConfig) (*gorm.DB, error) {
 	switch cfg.Type {
 	case DBTypeSQLite:

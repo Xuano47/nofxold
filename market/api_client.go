@@ -6,7 +6,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"nofx/hook"
 	"strconv"
 	"time"
 )
@@ -22,12 +21,6 @@ type APIClient struct {
 func NewAPIClient() *APIClient {
 	client := &http.Client{
 		Timeout: 30 * time.Second,
-	}
-
-	hookRes := hook.HookExec[hook.SetHttpClientResult](hook.SET_HTTP_CLIENT, client)
-	if hookRes != nil && hookRes.Error() == nil {
-		log.Printf("Using HTTP client set by Hook")
-		client = hookRes.GetResult()
 	}
 
 	return &APIClient{

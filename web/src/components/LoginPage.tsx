@@ -186,15 +186,6 @@ export function LoginPage() {
                         {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                       </button>
                     </div>
-                    <div className="text-right mt-2">
-                      <button
-                        type="button"
-                        onClick={() => window.location.href = '/reset-password'}
-                        className="text-xs text-slate-500 hover:text-blue-600 transition-colors font-medium"
-                      >
-                        {t('forgotPassword', language)}
-                      </button>
-                    </div>
                   </div>
                 </div>
 

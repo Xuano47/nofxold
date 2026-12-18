@@ -28,7 +28,11 @@ var errBinanceSymbolNotListed = errors.New("symbol not listed on binance")
 // failing request on every trading cycle. symbol -> time.Time (last check).
 var unlistedSymbolCache sync.Map
 
-const unlistedSymbolTTL = time.Hour
+const (
+	unlistedSymbolTTL       = time.Hour
+	binanceFuturesKlinesURL = "https://fapi.binance.com/fapi/v1/klines"
+	binanceMaxKlineLimit    = 1500
+)
 
 var binanceKlineClient = &http.Client{Timeout: 15 * time.Second}
 

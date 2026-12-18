@@ -178,21 +178,6 @@ func (s *PositionStore) Create(pos *TraderPosition) error {
 	return s.db.Create(pos).Error
 }
 
-// ClosePosition closes position
-func (s *PositionStore) ClosePosition(id int64, exitPrice float64, exitOrderID string, realizedPnL float64, fee float64, closeReason string) error {
-	nowMs := time.Now().UTC().UnixMilli()
-	return s.db.Model(&TraderPosition{}).Where("id = ?", id).Updates(map[string]interface{}{
-		"exit_price":   exitPrice,
-		"exit_order_id": exitOrderID,
-		"exit_time":    nowMs,
-		"realized_pnl": realizedPnL,
-		"fee":          fee,
-		"status":       "CLOSED",
-		"close_reason": closeReason,
-		"updated_at":   nowMs,
-	}).Error
-}
-
 // UpdatePositionQuantityAndPrice updates position quantity and recalculates entry price
 func (s *PositionStore) UpdatePositionQuantityAndPrice(id int64, addQty float64, addPrice float64, addFee float64) error {
 	var pos TraderPosition
@@ -344,11 +329,6 @@ func (s *PositionStore) ClosePositionFully(id int64, exitPrice float64, exitOrde
 	}).Error
 }
 
-// DeleteAllOpenPositions deletes all OPEN positions for a trader
-func (s *PositionStore) DeleteAllOpenPositions(traderID string) error {
-	return s.db.Where("trader_id = ? AND status = ?", traderID, "OPEN").Delete(&TraderPosition{}).Error
-}
-
 // GetOpenPositions gets all open positions
 func (s *PositionStore) GetOpenPositions(traderID string) ([]*TraderPosition, error) {
 	var positions []*TraderPosition
@@ -412,24 +392,6 @@ func (s *PositionStore) GetClosedPositions(traderID string, limit int) ([]*Trade
 		Find(&positions).Error
 	if err != nil {
 		return nil, fmt.Errorf("failed to query closed positions: %w", err)
-	}
-
-	for _, pos := range positions {
-		if pos.EntryQuantity == 0 {
-			pos.EntryQuantity = pos.Quantity
-		}
-	}
-	return positions, nil
-}
-
-// GetAllOpenPositions gets all traders' open positions
-func (s *PositionStore) GetAllOpenPositions() ([]*TraderPosition, error) {
-	var positions []*TraderPosition
-	err := s.db.Where("status = ?", "OPEN").
-		Order("trader_id, entry_time DESC").
-		Find(&positions).Error
-	if err != nil {
-		return nil, fmt.Errorf("failed to query all open positions: %w", err)
 	}
 
 	for _, pos := range positions {
@@ -1100,124 +1062,6 @@ func (s *PositionStore) GetOpenPositionByExchangePositionID(exchangeID, exchange
 	return &pos, nil
 }
 
-// ClosedPnLRecord represents a closed position record from exchange
-// All time fields use int64 millisecond timestamps (UTC)
-type ClosedPnLRecord struct {
-	Symbol      string
-	Side        string
-	EntryPrice  float64
-	ExitPrice   float64
-	Quantity    float64
-	RealizedPnL float64
-	Fee         float64
-	Leverage    int
-	EntryTime   int64 // Unix milliseconds UTC
-	ExitTime    int64 // Unix milliseconds UTC
-	OrderID     string
-	CloseType   string
-	ExchangeID  string
-}
-
-// CreateFromClosedPnL creates a closed position record from exchange data
-func (s *PositionStore) CreateFromClosedPnL(traderID, exchangeID, exchangeType string, record *ClosedPnLRecord) (bool, error) {
-	if record.Symbol == "" {
-		return false, nil
-	}
-
-	side := strings.ToUpper(record.Side)
-	if side == "LONG" || side == "BUY" {
-		side = "LONG"
-	} else if side == "SHORT" || side == "SELL" {
-		side = "SHORT"
-	} else {
-		return false, nil
-	}
-
-	if record.Quantity <= 0 || record.ExitPrice <= 0 || record.EntryPrice <= 0 {
-		return false, nil
-	}
-
-	exchangePositionID := record.ExchangeID
-	if exchangePositionID == "" {
-		exchangePositionID = fmt.Sprintf("%s_%s_%d_%.8f", record.Symbol, side, record.ExitTime, record.RealizedPnL)
-	}
-
-	exists, err := s.ExistsWithExchangePositionID(exchangeID, exchangePositionID)
-	if err != nil {
-		return false, err
-	}
-	if exists {
-		return false, nil
-	}
-
-	exitTimeMs := record.ExitTime
-	entryTimeMs := record.EntryTime
-
-	// Validate timestamps (must be after year 2000 = ~946684800000 ms)
-	minValidTime := int64(946684800000) // 2000-01-01 UTC in milliseconds
-	if exitTimeMs < minValidTime {
-		return false, nil
-	}
-	if entryTimeMs < minValidTime {
-		entryTimeMs = exitTimeMs
-	}
-	if entryTimeMs > exitTimeMs {
-		entryTimeMs = exitTimeMs
-	}
-
-	nowMs := time.Now().UTC().UnixMilli()
-	pos := &TraderPosition{
-		TraderID:           traderID,
-		ExchangeID:         exchangeID,
-		ExchangeType:       exchangeType,
-		ExchangePositionID: exchangePositionID,
-		Symbol:             record.Symbol,
-		Side:               side,
-		Quantity:           record.Quantity,
-		EntryQuantity:      record.Quantity,
-		EntryPrice:         record.EntryPrice,
-		EntryTime:          entryTimeMs,
-		ExitPrice:          record.ExitPrice,
-		ExitOrderID:        record.OrderID,
-		ExitTime:           exitTimeMs,
-		RealizedPnL:        record.RealizedPnL,
-		Fee:                record.Fee,
-		Leverage:           record.Leverage,
-		Status:             "CLOSED",
-		CloseReason:        record.CloseType,
-		Source:             "sync",
-		CreatedAt:          nowMs,
-		UpdatedAt:          nowMs,
-	}
-
-	err = s.db.Create(pos).Error
-	if err != nil {
-		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
-			return false, nil
-		}
-		return false, fmt.Errorf("failed to create position from closed PnL: %w", err)
-	}
-
-	return true, nil
-}
-
-// GetLastClosedPositionTime gets the most recent exit time (Unix ms)
-func (s *PositionStore) GetLastClosedPositionTime(traderID string) (int64, error) {
-	var pos TraderPosition
-	err := s.db.Where("trader_id = ? AND status = ? AND exit_time > 0", traderID, "CLOSED").
-		Order("exit_time DESC").
-		First(&pos).Error
-
-	if err == gorm.ErrRecordNotFound || pos.ExitTime == 0 {
-		return time.Now().UTC().Add(-30 * 24 * time.Hour).UnixMilli(), nil
-	}
-	if err != nil {
-		return 0, fmt.Errorf("failed to get last closed position time: %w", err)
-	}
-
-	return pos.ExitTime, nil
-}
-
 // CreateOpenPosition creates an open position
 func (s *PositionStore) CreateOpenPosition(pos *TraderPosition) error {
 	if pos.ExchangePositionID != "" && pos.ExchangeID != "" {
@@ -1263,37 +1107,4 @@ func (s *PositionStore) CreateOpenPosition(pos *TraderPosition) error {
 	}
 
 	return nil
-}
-
-// ClosePositionWithAccurateData closes a position with accurate data from exchange
-// exitTimeMs is Unix milliseconds UTC
-func (s *PositionStore) ClosePositionWithAccurateData(id int64, exitPrice float64, exitOrderID string, exitTimeMs int64, realizedPnL float64, fee float64, closeReason string) error {
-	return s.db.Model(&TraderPosition{}).Where("id = ?", id).Updates(map[string]interface{}{
-		"exit_price":    exitPrice,
-		"exit_order_id": exitOrderID,
-		"exit_time":     exitTimeMs,
-		"realized_pnl":  realizedPnL,
-		"fee":           fee,
-		"status":        "CLOSED",
-		"close_reason":  closeReason,
-		"updated_at":    time.Now().UTC().UnixMilli(),
-	}).Error
-}
-
-// SyncClosedPositions syncs closed positions from exchange
-func (s *PositionStore) SyncClosedPositions(traderID, exchangeID, exchangeType string, records []ClosedPnLRecord) (int, int, error) {
-	created, skipped := 0, 0
-	for _, record := range records {
-		rec := record
-		wasCreated, err := s.CreateFromClosedPnL(traderID, exchangeID, exchangeType, &rec)
-		if err != nil {
-			return created, skipped, fmt.Errorf("failed to sync position: %w", err)
-		}
-		if wasCreated {
-			created++
-		} else {
-			skipped++
-		}
-	}
-	return created, skipped, nil
 }
