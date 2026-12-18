@@ -15,27 +15,16 @@ import (
 	"github.com/adshao/go-binance/v2/futures"
 )
 
-// getBrOrderID generates unique order ID (for futures contracts)
-// Format: x-{BR_ID}{TIMESTAMP}{RANDOM}
-// Futures limit is 32 characters, use this limit consistently
-// Uses nanosecond timestamp + random number to ensure global uniqueness (collision probability < 10^-20)
-func getBrOrderID() string {
-	brID := "KzrpZaP9" // Futures br ID
-
-	// Calculate available space: 32 - len("x-KzrpZaP9") = 32 - 11 = 21 characters
-	// Allocation: 13-digit timestamp + 8-digit random = 21 characters (perfect utilization)
+// genClientOrderID generates a neutral unique client order ID for futures orders.
+// Futures limit is 32 characters; uses nanosecond timestamp + random hex suffix.
+func genClientOrderID() string {
 	timestamp := time.Now().UnixNano() % 10000000000000 // 13-digit nanosecond timestamp
 
-	// Generate 4-byte random number (8 hex digits)
 	randomBytes := make([]byte, 4)
 	rand.Read(randomBytes)
 	randomHex := hex.EncodeToString(randomBytes)
 
-	// Format: x-KzrpZaP9{13-digit timestamp}{8-digit random}
-	// Example: x-KzrpZaP91234567890123abcdef12 (exactly 31 characters)
-	orderID := fmt.Sprintf("x-%s%d%s", brID, timestamp, randomHex)
-
-	// Ensure not exceeding 32-character limit (theoretically exactly 31 characters)
+	orderID := fmt.Sprintf("bt-%d%s", timestamp, randomHex)
 	if len(orderID) > 32 {
 		orderID = orderID[:32]
 	}
@@ -363,7 +352,7 @@ func (t *FuturesTrader) OpenLong(symbol string, quantity float64, leverage int) 
 		PositionSide(futures.PositionSideTypeLong).
 		Type(futures.OrderTypeMarket).
 		Quantity(quantityStr).
-		NewClientOrderID(getBrOrderID()).
+		NewClientOrderID(genClientOrderID()).
 		Do(context.Background())
 
 	if err != nil {
@@ -420,7 +409,7 @@ func (t *FuturesTrader) OpenShort(symbol string, quantity float64, leverage int)
 		PositionSide(futures.PositionSideTypeShort).
 		Type(futures.OrderTypeMarket).
 		Quantity(quantityStr).
-		NewClientOrderID(getBrOrderID()).
+		NewClientOrderID(genClientOrderID()).
 		Do(context.Background())
 
 	if err != nil {
@@ -474,7 +463,7 @@ func (t *FuturesTrader) CloseLong(symbol string, quantity float64) (map[string]i
 		PositionSide(futures.PositionSideTypeLong).
 		Type(futures.OrderTypeMarket).
 		Quantity(quantityStr).
-		NewClientOrderID(getBrOrderID()).
+		NewClientOrderID(genClientOrderID()).
 		Do(context.Background())
 
 	if err != nil {
@@ -531,7 +520,7 @@ func (t *FuturesTrader) CloseShort(symbol string, quantity float64) (map[string]
 		PositionSide(futures.PositionSideTypeShort).
 		Type(futures.OrderTypeMarket).
 		Quantity(quantityStr).
-		NewClientOrderID(getBrOrderID()).
+		NewClientOrderID(genClientOrderID()).
 		Do(context.Background())
 
 	if err != nil {
@@ -904,7 +893,7 @@ func (t *FuturesTrader) SetStopLoss(symbol string, positionSide string, quantity
 		TriggerPrice(fmt.Sprintf("%.8f", stopPrice)).
 		WorkingType(futures.WorkingTypeContractPrice).
 		ClosePosition(true).
-		ClientAlgoId(getBrOrderID()).
+		ClientAlgoId(genClientOrderID()).
 		Do(context.Background())
 
 	if err != nil {
@@ -938,7 +927,7 @@ func (t *FuturesTrader) SetTakeProfit(symbol string, positionSide string, quanti
 		TriggerPrice(fmt.Sprintf("%.8f", takeProfitPrice)).
 		WorkingType(futures.WorkingTypeContractPrice).
 		ClosePosition(true).
-		ClientAlgoId(getBrOrderID()).
+		ClientAlgoId(genClientOrderID()).
 		Do(context.Background())
 
 	if err != nil {

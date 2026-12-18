@@ -402,15 +402,16 @@ func TestCalculatePositionSize(t *testing.T) {
 	}
 }
 
-// TestGetBrOrderID tests order ID generation
-func TestGetBrOrderID(t *testing.T) {
+// TestGenClientOrderID tests neutral client order ID generation
+func TestGenClientOrderID(t *testing.T) {
 	// Test 3 times to ensure each generated ID is unique
 	ids := make(map[string]bool)
 	for i := 0; i < 3; i++ {
-		id := getBrOrderID()
+		id := genClientOrderID()
 
 		// Check format
-		assert.True(t, strings.HasPrefix(id, "x-KzrpZaP9"), "order ID should start with x-KzrpZaP9")
+		assert.True(t, strings.HasPrefix(id, "bt-"), "order ID should start with bt-")
+		assert.False(t, strings.HasPrefix(id, "x-"), "order ID must not carry an x- broker prefix")
 
 		// Check length (should be <= 32)
 		assert.LessOrEqual(t, len(id), 32, "order ID length should not exceed 32 characters")

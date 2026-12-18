@@ -41,7 +41,6 @@ type GateTrader struct {
 // NewGateTrader creates a new Gate trader instance
 func NewGateTrader(apiKey, secretKey string) *GateTrader {
 	config := gateapi.NewConfiguration()
-	config.AddDefaultHeader("X-Gate-Channel-Id", "nofx")
 	client := gateapi.NewAPIClient(config)
 
 	ctx := context.WithValue(context.Background(),
@@ -315,7 +314,7 @@ func (t *GateTrader) OpenLong(symbol string, quantity float64, leverage int) (ma
 		Size:     size, // Positive for long
 		Price:    "0",  // Market order
 		Tif:      "ioc",
-		Text:     "t-nofx",
+		Text:     "t-bt",
 	}
 
 	logger.Infof("  [Gate] OpenLong: symbol=%s, size=%d, leverage=%d", symbol, size, leverage)
@@ -372,7 +371,7 @@ func (t *GateTrader) OpenShort(symbol string, quantity float64, leverage int) (m
 		Size:     -size, // Negative for short
 		Price:    "0",   // Market order
 		Tif:      "ioc",
-		Text:     "t-nofx",
+		Text:     "t-bt",
 	}
 
 	logger.Infof("  [Gate] OpenShort: symbol=%s, size=%d, leverage=%d", symbol, -size, leverage)
@@ -441,7 +440,7 @@ func (t *GateTrader) CloseLong(symbol string, quantity float64) (map[string]inte
 		Price:      "0",
 		Tif:        "ioc",
 		ReduceOnly: true,
-		Text:       "t-nofx-close",
+		Text:       "t-bt-close",
 	}
 
 	logger.Infof("  [Gate] CloseLong: symbol=%s, size=%d", symbol, -size)
@@ -518,7 +517,7 @@ func (t *GateTrader) CloseShort(symbol string, quantity float64) (map[string]int
 		Price:      "0",
 		Tif:        "ioc",
 		ReduceOnly: true,
-		Text:       "t-nofx-close",
+		Text:       "t-bt-close",
 	}
 
 	logger.Infof("  [Gate] CloseShort: symbol=%s, size=%d", symbol, size)

@@ -239,10 +239,6 @@ func (t *BitgetTrader) doRequest(method, path string, body interface{}) ([]byte,
 	req.Header.Set("ACCESS-PASSPHRASE", t.passphrase)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("locale", "en-US")
-	// Channel code only for order endpoints
-	if strings.Contains(path, "/order/") {
-		req.Header.Set("X-CHANNEL-API-CODE", "7fygt")
-	}
 
 	resp, err := t.httpClient.Do(req)
 	if err != nil {
