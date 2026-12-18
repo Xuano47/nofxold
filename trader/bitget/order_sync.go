@@ -26,6 +26,7 @@ type BitgetTrade struct {
 	ExecTime    time.Time
 	ProfitLoss  float64
 	OrderType   string
+	TradeSide   string // buy_single, sell_single, reduce_buy_single, reduce_sell_single, open, close
 	OrderAction string // open_long, open_short, close_long, close_short
 }
 
@@ -104,31 +105,45 @@ func (t *BitgetTrader) GetTrades(startTime time.Time, limit int) ([]BitgetTrade,
 			feeAsset = fill.FeeDetail[0].FeeCoin
 		}
 
-		// Determine order action based on side and tradeSide
-		// Bitget one-way mode: buy_single (open long), sell_single (close long)
-		// Bitget hedge mode: open + buy = open_long, close + sell = close_long
+		// Determine initial order action from side, tradeSide, and realized PnL.
+		// One-way buy_single/sell_single can open or close depending on current position state,
+		// so SyncOrdersFromBitget refines those chronologically via resolveOneWayBitgetLegs.
 		orderAction := "open_long"
 		side := strings.ToLower(fill.Side)
 		tradeSide := strings.ToLower(fill.TradeSide)
 
-		// One-way position mode (buy_single/sell_single)
-		if tradeSide == "buy_single" {
-			orderAction = "open_long"
-		} else if tradeSide == "sell_single" {
+		switch tradeSide {
+		case "reduce_buy_single":
+			orderAction = "close_short"
+		case "reduce_sell_single":
 			orderAction = "close_long"
-		} else if tradeSide == "open" {
-			// Hedge mode: open
+		case "buy_single":
+			if profit != 0 {
+				orderAction = "close_short"
+			} else {
+				orderAction = "open_long"
+			}
+		case "sell_single":
+			if profit != 0 {
+				orderAction = "close_long"
+			} else {
+				orderAction = "open_short"
+			}
+		case "open":
 			if side == "buy" {
 				orderAction = "open_long"
 			} else {
 				orderAction = "open_short"
 			}
-		} else if tradeSide == "close" {
-			// Hedge mode: close
+		case "close":
 			if side == "sell" {
 				orderAction = "close_long"
 			} else {
 				orderAction = "close_short"
+			}
+		default:
+			if side == "sell" {
+				orderAction = "open_short"
 			}
 		}
 
@@ -144,6 +159,7 @@ func (t *BitgetTrader) GetTrades(startTime time.Time, limit int) ([]BitgetTrade,
 			ExecTime:    time.UnixMilli(cTime).UTC(),
 			ProfitLoss:  profit,
 			OrderType:   "MARKET",
+			TradeSide:   tradeSide,
 			OrderAction: orderAction,
 		}
 
@@ -151,6 +167,124 @@ func (t *BitgetTrader) GetTrades(startTime time.Time, limit int) ([]BitgetTrade,
 	}
 
 	return trades, nil
+}
+
+type bitgetTradeLeg struct {
+	OrderAction  string
+	PositionSide string
+	Qty          float64
+	Fee          float64
+	ProfitLoss   float64
+}
+
+func resolveOneWayBitgetLegs(trade BitgetTrade, openLongQty, openShortQty float64) []bitgetTradeLeg {
+	if trade.TradeSide != "buy_single" && trade.TradeSide != "sell_single" {
+		posSide := "LONG"
+		if strings.Contains(trade.OrderAction, "short") {
+			posSide = "SHORT"
+		}
+		return []bitgetTradeLeg{{
+			OrderAction:  trade.OrderAction,
+			PositionSide: posSide,
+			Qty:          trade.FillQty,
+			Fee:          trade.Fee,
+			ProfitLoss:   trade.ProfitLoss,
+		}}
+	}
+
+	const qtyTol = 0.0001
+	if trade.TradeSide == "sell_single" {
+		if openLongQty > qtyTol {
+			if trade.FillQty > openLongQty+qtyTol {
+				leg1Fee := trade.Fee * (openLongQty / trade.FillQty)
+				return []bitgetTradeLeg{
+					{
+						OrderAction:  "close_long",
+						PositionSide: "LONG",
+						Qty:          openLongQty,
+						Fee:          leg1Fee,
+						ProfitLoss:   trade.ProfitLoss,
+					},
+					{
+						OrderAction:  "open_short",
+						PositionSide: "SHORT",
+						Qty:          trade.FillQty - openLongQty,
+						Fee:          trade.Fee - leg1Fee,
+						ProfitLoss:   0,
+					},
+				}
+			}
+			return []bitgetTradeLeg{{
+				OrderAction:  "close_long",
+				PositionSide: "LONG",
+				Qty:          trade.FillQty,
+				Fee:          trade.Fee,
+				ProfitLoss:   trade.ProfitLoss,
+			}}
+		}
+		if trade.ProfitLoss != 0 {
+			return []bitgetTradeLeg{{
+				OrderAction:  "close_long",
+				PositionSide: "LONG",
+				Qty:          trade.FillQty,
+				Fee:          trade.Fee,
+				ProfitLoss:   trade.ProfitLoss,
+			}}
+		}
+		return []bitgetTradeLeg{{
+			OrderAction:  "open_short",
+			PositionSide: "SHORT",
+			Qty:          trade.FillQty,
+			Fee:          trade.Fee,
+			ProfitLoss:   trade.ProfitLoss,
+		}}
+	}
+
+	// buy_single
+	if openShortQty > qtyTol {
+		if trade.FillQty > openShortQty+qtyTol {
+			leg1Fee := trade.Fee * (openShortQty / trade.FillQty)
+			return []bitgetTradeLeg{
+				{
+					OrderAction:  "close_short",
+					PositionSide: "SHORT",
+					Qty:          openShortQty,
+					Fee:          leg1Fee,
+					ProfitLoss:   trade.ProfitLoss,
+				},
+				{
+					OrderAction:  "open_long",
+					PositionSide: "LONG",
+					Qty:          trade.FillQty - openShortQty,
+					Fee:          trade.Fee - leg1Fee,
+					ProfitLoss:   0,
+				},
+			}
+		}
+		return []bitgetTradeLeg{{
+			OrderAction:  "close_short",
+			PositionSide: "SHORT",
+			Qty:          trade.FillQty,
+			Fee:          trade.Fee,
+			ProfitLoss:   trade.ProfitLoss,
+		}}
+	}
+	if trade.ProfitLoss != 0 {
+		return []bitgetTradeLeg{{
+			OrderAction:  "close_short",
+			PositionSide: "SHORT",
+			Qty:          trade.FillQty,
+			Fee:          trade.Fee,
+			ProfitLoss:   trade.ProfitLoss,
+		}}
+	}
+	return []bitgetTradeLeg{{
+		OrderAction:  "open_long",
+		PositionSide: "LONG",
+		Qty:          trade.FillQty,
+		Fee:          trade.Fee,
+		ProfitLoss:   trade.ProfitLoss,
+	}}
 }
 
 // SyncOrdersFromBitget syncs Bitget exchange order history to local database
@@ -177,7 +311,11 @@ func (t *BitgetTrader) SyncOrdersFromBitget(traderID string, exchangeID string, 
 
 	// Sort trades by time ASC (oldest first) for proper position building
 	sort.Slice(trades, func(i, j int) bool {
-		return trades[i].ExecTime.UnixMilli() < trades[j].ExecTime.UnixMilli()
+		ti, tj := trades[i].ExecTime.UnixMilli(), trades[j].ExecTime.UnixMilli()
+		if ti != tj {
+			return ti < tj
+		}
+		return trades[i].TradeID < trades[j].TradeID
 	})
 
 	// Process trades one by one (no transaction to avoid deadlock)
@@ -196,11 +334,16 @@ func (t *BitgetTrader) SyncOrdersFromBitget(traderID string, exchangeID string, 
 		// Normalize symbol
 		symbol := market.Normalize(trade.Symbol)
 
-		// Determine position side from order action
-		positionSide := "LONG"
-		if strings.Contains(trade.OrderAction, "short") {
-			positionSide = "SHORT"
+		var openLongQty, openShortQty float64
+		if openLongPos, lerr := positionStore.GetOpenPositionBySymbol(traderID, symbol, "LONG"); lerr == nil && openLongPos != nil {
+			openLongQty = openLongPos.Quantity
 		}
+		if openShortPos, serr := positionStore.GetOpenPositionBySymbol(traderID, symbol, "SHORT"); serr == nil && openShortPos != nil {
+			openShortQty = openShortPos.Quantity
+		}
+
+		legs := resolveOneWayBitgetLegs(trade, openLongQty, openShortQty)
+		orderAction := legs[0].OrderAction
 
 		// Normalize side for storage
 		side := strings.ToUpper(trade.Side)
@@ -216,7 +359,7 @@ func (t *BitgetTrader) SyncOrdersFromBitget(traderID string, exchangeID string, 
 			Side:            side,
 			PositionSide:    "BOTH", // Bitget uses one-way position mode
 			Type:            trade.OrderType,
-			OrderAction:     trade.OrderAction,
+			OrderAction:     orderAction,
 			Quantity:        trade.FillQty,
 			Price:           trade.FillPrice,
 			Status:          "FILLED",
@@ -259,20 +402,22 @@ func (t *BitgetTrader) SyncOrdersFromBitget(traderID string, exchangeID string, 
 		}
 
 		// Create/update position record using PositionBuilder
-		if err := posBuilder.ProcessTrade(
-			traderID, exchangeID, exchangeType,
-			symbol, positionSide, trade.OrderAction,
-			trade.FillQty, trade.FillPrice, trade.Fee, trade.ProfitLoss,
-			execTimeMs, trade.TradeID,
-		); err != nil {
-			logger.Infof("  ⚠️ Failed to sync position for trade %s: %v", trade.TradeID, err)
-		} else {
-			logger.Infof("  📍 Position updated for trade: %s (action: %s, qty: %.6f)", trade.TradeID, trade.OrderAction, trade.FillQty)
+		for _, leg := range legs {
+			if err := posBuilder.ProcessTrade(
+				traderID, exchangeID, exchangeType,
+				symbol, leg.PositionSide, leg.OrderAction,
+				leg.Qty, trade.FillPrice, leg.Fee, leg.ProfitLoss,
+				execTimeMs, trade.TradeID,
+			); err != nil {
+				logger.Infof("  ⚠️ Failed to sync position for trade %s (%s): %v", trade.TradeID, leg.OrderAction, err)
+			} else {
+				logger.Infof("  📍 Position updated for trade: %s (action: %s, side: %s, qty: %.6f)", trade.TradeID, leg.OrderAction, leg.PositionSide, leg.Qty)
+			}
 		}
 
 		syncedCount++
 		logger.Infof("  ✅ Synced trade: %s %s %s qty=%.6f price=%.6f pnl=%.2f fee=%.6f action=%s",
-			trade.TradeID, symbol, side, trade.FillQty, trade.FillPrice, trade.ProfitLoss, trade.Fee, trade.OrderAction)
+			trade.TradeID, symbol, side, trade.FillQty, trade.FillPrice, trade.ProfitLoss, trade.Fee, orderAction)
 	}
 
 	logger.Infof("✅ Bitget order sync completed: %d new trades synced", syncedCount)
