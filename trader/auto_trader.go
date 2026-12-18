@@ -2224,8 +2224,8 @@ func findProtectionPrices(orders []OpenOrder, side string) (sl, tp float64) {
 		if o.StopPrice <= 0 {
 			continue
 		}
-		// Empty / BOTH position side (one-way mode) matches any side.
-		if ps := strings.ToUpper(o.PositionSide); ps != "" && ps != "BOTH" && !strings.EqualFold(ps, side) {
+		// Empty / BOTH / NET position side (one-way mode) matches any side.
+		if ps := strings.ToUpper(o.PositionSide); ps != "" && ps != "BOTH" && ps != "NET" && !strings.EqualFold(ps, side) {
 			continue
 		}
 		t := strings.ToUpper(o.Type)
