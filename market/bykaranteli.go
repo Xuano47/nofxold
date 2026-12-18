@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"nofx/logger"
+	"bunnytrade/logger"
 )
 
 // ByKaranteli API raw response structure

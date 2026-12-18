@@ -6,11 +6,11 @@ import (
 	"io"
 	"math"
 	"net/http"
-	"nofx/logger"
-	"nofx/market"
-	"nofx/mcp"
-	"nofx/security"
-	"nofx/store"
+	"bunnytrade/logger"
+	"bunnytrade/market"
+	"bunnytrade/mcp"
+	"bunnytrade/security"
+	"bunnytrade/store"
 	"os"
 	"regexp"
 	"strings"
@@ -293,6 +293,19 @@ func GetFullDecisionWithStrategy(ctx *Context, mcpClient mcp.AIClient, engine *S
 // ============================================================================
 // Market Data Fetching
 // ============================================================================
+
+// FetchMarketDataWithStrategy fetches the full production multi-timeframe and enrichment market data
+// (Order Flow, Spot/Perp, Liq Flow, Liquidation Map, 1D Context/VP/RV, Options, Macro) for dry-run testing.
+func FetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
+	if ctx == nil {
+		return fmt.Errorf("context is nil")
+	}
+	if engine == nil {
+		defaultConfig := store.GetDefaultStrategyConfig("en")
+		engine = NewStrategyEngine(&defaultConfig)
+	}
+	return fetchMarketDataWithStrategy(ctx, engine)
+}
 
 // fetchMarketDataWithStrategy fetches market data using strategy config (multiple timeframes)
 func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {

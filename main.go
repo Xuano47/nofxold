@@ -2,15 +2,15 @@ package main
 
 import (
 	"context"
-	"nofx/api"
-	"nofx/auth"
-	"nofx/config"
-	"nofx/crypto"
-	"nofx/logger"
-	"nofx/manager"
-	"nofx/market"
-	"nofx/store"
-	"nofx/telemetry"
+	"bunnytrade/api"
+	"bunnytrade/auth"
+	"bunnytrade/config"
+	"bunnytrade/crypto"
+	"bunnytrade/logger"
+	"bunnytrade/manager"
+	"bunnytrade/market"
+	"bunnytrade/store"
+	"bunnytrade/telemetry"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -28,7 +28,7 @@ func main() {
 	logger.Init(nil)
 
 	logger.Info("╔════════════════════════════════════════════════════════════╗")
-	logger.Info("║           🚀 NOFX - AI-Powered Trading System              ║")
+	logger.Info("║        🚀 Bunny-Trade - AI-Powered Trading System          ║")
 	logger.Info("╚════════════════════════════════════════════════════════════╝")
 
 	// Initialize global configuration (loaded from .env)

@@ -4,11 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"nofx/kernel"
-	"nofx/logger"
-	"nofx/market"
-	"nofx/mcp"
-	"nofx/store"
+	"bunnytrade/kernel"
+	"bunnytrade/logger"
+	"bunnytrade/market"
+	"bunnytrade/mcp"
+	"bunnytrade/store"
 	"os"
 	"time"
 
@@ -342,7 +342,7 @@ func (s *Server) handleStrategyTestRun(c *gin.Context) {
 
 	var req struct {
 		Config        store.StrategyConfig `json:"config" binding:"required"`
-		PromptVariant string               `json:"prompt_variant"`
+		AccountEquity float64              `json:"account_equity"`
 		AIModelID     string               `json:"ai_model_id"`
 		RunRealAI     bool                 `json:"run_real_ai"`
 	}
@@ -352,14 +352,13 @@ func (s *Server) handleStrategyTestRun(c *gin.Context) {
 		return
 	}
 
-	if req.PromptVariant == "" {
-		req.PromptVariant = "balanced"
+	equity := req.AccountEquity
+	if equity <= 0 {
+		equity = 1000.0
 	}
 
-	// Create strategy engine to build prompt
 	engine := kernel.NewStrategyEngine(&req.Config)
 
-	// Get candidate coins
 	candidates, err := engine.GetCandidateCoins()
 	if err != nil {
 		logger.Errorf("[API Error] Failed to get candidate coins: %v", err)
@@ -370,173 +369,136 @@ func (s *Server) handleStrategyTestRun(c *gin.Context) {
 		return
 	}
 
-	// Get timeframe configuration
-	timeframes := req.Config.Indicators.Klines.SelectedTimeframes
-	primaryTimeframe := req.Config.Indicators.Klines.PrimaryTimeframe
-	klineCount := req.Config.Indicators.Klines.PrimaryCount
-
-	// If no timeframes selected, use default values
-	if len(timeframes) == 0 {
-		// Backward compatibility: use primary and longer timeframes
-		if primaryTimeframe != "" {
-			timeframes = append(timeframes, primaryTimeframe)
-		} else {
-			timeframes = append(timeframes, "1h")
-		}
-		if req.Config.Indicators.Klines.LongerTimeframe != "" {
-			timeframes = append(timeframes, req.Config.Indicators.Klines.LongerTimeframe)
-		}
-	}
-	if primaryTimeframe == "" {
-		primaryTimeframe = timeframes[0]
-	}
-	if klineCount <= 0 {
-		klineCount = 30
-	}
-
-	fmt.Printf("📊 Using timeframes: %v, primary: %s, kline count: %d\n", timeframes, primaryTimeframe, klineCount)
-
-	// Get real market data (using multiple timeframes)
-	marketDataMap := make(map[string]*market.Data)
-	for _, coin := range candidates {
-		data, err := market.GetWithTimeframeCounts(coin.Symbol, timeframes, primaryTimeframe, req.Config.Indicators.Klines.CountsByTimeframe, klineCount)
-		if err != nil {
-			// If getting data for a coin fails, log but continue
-			fmt.Printf("⚠️  Failed to get market data for %s: %v\n", coin.Symbol, err)
-			continue
-		}
-		marketDataMap[coin.Symbol] = data
-	}
-
-	// Build real context (for generating User Prompt)
 	testContext := &kernel.Context{
 		CurrentTime:    time.Now().UTC().Format("2006-01-02 15:04:05 UTC"),
 		RuntimeMinutes: 0,
 		CallCount:      1,
 		Account: kernel.AccountInfo{
-			TotalEquity:      1000.0,
-			AvailableBalance: 1000.0,
-			UnrealizedPnL:    0,
-			TotalPnL:         0,
-			TotalPnLPct:      0,
-			MarginUsed:       0,
-			MarginUsedPct:    0,
-			PositionCount:    0,
+			TotalEquity:      equity,
+			AvailableBalance: equity,
 		},
-		Positions:          []kernel.PositionInfo{},
-		CandidateCoins:     candidates,
-		PromptVariant:      req.PromptVariant,
-		MarketDataMap:      marketDataMap,
+		Positions:      []kernel.PositionInfo{},
+		CandidateCoins: candidates,
+		PromptVariant:  "balanced",
+		MarketDataMap:  make(map[string]*market.Data),
 	}
 
-	// Build System Prompt
-	systemPrompt := engine.BuildSystemPrompt(1000.0, req.PromptVariant)
-
-	// Build User Prompt (using real market data)
-	userPrompt := engine.BuildUserPrompt(testContext)
-
-	// If requesting real AI call
 	if req.RunRealAI && req.AIModelID != "" {
-		aiResponse, aiErr := s.runRealAITest(userID, req.AIModelID, systemPrompt, userPrompt)
-		if aiErr != nil {
+		aiClient, clientErr := s.buildTestAIClient(userID, req.AIModelID)
+		if clientErr != nil {
+			_ = kernel.FetchMarketDataWithStrategy(testContext, engine)
 			c.JSON(http.StatusOK, gin.H{
-				"system_prompt":   systemPrompt,
-				"user_prompt":     userPrompt,
-				"candidate_count": len(candidates),
-				"candidates":      candidates,
-				"prompt_variant":  req.PromptVariant,
-				"ai_response":     fmt.Sprintf("❌ AI call failed: %s", aiErr.Error()),
-				"ai_error":        aiErr.Error(),
-				"note":            "AI call error",
+				"system_prompt":     engine.BuildSystemPrompt(equity, "balanced"),
+				"user_prompt":       engine.BuildUserPrompt(testContext),
+				"candidate_count":   len(candidates),
+				"candidates":        candidates,
+				"validation_passed": false,
+				"ai_error":          clientErr.Error(),
+				"ai_response":       fmt.Sprintf("❌ AI client init failed: %s", clientErr.Error()),
 			})
 			return
 		}
 
+		decision, aiErr := kernel.GetFullDecisionWithStrategy(testContext, aiClient, engine, "balanced")
+		if decision != nil {
+			errMsg := ""
+			if aiErr != nil {
+				errMsg = aiErr.Error()
+			}
+			c.JSON(http.StatusOK, gin.H{
+				"duration_ms":       decision.AIRequestDurationMs,
+				"system_prompt":     decision.SystemPrompt,
+				"user_prompt":       decision.UserPrompt,
+				"candidate_count":   len(candidates),
+				"candidates":        candidates,
+				"cot_trace":         decision.CoTTrace,
+				"decisions":         decision.Decisions,
+				"safe_fallback":     decision.SafeFallback,
+				"validation_passed": aiErr == nil,
+				"ai_error":          errMsg,
+				"ai_response":       decision.RawResponse,
+			})
+			return
+		}
+
+		// GetFullDecisionWithStrategy failed before creating decision (e.g. API error); still expose full live prompt.
+		if len(testContext.MarketDataMap) == 0 && len(candidates) > 0 {
+			_ = kernel.FetchMarketDataWithStrategy(testContext, engine)
+		}
+		errMsg := "AI call failed"
+		if aiErr != nil {
+			errMsg = aiErr.Error()
+		}
 		c.JSON(http.StatusOK, gin.H{
-			"system_prompt":   systemPrompt,
-			"user_prompt":     userPrompt,
-			"candidate_count": len(candidates),
-			"candidates":      candidates,
-			"prompt_variant":  req.PromptVariant,
-			"ai_response":     aiResponse,
-			"note":            "✅ Real AI test run successful",
+			"system_prompt":     engine.BuildSystemPrompt(equity, "balanced"),
+			"user_prompt":       engine.BuildUserPrompt(testContext),
+			"candidate_count":   len(candidates),
+			"candidates":        candidates,
+			"validation_passed": false,
+			"ai_error":          errMsg,
+			"ai_response":       fmt.Sprintf("❌ AI call failed: %s", errMsg),
 		})
 		return
 	}
 
-	// Return result (without actually calling AI, only return built prompt)
+	// Prompt-only inspection mode: fetch the exact full live market context without calling AI.
+	if err := kernel.FetchMarketDataWithStrategy(testContext, engine); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "Failed to fetch live market data: " + err.Error(),
+		})
+		return
+	}
+
 	c.JSON(http.StatusOK, gin.H{
-		"system_prompt":   systemPrompt,
-		"user_prompt":     userPrompt,
-		"candidate_count": len(candidates),
-		"candidates":      candidates,
-		"prompt_variant":  req.PromptVariant,
-		"ai_response":     "Please select an AI model and click 'Run Test' to perform real AI analysis.",
-		"note":            "AI model not selected or real AI call not enabled",
+		"system_prompt":     engine.BuildSystemPrompt(equity, "balanced"),
+		"user_prompt":       engine.BuildUserPrompt(testContext),
+		"candidate_count":   len(candidates),
+		"candidates":        candidates,
+		"validation_passed": true,
+		"note":              "Prompt built with full live market context (AI not called)",
 	})
 }
 
-// runRealAITest Execute real AI test call
-func (s *Server) runRealAITest(userID, modelID, systemPrompt, userPrompt string) (string, error) {
-	// Get AI model configuration
+// buildTestAIClient builds an AI client configured with 1 retry for fast white-box strategy dry-runs.
+func (s *Server) buildTestAIClient(userID, modelID string) (mcp.AIClient, error) {
 	model, err := s.store.AIModel().Get(userID, modelID)
 	if err != nil {
-		return "", fmt.Errorf("failed to get AI model: %w", err)
+		return nil, fmt.Errorf("failed to get AI model: %w", err)
 	}
-
 	if !model.Enabled {
-		return "", fmt.Errorf("AI model %s is not enabled", model.Name)
+		return nil, fmt.Errorf("AI model %s is not enabled", model.Name)
 	}
-
 	if model.APIKey == "" {
-		return "", fmt.Errorf("AI model %s is missing API Key", model.Name)
+		return nil, fmt.Errorf("AI model %s is missing API Key", model.Name)
 	}
 
-	// Create AI client
+	one := mcp.WithMaxRetries(1)
 	var aiClient mcp.AIClient
-	apiKey := string(model.APIKey)
-
 	if model.Protocol == "anthropic" || (model.Protocol == "" && model.Provider == "claude") {
-		aiClient = mcp.NewClaudeClient()
-		aiClient.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
+		aiClient = mcp.NewClaudeClientWithOptions(one)
 	} else {
-		provider := model.Provider
-		switch provider {
+		switch model.Provider {
 		case "qwen":
-			aiClient = mcp.NewQwenClient()
-			aiClient.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
+			aiClient = mcp.NewQwenClientWithOptions(one)
 		case "deepseek":
-			aiClient = mcp.NewDeepSeekClient()
-			aiClient.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
+			aiClient = mcp.NewDeepSeekClientWithOptions(one)
 		case "openai", "claude":
-			aiClient = mcp.NewOpenAIClient()
-			aiClient.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
+			aiClient = mcp.NewOpenAIClientWithOptions(one)
 		case "kimi":
-			aiClient = mcp.NewKimiClient()
-			aiClient.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
+			aiClient = mcp.NewKimiClientWithOptions(one)
 		case "gemini":
-			aiClient = mcp.NewGeminiClient()
-			aiClient.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
+			aiClient = mcp.NewGeminiClientWithOptions(one)
 		case "grok":
-			aiClient = mcp.NewGrokClient()
-			aiClient.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
+			aiClient = mcp.NewGrokClientWithOptions(one)
 		case "minimax":
-			aiClient = mcp.NewMiniMaxClient()
-			aiClient.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
+			aiClient = mcp.NewMiniMaxClientWithOptions(one)
 		default:
-			// Use generic client
-			aiClient = mcp.NewClient()
-			aiClient.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
+			aiClient = mcp.NewClient(one)
 		}
 	}
 
-	// Call AI API
-	response, err := aiClient.CallWithMessages(systemPrompt, userPrompt)
-	if err != nil {
-		return "", fmt.Errorf("AI API call failed: %w", err)
-	}
-
-	return response, nil
+	aiClient.SetAPIKey(string(model.APIKey), model.CustomAPIURL, model.CustomModelName)
+	return aiClient, nil
 }
 
 // handleGetShortPool returns the current unlimited 6h rolling Short Pool snapshot.

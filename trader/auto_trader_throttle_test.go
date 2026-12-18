@@ -1,8 +1,8 @@
 package trader
 
 import (
-	"nofx/kernel"
-	"nofx/store"
+	"bunnytrade/kernel"
+	"bunnytrade/store"
 	"testing"
 	"time"
 )

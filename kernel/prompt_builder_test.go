@@ -1,8 +1,8 @@
 package kernel
 
 import (
-	"nofx/market"
-	"nofx/store"
+	"bunnytrade/market"
+	"bunnytrade/store"
 	"strings"
 	"testing"
 	"time"

@@ -2,11 +2,11 @@ package binance
 
 import (
 	"fmt"
-	"nofx/logger"
-	"nofx/market"
-	"nofx/store"
-	"nofx/trader/syncctl"
-	"nofx/trader/types"
+	"bunnytrade/logger"
+	"bunnytrade/market"
+	"bunnytrade/store"
+	"bunnytrade/trader/syncctl"
+	"bunnytrade/trader/types"
 	"sort"
 	"strings"
 	"sync"

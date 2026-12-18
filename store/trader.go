@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"nofx/logger"
+	"bunnytrade/logger"
 
 	"gorm.io/gorm"
 )

@@ -3,7 +3,7 @@ package store
 import (
 	"fmt"
 	"math"
-	"nofx/logger"
+	"bunnytrade/logger"
 	"strings"
 	"time"
 )

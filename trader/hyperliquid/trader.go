@@ -9,7 +9,7 @@ import (
 	"io"
 	"math"
 	"net/http"
-	"nofx/logger"
+	"bunnytrade/logger"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,7 +17,7 @@ import (
 
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/sonirico/go-hyperliquid"
-	"nofx/trader/types"
+	"bunnytrade/trader/types"
 )
 
 // HyperliquidTrader Hyperliquid trader

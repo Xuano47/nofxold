@@ -2,8 +2,8 @@ package trader
 
 import (
 	"fmt"
-	"nofx/logger"
-	"nofx/market"
+	"bunnytrade/logger"
+	"bunnytrade/market"
 	"strings"
 )
 

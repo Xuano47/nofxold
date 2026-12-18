@@ -5,7 +5,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
-	"nofx/store"
+	"bunnytrade/store"
 	"path/filepath"
 	"testing"
 	"time"

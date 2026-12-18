@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"nofx/logger"
+	"bunnytrade/logger"
 	"strconv"
 	"sync"
 	"time"

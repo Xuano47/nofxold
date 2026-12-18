@@ -2,8 +2,8 @@ package store
 
 import (
 	"fmt"
-	"nofx/crypto"
-	"nofx/logger"
+	"bunnytrade/crypto"
+	"bunnytrade/logger"
 	"time"
 
 	"github.com/google/uuid"

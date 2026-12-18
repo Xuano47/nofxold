@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"time"
 
-	"nofx/logger"
-	"nofx/security"
+	"bunnytrade/logger"
+	"bunnytrade/security"
 )
 
 // Config client configuration (centralized management of all configurations)

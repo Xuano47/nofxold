@@ -1,7 +1,7 @@
 package market
 
 import (
-	"nofx/logger"
+	"bunnytrade/logger"
 	"math"
 	"sort"
 	"sync"

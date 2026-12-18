@@ -1,7 +1,7 @@
 package trader
 
 import (
-	"nofx/store"
+	"bunnytrade/store"
 	"testing"
 	"time"
 

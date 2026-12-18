@@ -10,12 +10,12 @@ import (
 	"io"
 	"math"
 	"net/http"
-	"nofx/logger"
+	"bunnytrade/logger"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
-	"nofx/trader/types"
+	"bunnytrade/trader/types"
 )
 
 // Bitget API endpoints (V2)

@@ -3,8 +3,8 @@ package store
 import (
 	"errors"
 	"fmt"
-	"nofx/crypto"
-	"nofx/logger"
+	"bunnytrade/crypto"
+	"bunnytrade/logger"
 	"strings"
 	"time"
 

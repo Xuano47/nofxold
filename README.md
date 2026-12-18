@@ -1,6 +1,6 @@
 > **维护提醒（约每 7~14 天手动重训一次做空池 Meta-LGBM 模型）**：在非美区宿主机运行 `cd /opt/BunnymarketMCP/backtest && .venv/bin/python exp_short_4h_180d/fetch_180d_4h.py --days 180 && .venv/bin/python train_meta_short_model.py`（基于近 180 天全市场 4h 数据训练并同步导出到 `Bunny-Trade` 与 `BunnymarketMCP` 的 `meta_short_model.json`，确认 OOF 指标正常后提交推送即可）。
 
-# NOFX 自托管改造版
+# Bunny-Trade
 
 自托管的 AI 量化交易系统：本地运行、自带 API Key、无强制付费墙、无官方云端依赖。
 

@@ -2,10 +2,10 @@ package trader
 
 import (
 	"fmt"
-	"nofx/kernel"
-	"nofx/logger"
-	"nofx/market"
-	"nofx/store"
+	"bunnytrade/kernel"
+	"bunnytrade/logger"
+	"bunnytrade/market"
+	"bunnytrade/store"
 	"strings"
 	"time"
 )

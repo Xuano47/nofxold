@@ -2,7 +2,7 @@ package hyperliquid
 
 import (
 	"math"
-	"nofx/store"
+	"bunnytrade/store"
 	"testing"
 	"time"
 
