@@ -48,4 +48,24 @@ func TestExtractCoTTrace(t *testing.T) {
 			t.Fatalf("unexpected Decisions: %+v", fd.Decisions)
 		}
 	})
+
+	t.Run("xml_fenced_decision_returns_empty_not_fence", func(t *testing.T) {
+		raw := "```xml\n<decision>[{\"symbol\":\"BTCUSDT\",\"action\":\"wait\",\"reasoning\":\"flat\"}]</decision>\n```"
+		got := extractCoTTrace(raw)
+		if got != "" {
+			t.Fatalf("expected empty CoT when xml-fenced decision has no reasoning, got %q", got)
+		}
+	})
+
+	t.Run("decision_only_reply_uses_compact_summary_fallback", func(t *testing.T) {
+		raw := "<decision>\n[{\"symbol\":\"BTCUSDT\",\"action\":\"wait\",\"reasoning\":\"no clear edge\"}]\n</decision>"
+		fd, err := parseFullDecisionResponse(raw, 1000, 10, 0.5)
+		if err != nil {
+			t.Fatalf("parseFullDecisionResponse failed: %v", err)
+		}
+		want := "[Model omitted <reasoning>; summarized from decisions]\n- BTCUSDT (wait): no clear edge"
+		if fd.CoTTrace != want {
+			t.Fatalf("CoTTrace mismatch:\ngot:  %q\nwant: %q", fd.CoTTrace, want)
+		}
+	})
 }

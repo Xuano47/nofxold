@@ -11,7 +11,10 @@ import (
 	"time"
 )
 
-var reReasoningTagMCP = regexp.MustCompile(`(?s)<reasoning>(.*?)</reasoning>`)
+var (
+	reReasoningTagMCP = regexp.MustCompile(`(?s)<reasoning>(.*?)</reasoning>`)
+	reTrailingFence   = regexp.MustCompile("(?i)```(?:xml|json)?\\s*$")
+)
 
 const (
 	ProviderCustom = "custom"
@@ -250,6 +253,12 @@ func (client *Client) parseMCPResponse(body []byte) (string, error) {
 				ReasoningContent string `json:"reasoning_content"`
 				// OpenRouter / gateway reasoning field alias.
 				Reasoning string `json:"reasoning"`
+				// OpenRouter structured reasoning_details array.
+				ReasoningDetails []struct {
+					Type    string `json:"type"`
+					Text    string `json:"text"`
+					Summary string `json:"summary"`
+				} `json:"reasoning_details"`
 			} `json:"message"`
 		} `json:"choices"`
 		Usage struct {
@@ -282,6 +291,17 @@ func (client *Client) parseMCPResponse(body []byte) (string, error) {
 	rc := result.Choices[0].Message.ReasoningContent
 	if strings.TrimSpace(rc) == "" {
 		rc = result.Choices[0].Message.Reasoning
+	}
+	if strings.TrimSpace(rc) == "" && len(result.Choices[0].Message.ReasoningDetails) > 0 {
+		var detailParts []string
+		for _, rd := range result.Choices[0].Message.ReasoningDetails {
+			if txt := strings.TrimSpace(rd.Text); txt != "" {
+				detailParts = append(detailParts, txt)
+			} else if sum := strings.TrimSpace(rd.Summary); sum != "" {
+				detailParts = append(detailParts, sum)
+			}
+		}
+		rc = strings.Join(detailParts, "\n\n")
 	}
 
 	if strings.TrimSpace(content) == "" {
@@ -327,8 +347,9 @@ func mergeReasoningIntoContent(content, reasoning string) string {
 	}
 
 	if idx := strings.Index(content, "<decision>"); idx >= 0 {
-		if strings.TrimSpace(content[:idx]) == "" {
-			return content[:idx] + "<reasoning>\n" + trimmedReasoning + "\n</reasoning>\n" + content[idx:]
+		prefix := strings.TrimSpace(reTrailingFence.ReplaceAllString(strings.TrimSpace(content[:idx]), ""))
+		if prefix == "" {
+			return "<reasoning>\n" + trimmedReasoning + "\n</reasoning>\n" + content
 		}
 		return content
 	}

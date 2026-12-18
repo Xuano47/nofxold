@@ -30,8 +30,9 @@ var (
 	reInvisibleRunes = regexp.MustCompile("[\u200B\u200C\u200D\uFEFF]")
 
 	// XML tag extraction (supports any characters in reasoning chain)
-	reReasoningTag = regexp.MustCompile(`(?s)<reasoning>(.*?)</reasoning>`)
-	reDecisionTag  = regexp.MustCompile(`(?s)<decision>(.*?)</decision>`)
+	reReasoningTag     = regexp.MustCompile(`(?s)<reasoning>(.*?)</reasoning>`)
+	reDecisionTag      = regexp.MustCompile(`(?s)<decision>(.*?)</decision>`)
+	reTrailingFenceTag = regexp.MustCompile("(?i)```(?:xml|json)?\\s*$")
 )
 
 // ============================================================================
@@ -1461,11 +1462,34 @@ func parseFullDecisionResponse(aiResponse string, accountEquity float64, maxLeve
 		}, fmt.Errorf("decision validation failed: %w", err)
 	}
 
+	if !synthesized && cotTrace == "" && len(decisions) > 0 {
+		cotTrace = summarizeDecisionsAsCoT(decisions)
+	}
+
 	return &FullDecision{
 		CoTTrace:     cotTrace,
 		Decisions:    decisions,
 		SafeFallback: synthesized,
 	}, nil
+}
+
+func summarizeDecisionsAsCoT(decisions []Decision) string {
+	var lines []string
+	for _, d := range decisions {
+		reason := strings.TrimSpace(d.Reasoning)
+		if reason == "" {
+			continue
+		}
+		if sym := strings.TrimSpace(d.Symbol); sym != "" {
+			lines = append(lines, fmt.Sprintf("- %s (%s): %s", sym, d.Action, reason))
+		} else {
+			lines = append(lines, fmt.Sprintf("- %s: %s", d.Action, reason))
+		}
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return "[Model omitted <reasoning>; summarized from decisions]\n" + strings.Join(lines, "\n")
 }
 
 func extractCoTTrace(response string) string {
@@ -1478,6 +1502,7 @@ func extractCoTTrace(response string) string {
 
 	if decisionIdx := strings.Index(response, "<decision>"); decisionIdx >= 0 {
 		prefix := strings.TrimSpace(reReasoningTag.ReplaceAllString(response[:decisionIdx], ""))
+		prefix = strings.TrimSpace(reTrailingFenceTag.ReplaceAllString(prefix, ""))
 		if prefix != "" {
 			logger.Infof("✓ Extracted content before <decision> tag as reasoning chain")
 		}
@@ -1486,12 +1511,7 @@ func extractCoTTrace(response string) string {
 
 	if jsonStart := strings.Index(response, "["); jsonStart >= 0 {
 		prefix := strings.TrimSpace(reReasoningTag.ReplaceAllString(response[:jsonStart], ""))
-		lower := strings.ToLower(prefix)
-		if strings.HasSuffix(lower, "```json") {
-			prefix = strings.TrimSpace(prefix[:len(prefix)-len("```json")])
-		} else if strings.HasSuffix(lower, "```") {
-			prefix = strings.TrimSpace(prefix[:len(prefix)-len("```")])
-		}
+		prefix = strings.TrimSpace(reTrailingFenceTag.ReplaceAllString(prefix, ""))
 		if prefix != "" {
 			logger.Infof("⚠️  Extracted reasoning chain using old format ([ character separator)")
 		}

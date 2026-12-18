@@ -70,7 +70,7 @@ const AI_PROVIDER_CONFIG: Record<string, {
     apiName: 'Alibaba Cloud',
   },
   openai: {
-    defaultModel: 'gpt-5.2',
+    defaultModel: 'gpt-5.4',
     apiUrl: 'https://platform.openai.com/api-keys',
     apiName: 'OpenAI',
   },
@@ -1282,16 +1282,16 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
   )
 }
 
-// 8 Slots presets configuration (Slot 1-7: OpenAI compatible; Slot 8: Claude Anthropic format)
+// 8 Slots presets configuration (Slot 1-7: OpenAI compatible; Slot 8: Claude Anthropic format; official URLs pre-filled)
 const SLOTS_PRESETS = [
-  { provider: 'deepseek', defaultName: 'DeepSeek', defaultModel: 'deepseek-chat', apiUrl: 'https://platform.deepseek.com/api_keys' },
-  { provider: 'openai', defaultName: 'OpenAI', defaultModel: 'gpt-5.1', apiUrl: 'https://platform.openai.com/api-keys' },
-  { provider: 'qwen', defaultName: 'Qwen', defaultModel: 'qwen3-max', apiUrl: 'https://dashscope.console.aliyun.com/apiKey' },
-  { provider: 'minimax', defaultName: 'MiniMax', defaultModel: 'MiniMax-M2.5', apiUrl: 'https://platform.minimaxi.com/user-center/basic-information/interface-key' },
-  { provider: 'gemini', defaultName: 'Google Gemini', defaultModel: 'gemini-3-pro-preview', apiUrl: 'https://aistudio.google.com/app/apikey' },
-  { provider: 'grok', defaultName: 'Grok', defaultModel: 'grok-3-latest', apiUrl: 'https://console.x.ai' },
-  { provider: 'kimi', defaultName: 'Kimi', defaultModel: 'moonshot-v1-auto', apiUrl: 'https://platform.moonshot.ai/console/api-keys' },
-  { provider: 'claude', defaultName: 'Claude', defaultModel: 'claude-opus-4-6', apiUrl: 'https://console.anthropic.com/settings/keys' },
+  { provider: 'deepseek', defaultName: 'DeepSeek', defaultModel: 'deepseek-chat', defaultBaseUrl: 'https://api.deepseek.com/v1', apiUrl: 'https://platform.deepseek.com/api_keys' },
+  { provider: 'openai', defaultName: 'OpenAI', defaultModel: 'gpt-5.4', defaultBaseUrl: 'https://api.openai.com/v1', apiUrl: 'https://platform.openai.com/api-keys' },
+  { provider: 'qwen', defaultName: 'Qwen', defaultModel: 'qwen3-max', defaultBaseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', apiUrl: 'https://dashscope.console.aliyun.com/apiKey' },
+  { provider: 'minimax', defaultName: 'MiniMax', defaultModel: 'MiniMax-M2.5', defaultBaseUrl: 'https://api.minimax.io/v1', apiUrl: 'https://platform.minimaxi.com/user-center/basic-information/interface-key' },
+  { provider: 'gemini', defaultName: 'Google Gemini', defaultModel: 'gemini-3-pro-preview', defaultBaseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', apiUrl: 'https://aistudio.google.com/app/apikey' },
+  { provider: 'grok', defaultName: 'Grok', defaultModel: 'grok-3-latest', defaultBaseUrl: 'https://api.x.ai/v1', apiUrl: 'https://console.x.ai' },
+  { provider: 'kimi', defaultName: 'Kimi', defaultModel: 'moonshot-v1-auto', defaultBaseUrl: 'https://api.moonshot.ai/v1', apiUrl: 'https://platform.moonshot.ai/console/api-keys' },
+  { provider: 'claude', defaultName: 'Claude', defaultModel: 'claude-opus-4-6', defaultBaseUrl: 'https://api.anthropic.com/v1', apiUrl: 'https://console.anthropic.com/settings/keys' },
 ]
 
 // Model Configuration Modal Component
@@ -1345,15 +1345,21 @@ function ModelConfigModal({
     if (currentConfigured) {
       setDisplayName(currentConfigured.name || currentPreset.defaultName)
       setApiKey(currentConfigured.apiKey || '')
-      setBaseUrl(currentConfigured.customApiUrl || '')
-      setModelName(currentConfigured.customModelName || '')
+      setBaseUrl(currentConfigured.customApiUrl || currentPreset.defaultBaseUrl)
+      setModelName(currentConfigured.customModelName || currentPreset.defaultModel)
     } else {
-      setDisplayName('')
+      setDisplayName(currentPreset.defaultName)
       setApiKey('')
-      setBaseUrl('')
-      setModelName('')
+      setBaseUrl(currentPreset.defaultBaseUrl)
+      setModelName(currentPreset.defaultModel)
     }
   }, [selectedSlotIndex, currentConfigured?.id])
+
+  const handleResetDefaults = () => {
+    setDisplayName(currentPreset.defaultName)
+    setBaseUrl(currentPreset.defaultBaseUrl)
+    setModelName(currentPreset.defaultModel)
+  }
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -1526,6 +1532,18 @@ function ModelConfigModal({
                   )}
                 </div>
               </div>
+              <button
+                type="button"
+                onClick={handleResetDefaults}
+                className="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 bg-white border border-slate-200 hover:border-blue-400 hover:text-blue-600 transition-colors shrink-0"
+              >
+                {pickLang(language, {
+                  zh: '恢复默认',
+                  en: 'Reset Defaults',
+                  ja: 'デフォルトに戻す',
+                  ko: '기본값 복원',
+                })}
+              </button>
             </div>
 
             {/* Display Name / Alias */}
@@ -1576,7 +1594,7 @@ function ModelConfigModal({
                 type="url"
                 value={baseUrl}
                 onChange={(e) => setBaseUrl(e.target.value)}
-                placeholder={t('customBaseURLPlaceholder', language)}
+                placeholder={currentPreset.defaultBaseUrl}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#E2E8F0] text-slate-900 text-sm focus:border-blue-500 focus:outline-none shadow-sm font-mono"
               />
               <div className="text-[11px] text-slate-500">
@@ -1603,7 +1621,7 @@ function ModelConfigModal({
                 type="text"
                 value={modelName}
                 onChange={(e) => setModelName(e.target.value)}
-                placeholder={t('customModelNamePlaceholder', language)}
+                placeholder={currentPreset.defaultModel}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#E2E8F0] text-slate-900 text-sm focus:border-blue-500 focus:outline-none shadow-sm font-mono"
               />
               <div className="text-[11px] text-slate-500">

@@ -22,6 +22,21 @@ func buildOpenAIResp(content, reasoningContent, reasoning string) []byte {
 	return b
 }
 
+func buildOpenAIRespWithDetails(content string, details []map[string]any) []byte {
+	payload := map[string]any{
+		"choices": []any{
+			map[string]any{
+				"message": map[string]any{
+					"content":           content,
+					"reasoning_details": details,
+				},
+			},
+		},
+	}
+	b, _ := json.Marshal(payload)
+	return b
+}
+
 func TestParseMCPResponse_PreservesOutOfBandReasoning(t *testing.T) {
 	c := NewClient(WithLogger(NewMockLogger())).(*Client)
 
@@ -115,6 +130,38 @@ func TestParseMCPResponse_PreservesOutOfBandReasoning(t *testing.T) {
 		}
 		if got != raw {
 			t.Fatalf("expected fallback to reasoning_content, got:\n%s", got)
+		}
+	})
+
+	t.Run("openrouter_reasoning_details_array_merged", func(t *testing.T) {
+		body := buildOpenAIRespWithDetails(
+			"<decision>[{\"symbol\":\"BTCUSDT\",\"action\":\"wait\",\"reasoning\":\"flat\"}]</decision>",
+			[]map[string]any{
+				{"type": "reasoning.text", "text": "Step 1: check OI."},
+				{"type": "reasoning.summary", "summary": "Step 2: wait."},
+			},
+		)
+		got, err := c.parseMCPResponse(body)
+		if err != nil {
+			t.Fatalf("unexpected err: %v", err)
+		}
+		if !strings.Contains(got, "<reasoning>\nStep 1: check OI.\n\nStep 2: wait.\n</reasoning>") {
+			t.Fatalf("expected reasoning_details merged, got:\n%s", got)
+		}
+	})
+
+	t.Run("xml_fenced_decision_and_reasoning_content_merged", func(t *testing.T) {
+		body := buildOpenAIResp(
+			"```xml\n<decision>[{\"symbol\":\"BTCUSDT\",\"action\":\"wait\",\"reasoning\":\"flat\"}]</decision>\n```",
+			"Thinking trace before xml fence",
+			"",
+		)
+		got, err := c.parseMCPResponse(body)
+		if err != nil {
+			t.Fatalf("unexpected err: %v", err)
+		}
+		if !strings.Contains(got, "<reasoning>\nThinking trace before xml fence\n</reasoning>") {
+			t.Fatalf("expected merged <reasoning> before xml fence, got:\n%s", got)
 		}
 	})
 }
