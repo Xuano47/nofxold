@@ -344,7 +344,7 @@ func resolveBinanceTradeLegs(trade types.TradeRecord, openLongQty, openShortQty 
 	}
 
 	// One-way mode (BOTH or empty): infer open vs close from current open positions + realizedPnL
-	const qtyTol = 0.0001
+	const qtyTol = 1e-8
 	sideUpper := strings.ToUpper(trade.Side)
 	if sideUpper == "SELL" {
 		if openLongQty > qtyTol {

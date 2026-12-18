@@ -536,3 +536,48 @@ func TestGateCrossVsIsolatedLeverageAndInvalidatePositionCache(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, 2, posCalls)
 }
+
+func TestGateCloseLong_CancelsProtectionOrdersAndPropagatesCancelErr(t *testing.T) {
+	cancelTriggerCalls := 0
+	failTriggerCancel := false
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.Contains(r.URL.Path, "/futures/usdt/contracts/") && r.Method == "GET":
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
+				"name":              "BTC_USDT",
+				"quanto_multiplier": "0.001",
+				"order_price_round": "0.1",
+			})
+		case strings.HasSuffix(r.URL.Path, "/futures/usdt/orders") && r.Method == "POST":
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"id": 999, "fill_price": "50000"})
+		case strings.HasSuffix(r.URL.Path, "/futures/usdt/orders") && r.Method == "DELETE":
+			_ = json.NewEncoder(w).Encode([]interface{}{})
+		case strings.Contains(r.URL.Path, "/futures/usdt/price_orders/") && r.Method == "DELETE":
+			cancelTriggerCalls++
+			if failTriggerCancel {
+				w.WriteHeader(http.StatusInternalServerError)
+				_ = json.NewEncoder(w).Encode(map[string]interface{}{"label": "SERVER_ERROR", "message": "boom"})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"id": 0})
+		case strings.HasSuffix(r.URL.Path, "/futures/usdt/price_orders") && r.Method == "GET":
+			_ = json.NewEncoder(w).Encode([]map[string]interface{}{
+				{"id": 501, "initial": map[string]interface{}{"contract": "BTC_USDT", "size": -10}, "trigger": map[string]interface{}{"price": "45000", "rule": 2}},
+			})
+		default:
+			t.Fatalf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+
+	tr := newTestGateTraderWithServer(srv)
+	_, err := tr.CloseLong("BTCUSDT", 0.01)
+	assert.NoError(t, err)
+	assert.Equal(t, 1, cancelTriggerCalls)
+
+	failTriggerCancel = true
+	err = tr.CancelAllOrders("BTCUSDT")
+	assert.Error(t, err)
+}

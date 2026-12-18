@@ -680,6 +680,7 @@ func (t *BitgetTrader) CloseLong(symbol string, quantity float64) (map[string]in
 
 	// If quantity is 0, get current position
 	if quantity == 0 {
+		t.InvalidatePositionCache()
 		positions, err := t.GetPositions()
 		if err != nil {
 			return nil, err
@@ -728,8 +729,11 @@ func (t *BitgetTrader) CloseLong(symbol string, quantity float64) (map[string]in
 		return nil, err
 	}
 
-	// Clear cache
+	// Clear cache and cancel leftover TP/SL protection orders
 	t.clearCache()
+	if cancelErr := t.CancelAllOrders(symbol); cancelErr != nil {
+		logger.Warnf("  ⚠ [Bitget] Failed to cancel pending orders after close for %s: %v", symbol, cancelErr)
+	}
 
 	logger.Infof("✓ Bitget closed long position successfully: %s", symbol)
 
@@ -746,6 +750,7 @@ func (t *BitgetTrader) CloseShort(symbol string, quantity float64) (map[string]i
 
 	// If quantity is 0, get current position
 	if quantity == 0 {
+		t.InvalidatePositionCache()
 		positions, err := t.GetPositions()
 		if err != nil {
 			return nil, err
@@ -799,8 +804,11 @@ func (t *BitgetTrader) CloseShort(symbol string, quantity float64) (map[string]i
 		return nil, err
 	}
 
-	// Clear cache
+	// Clear cache and cancel leftover TP/SL protection orders
 	t.clearCache()
+	if cancelErr := t.CancelAllOrders(symbol); cancelErr != nil {
+		logger.Warnf("  ⚠ [Bitget] Failed to cancel pending orders after close for %s: %v", symbol, cancelErr)
+	}
 
 	logger.Infof("✓ Bitget closed short position successfully: %s", symbol)
 
@@ -1034,6 +1042,8 @@ func (t *BitgetTrader) CancelAllOrders(symbol string) error {
 		return err
 	}
 
+	var firstErr error
+
 	// Cancel each order
 	for _, order := range orders.EntrustedList {
 		body := map[string]interface{}{
@@ -1042,13 +1052,17 @@ func (t *BitgetTrader) CancelAllOrders(symbol string) error {
 			"marginCoin":  "USDT",
 			"orderId":     order.OrderId,
 		}
-		t.doRequest("POST", bitgetCancelOrderPath, body)
+		if _, cancelErr := t.doRequest("POST", bitgetCancelOrderPath, body); cancelErr != nil && firstErr == nil {
+			firstErr = cancelErr
+		}
 	}
 
 	// Also cancel TP/SL plan orders
-	t.cancelPlanOrders(symbol, "all")
+	if planErr := t.cancelPlanOrders(symbol, "all"); planErr != nil && firstErr == nil {
+		firstErr = planErr
+	}
 
-	return nil
+	return firstErr
 }
 
 // CancelStopOrders cancels stop loss and take profit orders

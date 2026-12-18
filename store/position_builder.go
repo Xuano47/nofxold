@@ -113,7 +113,7 @@ func (pb *PositionBuilder) handleClose(
 		return nil
 	}
 
-	const QUANTITY_TOLERANCE = 0.0001
+	const QUANTITY_TOLERANCE = 1e-8
 
 	// Calculate realized PnL if not provided (some exchanges like Lighter don't return it)
 	if realizedPnL == 0 && position.EntryPrice > 0 {
@@ -178,6 +178,6 @@ func (pb *PositionBuilder) handleClose(
 
 // quantitiesMatch checks if two quantities are close enough (within tolerance)
 func quantitiesMatch(a, b float64) bool {
-	const QUANTITY_TOLERANCE = 0.0001
+	const QUANTITY_TOLERANCE = 1e-8
 	return math.Abs(a-b) < QUANTITY_TOLERANCE
 }

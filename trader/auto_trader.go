@@ -1672,7 +1672,7 @@ func (at *AutoTrader) executeUpdateStopLossWithRecord(decision *kernel.Decision,
 	var side string
 	var quantity, markPrice float64
 	for _, pos := range positions {
-		if pos["symbol"] != decision.Symbol {
+		if market.Normalize(fmt.Sprint(pos["symbol"])) != market.Normalize(decision.Symbol) {
 			continue
 		}
 		amt, _ := pos["positionAmt"].(float64)

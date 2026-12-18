@@ -471,3 +471,52 @@ func TestBitgetGetOpenOrders_OneWayNetPosSideAndZeroDedicatedField(t *testing.T)
 		t.Fatalf("o3 TP unexpected: %+v", orders[3])
 	}
 }
+
+func TestBitgetCloseLong_CancelsProtectionOrdersAndPropagatesCancelErr(t *testing.T) {
+	cancelPlanCalls := 0
+	failCancelPlan := false
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case bitgetContractsPath:
+			writeBitgetJSON(t, w, "00000", "success", []map[string]string{{
+				"symbol": "BTCUSDT", "baseCoin": "BTC", "quoteCoin": "USDT",
+				"minTradeNum": "0.0001", "maxTradeNum": "100", "sizeMultiplier": "0.0001",
+				"pricePlace": "1", "priceEndStep": "1", "volumePlace": "4",
+			}})
+		case bitgetOrderPath:
+			writeBitgetJSON(t, w, "00000", "success", map[string]string{"orderId": "close-1"})
+		case bitgetPendingPath:
+			writeBitgetJSON(t, w, "00000", "success", map[string]interface{}{"entrustedList": []interface{}{}})
+		case bitgetPlanPendingPath:
+			writeBitgetJSON(t, w, "00000", "success", map[string]interface{}{
+				"entrustedList": []map[string]string{
+					{"orderId": "sl-99", "planType": "pos_loss"},
+				},
+			})
+		case bitgetCancelPlanPath:
+			cancelPlanCalls++
+			if failCancelPlan {
+				writeBitgetJSON(t, w, "40001", "cancel plan failed", nil)
+				return
+			}
+			writeBitgetJSON(t, w, "00000", "success", map[string]interface{}{})
+		default:
+			t.Fatalf("unexpected request path: %s", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+
+	tr := newTestBitgetTrader(srv)
+	if _, err := tr.CloseLong("BTCUSDT", 0.01); err != nil {
+		t.Fatalf("CloseLong failed: %v", err)
+	}
+	if cancelPlanCalls != 1 {
+		t.Fatalf("expected CloseLong to cancel leftover plan orders once, got %d", cancelPlanCalls)
+	}
+
+	failCancelPlan = true
+	if err := tr.CancelAllOrders("BTCUSDT"); err == nil {
+		t.Fatalf("expected CancelAllOrders to propagate cancel-plan error")
+	}
+}

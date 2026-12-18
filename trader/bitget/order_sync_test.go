@@ -24,6 +24,7 @@ func newFillHistoryTestServer(t *testing.T, fills []map[string]interface{}) *htt
 }
 
 func TestBitgetSyncOrders_OneWayShortRoundTrip_DOGE(t *testing.T) {
+	baseTs := time.Now().UTC().UnixMilli() + 1000
 	srv := newFillHistoryTestServer(t, []map[string]interface{}{
 		{
 			"tradeId":    "t-open-short",
@@ -33,7 +34,7 @@ func TestBitgetSyncOrders_OneWayShortRoundTrip_DOGE(t *testing.T) {
 			"price":      "0.04572",
 			"baseVolume": "262",
 			"profit":     "0",
-			"cTime":      "1765968446538",
+			"cTime":      fmt.Sprintf("%d", baseTs),
 			"tradeSide":  "sell_single",
 			"feeDetail":  []map[string]string{{"feeCoin": "USDT", "totalFee": "-0.005"}},
 		},
@@ -45,7 +46,7 @@ func TestBitgetSyncOrders_OneWayShortRoundTrip_DOGE(t *testing.T) {
 			"price":      "0.04574",
 			"baseVolume": "125",
 			"profit":     "-0.0025",
-			"cTime":      "1765968446907",
+			"cTime":      fmt.Sprintf("%d", baseTs+500),
 			"tradeSide":  "buy_single",
 			"feeDetail":  []map[string]string{{"feeCoin": "USDT", "totalFee": "-0.0025"}},
 		},
@@ -57,7 +58,7 @@ func TestBitgetSyncOrders_OneWayShortRoundTrip_DOGE(t *testing.T) {
 			"price":      "0.04574",
 			"baseVolume": "137",
 			"profit":     "-0.00274",
-			"cTime":      "1765968446907",
+			"cTime":      fmt.Sprintf("%d", baseTs+500),
 			"tradeSide":  "buy_single",
 			"feeDetail":  []map[string]string{{"feeCoin": "USDT", "totalFee": "-0.0025"}},
 		},
@@ -116,6 +117,7 @@ func TestBitgetSyncOrders_OneWayShortRoundTrip_DOGE(t *testing.T) {
 }
 
 func TestBitgetSyncOrders_OneWayLongRoundTripBreakeven(t *testing.T) {
+	baseTs := time.Now().UTC().UnixMilli() + 1000
 	srv := newFillHistoryTestServer(t, []map[string]interface{}{
 		{
 			"tradeId":    "l-open",
@@ -125,7 +127,7 @@ func TestBitgetSyncOrders_OneWayLongRoundTripBreakeven(t *testing.T) {
 			"price":      "100",
 			"baseVolume": "10",
 			"profit":     "0",
-			"cTime":      "1765968446000",
+			"cTime":      fmt.Sprintf("%d", baseTs),
 			"tradeSide":  "buy_single",
 		},
 		{
@@ -136,7 +138,7 @@ func TestBitgetSyncOrders_OneWayLongRoundTripBreakeven(t *testing.T) {
 			"price":      "100",
 			"baseVolume": "10",
 			"profit":     "0",
-			"cTime":      "1765968447000",
+			"cTime":      fmt.Sprintf("%d", baseTs+1000),
 			"tradeSide":  "sell_single",
 		},
 	})
@@ -173,7 +175,7 @@ func TestBitgetSyncOrders_OneWayOrphanCloseShortDoesNotCreateOpenLong(t *testing
 			"price":      "0.04574",
 			"baseVolume": "262",
 			"profit":     "-0.00524",
-			"cTime":      "1765968446907",
+			"cTime":      fmt.Sprintf("%d", time.Now().UTC().UnixMilli()+1000),
 			"tradeSide":  "buy_single",
 		},
 	})
@@ -201,6 +203,7 @@ func TestBitgetSyncOrders_OneWayOrphanCloseShortDoesNotCreateOpenLong(t *testing
 }
 
 func TestBitgetSyncOrders_OneWayPositionFlipAndReduceSingle(t *testing.T) {
+	baseTs := time.Now().UTC().UnixMilli() + 1000
 	srv := newFillHistoryTestServer(t, []map[string]interface{}{
 		{
 			"tradeId":    "flip-1",
@@ -210,7 +213,7 @@ func TestBitgetSyncOrders_OneWayPositionFlipAndReduceSingle(t *testing.T) {
 			"price":      "1.0",
 			"baseVolume": "100",
 			"profit":     "0",
-			"cTime":      "1765968446000",
+			"cTime":      fmt.Sprintf("%d", baseTs),
 			"tradeSide":  "buy_single",
 		},
 		{
@@ -221,7 +224,7 @@ func TestBitgetSyncOrders_OneWayPositionFlipAndReduceSingle(t *testing.T) {
 			"price":      "1.1",
 			"baseVolume": "150",
 			"profit":     "10",
-			"cTime":      "1765968447000",
+			"cTime":      fmt.Sprintf("%d", baseTs+1000),
 			"tradeSide":  "sell_single",
 		},
 		{
@@ -232,7 +235,7 @@ func TestBitgetSyncOrders_OneWayPositionFlipAndReduceSingle(t *testing.T) {
 			"price":      "0.5",
 			"baseVolume": "10",
 			"profit":     "1",
-			"cTime":      "1765968448000",
+			"cTime":      fmt.Sprintf("%d", baseTs+2000),
 			"tradeSide":  "reduce_buy_single",
 		},
 		{
@@ -243,7 +246,7 @@ func TestBitgetSyncOrders_OneWayPositionFlipAndReduceSingle(t *testing.T) {
 			"price":      "0.6",
 			"baseVolume": "10",
 			"profit":     "2",
-			"cTime":      "1765968449000",
+			"cTime":      fmt.Sprintf("%d", baseTs+3000),
 			"tradeSide":  "reduce_sell_single",
 		},
 	})
@@ -285,5 +288,39 @@ func TestBitgetSyncOrders_OneWayPositionFlipAndReduceSingle(t *testing.T) {
 	}
 	if got := fmt.Sprintf("%.1f", openShort.Quantity); got != "50.0" {
 		t.Fatalf("unexpected formatted qty %s", got)
+	}
+}
+
+func TestBitgetSyncOrders_WatermarkSkipsPreExistingFills(t *testing.T) {
+	oldTs := time.Now().Add(-2 * time.Hour).UTC().UnixMilli()
+	srv := newFillHistoryTestServer(t, []map[string]interface{}{
+		{
+			"tradeId":    "stale-fill-1",
+			"symbol":     "BTCUSDT",
+			"orderId":    "old-1",
+			"side":       "buy",
+			"price":      "50000",
+			"baseVolume": "0.1",
+			"profit":     "0",
+			"cTime":      fmt.Sprintf("%d", oldTs),
+			"tradeSide":  "buy_single",
+		},
+	})
+	defer srv.Close()
+
+	st, err := store.New(filepath.Join(t.TempDir(), "bitget_watermark.db"))
+	if err != nil {
+		t.Fatalf("failed to init store: %v", err)
+	}
+
+	tr := newTestBitgetTrader(srv)
+	traderID := "trader-wm"
+	if err := tr.SyncOrdersFromBitget(traderID, "ex-wm-fresh", "bitget", st); err != nil {
+		t.Fatalf("SyncOrdersFromBitget failed: %v", err)
+	}
+
+	orders, err := st.Order().GetTraderOrders(traderID, 10)
+	if err != nil || len(orders) != 0 {
+		t.Fatalf("expected pre-existing fills older than trader start to be skipped, got=%+v err=%v", orders, err)
 	}
 }

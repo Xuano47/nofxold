@@ -405,6 +405,7 @@ func (t *GateTrader) CloseLong(symbol string, quantity float64) (map[string]inte
 
 	// If quantity is 0, get current position
 	if quantity == 0 {
+		t.InvalidatePositionCache()
 		positions, err := t.GetPositions()
 		if err != nil {
 			return nil, err
@@ -450,8 +451,11 @@ func (t *GateTrader) CloseLong(symbol string, quantity float64) (map[string]inte
 		return nil, fmt.Errorf("failed to close long position: %w", err)
 	}
 
-	// Clear cache
+	// Clear cache and cancel leftover SL/TP trigger orders
 	t.clearCache()
+	if cancelErr := t.CancelAllOrders(symbol); cancelErr != nil {
+		logger.Warnf("  ⚠ [Gate] Failed to cancel pending orders after close for %s: %v", symbol, cancelErr)
+	}
 
 	// Parse fill price from result
 	fillPrice, _ := strconv.ParseFloat(result.FillPrice, 64)
@@ -473,6 +477,7 @@ func (t *GateTrader) CloseShort(symbol string, quantity float64) (map[string]int
 
 	// If quantity is 0, get current position
 	if quantity == 0 {
+		t.InvalidatePositionCache()
 		positions, err := t.GetPositions()
 		if err != nil {
 			return nil, err
@@ -523,8 +528,11 @@ func (t *GateTrader) CloseShort(symbol string, quantity float64) (map[string]int
 		return nil, fmt.Errorf("failed to close short position: %w", err)
 	}
 
-	// Clear cache
+	// Clear cache and cancel leftover SL/TP trigger orders
 	t.clearCache()
+	if cancelErr := t.CancelAllOrders(symbol); cancelErr != nil {
+		logger.Warnf("  ⚠ [Gate] Failed to cancel pending orders after close for %s: %v", symbol, cancelErr)
+	}
 
 	// Parse fill price from result
 	fillPrice, _ := strconv.ParseFloat(result.FillPrice, 64)
@@ -762,6 +770,7 @@ func (t *GateTrader) cancelTriggerOrders(symbol string, orderType string) error 
 // CancelAllOrders cancels all pending orders for a symbol
 func (t *GateTrader) CancelAllOrders(symbol string) error {
 	symbol = t.convertSymbol(symbol)
+	var firstErr error
 
 	// Cancel regular orders
 	_, _, err := t.client.FuturesApi.CancelFuturesOrders(t.ctx, "usdt", symbol, nil)
@@ -769,13 +778,16 @@ func (t *GateTrader) CancelAllOrders(symbol string) error {
 		// Ignore if no orders to cancel
 		if !strings.Contains(err.Error(), "ORDER_NOT_FOUND") {
 			logger.Warnf("  [Gate] Error canceling orders: %v", err)
+			firstErr = err
 		}
 	}
 
 	// Cancel trigger orders
-	t.cancelTriggerOrders(symbol, "")
+	if trigErr := t.cancelTriggerOrders(symbol, ""); trigErr != nil && firstErr == nil {
+		firstErr = trigErr
+	}
 
-	return nil
+	return firstErr
 }
 
 // CancelStopOrders cancels all stop orders (stop loss and take profit)

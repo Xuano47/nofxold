@@ -205,8 +205,8 @@ func (s *PositionStore) UpdatePositionQuantityAndPrice(id int64, addQty float64,
 		currentEntryQty = pos.Quantity
 	}
 
-	newQty := math.Round((pos.Quantity+addQty)*10000) / 10000
-	newEntryQty := math.Round((currentEntryQty+addQty)*10000) / 10000
+	newQty := math.Round((pos.Quantity+addQty)*1e8) / 1e8
+	newEntryQty := math.Round((currentEntryQty+addQty)*1e8) / 1e8
 	newEntryPrice := (pos.EntryPrice*pos.Quantity + addPrice*addQty) / newQty
 	// Use adaptive precision based on price magnitude (for meme coins with very small prices)
 	newEntryPrice = adaptivePriceRound(newEntryPrice, pos.EntryPrice, addPrice)
@@ -264,7 +264,7 @@ func (s *PositionStore) ReducePositionQuantity(id int64, reduceQty float64, exit
 		return fmt.Errorf("failed to get current position: %w", err)
 	}
 
-	newQty := math.Round((pos.Quantity-reduceQty)*10000) / 10000
+	newQty := math.Round((pos.Quantity-reduceQty)*1e8) / 1e8
 	newFee := pos.Fee + addFee
 	newPnL := pos.RealizedPnL + addPnL
 
@@ -281,7 +281,7 @@ func (s *PositionStore) ReducePositionQuantity(id int64, reduceQty float64, exit
 	nowMs := time.Now().UTC().UnixMilli()
 
 	// Check if position should be fully closed (quantity reduced to ~0)
-	const QUANTITY_TOLERANCE = 0.0001
+	const QUANTITY_TOLERANCE = 1e-8
 	if newQty <= QUANTITY_TOLERANCE {
 		if closeReason == "" {
 			closeReason = "sync"

@@ -10,8 +10,43 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
+
+var (
+	bitgetSyncMu    sync.RWMutex
+	bitgetSyncState = make(map[string]int64)
+)
+
+func resolveBitgetSyncStartMs(exchangeID string, orderStore *store.OrderStore) int64 {
+	bitgetSyncMu.Lock()
+	defer bitgetSyncMu.Unlock()
+
+	if ts, ok := bitgetSyncState[exchangeID]; ok && ts > 0 {
+		return ts
+	}
+	if orderStore != nil {
+		if lastMs, err := orderStore.GetLastFillTimeByExchange(exchangeID); err == nil && lastMs > 0 {
+			bitgetSyncState[exchangeID] = lastMs
+			return lastMs
+		}
+	}
+	nowMs := time.Now().UTC().UnixMilli()
+	bitgetSyncState[exchangeID] = nowMs
+	return nowMs
+}
+
+func updateBitgetSyncWatermark(exchangeID string, lastMs int64) {
+	if lastMs <= 0 {
+		return
+	}
+	bitgetSyncMu.Lock()
+	defer bitgetSyncMu.Unlock()
+	if lastMs > bitgetSyncState[exchangeID] {
+		bitgetSyncState[exchangeID] = lastMs
+	}
+}
 
 // BitgetTrade represents a trade record from Bitget fill history
 type BitgetTrade struct {
@@ -30,7 +65,7 @@ type BitgetTrade struct {
 	OrderAction string // open_long, open_short, close_long, close_short
 }
 
-// GetTrades retrieves trade/fill records from Bitget
+// GetTrades retrieves trade/fill records from Bitget with cursor pagination (up to 5 pages x 100 = 500 trades).
 func (t *BitgetTrader) GetTrades(startTime time.Time, limit int) ([]BitgetTrade, error) {
 	if limit <= 0 {
 		limit = 100
@@ -39,17 +74,11 @@ func (t *BitgetTrader) GetTrades(startTime time.Time, limit int) ([]BitgetTrade,
 		limit = 100 // Bitget max limit is 100
 	}
 
-	params := map[string]interface{}{
-		"productType": "USDT-FUTURES",
-		"startTime":   fmt.Sprintf("%d", startTime.UnixMilli()),
-		"limit":       fmt.Sprintf("%d", limit),
+	const maxPages = 5
+	startMs := int64(0)
+	if !startTime.IsZero() {
+		startMs = startTime.UnixMilli()
 	}
-
-	data, err := t.doRequest("GET", "/api/v2/mix/order/fill-history", params)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get fill history: %w", err)
-	}
-
 
 	// Bitget fill structure - supports both one-way and hedge mode
 	type BitgetFill struct {
@@ -68,102 +97,140 @@ func (t *BitgetTrader) GetTrades(startTime time.Time, limit int) ([]BitgetTrade,
 		} `json:"feeDetail"`
 	}
 
-	// Try parsing as wrapped response first (fillList field)
-	var wrappedResp struct {
-		FillList []BitgetFill `json:"fillList"`
-	}
+	var trades []BitgetTrade
+	idLessThan := ""
 
-	// Try direct array format (Bitget V2 API returns data as direct array)
-	var directFills []BitgetFill
-
-	// Try wrapped format first
-	if err := json.Unmarshal(data, &wrappedResp); err == nil && len(wrappedResp.FillList) > 0 {
-		logger.Infof("🔍 Bitget: parsed as wrapped format, fillList count: %d", len(wrappedResp.FillList))
-		directFills = wrappedResp.FillList
-	} else {
-		// Try direct array format
-		if err := json.Unmarshal(data, &directFills); err != nil {
-			logger.Infof("⚠️ Bitget fill-history parse failed, raw: %s", string(data))
-			return nil, fmt.Errorf("failed to parse fills: %w", err)
+	for page := 0; page < maxPages; page++ {
+		params := map[string]interface{}{
+			"productType": "USDT-FUTURES",
+			"limit":       fmt.Sprintf("%d", limit),
 		}
-		logger.Infof("🔍 Bitget: parsed as direct array, fills count: %d", len(directFills))
-	}
-
-	trades := make([]BitgetTrade, 0, len(directFills))
-
-	for _, fill := range directFills {
-		fillPrice, _ := strconv.ParseFloat(fill.Price, 64)
-		fillQty, _ := strconv.ParseFloat(fill.BaseVolume, 64)
-		profit, _ := strconv.ParseFloat(fill.Profit, 64)
-		cTime, _ := strconv.ParseInt(fill.CTime, 10, 64)
-
-		// Extract fee from feeDetail array (Bitget V2 API)
-		var fee float64
-		var feeAsset string
-		if len(fill.FeeDetail) > 0 {
-			fee, _ = strconv.ParseFloat(fill.FeeDetail[0].TotalFee, 64)
-			feeAsset = fill.FeeDetail[0].FeeCoin
+		if startMs > 0 {
+			params["startTime"] = fmt.Sprintf("%d", startMs)
+		}
+		if idLessThan != "" {
+			params["idLessThan"] = idLessThan
 		}
 
-		// Determine initial order action from side, tradeSide, and realized PnL.
-		// One-way buy_single/sell_single can open or close depending on current position state,
-		// so SyncOrdersFromBitget refines those chronologically via resolveOneWayBitgetLegs.
-		orderAction := "open_long"
-		side := strings.ToLower(fill.Side)
-		tradeSide := strings.ToLower(fill.TradeSide)
+		data, err := t.doRequest("GET", "/api/v2/mix/order/fill-history", params)
+		if err != nil {
+			if page > 0 {
+				break
+			}
+			return nil, fmt.Errorf("failed to get fill history: %w", err)
+		}
 
-		switch tradeSide {
-		case "reduce_buy_single":
-			orderAction = "close_short"
-		case "reduce_sell_single":
-			orderAction = "close_long"
-		case "buy_single":
-			if profit != 0 {
+		// Try parsing as wrapped response first (fillList + endId)
+		var wrappedResp struct {
+			FillList []BitgetFill `json:"fillList"`
+			EndID    string       `json:"endId"`
+		}
+		var directFills []BitgetFill
+		var pageFills []BitgetFill
+
+		if err := json.Unmarshal(data, &wrappedResp); err == nil && wrappedResp.FillList != nil {
+			pageFills = wrappedResp.FillList
+			logger.Infof("🔍 Bitget: parsed as wrapped format, fillList count: %d", len(pageFills))
+		} else {
+			if err := json.Unmarshal(data, &directFills); err != nil {
+				logger.Infof("⚠️ Bitget fill-history parse failed, raw: %s", string(data))
+				if page > 0 {
+					break
+				}
+				return nil, fmt.Errorf("failed to parse fills: %w", err)
+			}
+			pageFills = directFills
+			logger.Infof("🔍 Bitget: parsed as direct array, fills count: %d", len(pageFills))
+		}
+
+		if len(pageFills) == 0 {
+			break
+		}
+
+		hitOlderThanStart := false
+		for _, fill := range pageFills {
+			fillPrice, _ := strconv.ParseFloat(fill.Price, 64)
+			fillQty, _ := strconv.ParseFloat(fill.BaseVolume, 64)
+			profit, _ := strconv.ParseFloat(fill.Profit, 64)
+			cTime, _ := strconv.ParseInt(fill.CTime, 10, 64)
+
+			if startMs > 0 && cTime < startMs {
+				hitOlderThanStart = true
+				continue
+			}
+
+			// Extract fee from feeDetail array (Bitget V2 API)
+			var fee float64
+			var feeAsset string
+			if len(fill.FeeDetail) > 0 {
+				fee, _ = strconv.ParseFloat(fill.FeeDetail[0].TotalFee, 64)
+				feeAsset = fill.FeeDetail[0].FeeCoin
+			}
+
+			// Determine initial order action from side, tradeSide, and realized PnL.
+			// One-way buy_single/sell_single can open or close depending on current position state,
+			// so SyncOrdersFromBitget refines those chronologically via resolveOneWayBitgetLegs.
+			orderAction := "open_long"
+			side := strings.ToLower(fill.Side)
+			tradeSide := strings.ToLower(fill.TradeSide)
+
+			switch tradeSide {
+			case "reduce_buy_single":
 				orderAction = "close_short"
-			} else {
-				orderAction = "open_long"
-			}
-		case "sell_single":
-			if profit != 0 {
+			case "reduce_sell_single":
 				orderAction = "close_long"
-			} else {
-				orderAction = "open_short"
+			case "buy_single":
+				if profit != 0 {
+					orderAction = "close_short"
+				} else {
+					orderAction = "open_long"
+				}
+			case "sell_single":
+				if profit != 0 {
+					orderAction = "close_long"
+				} else {
+					orderAction = "open_short"
+				}
+			case "open":
+				if side == "buy" {
+					orderAction = "open_long"
+				} else {
+					orderAction = "open_short"
+				}
+			case "close":
+				if side == "sell" {
+					orderAction = "close_long"
+				} else {
+					orderAction = "close_short"
+				}
+			default:
+				if side == "sell" {
+					orderAction = "open_short"
+				}
 			}
-		case "open":
-			if side == "buy" {
-				orderAction = "open_long"
-			} else {
-				orderAction = "open_short"
-			}
-		case "close":
-			if side == "sell" {
-				orderAction = "close_long"
-			} else {
-				orderAction = "close_short"
-			}
-		default:
-			if side == "sell" {
-				orderAction = "open_short"
-			}
+
+			trades = append(trades, BitgetTrade{
+				Symbol:      fill.Symbol,
+				TradeID:     fill.TradeID,
+				OrderID:     fill.OrderID,
+				Side:        fill.Side,
+				FillPrice:   fillPrice,
+				FillQty:     fillQty,
+				Fee:         -fee, // Bitget returns negative fee, convert to positive
+				FeeAsset:    feeAsset,
+				ExecTime:    time.UnixMilli(cTime).UTC(),
+				ProfitLoss:  profit,
+				OrderType:   "MARKET",
+				TradeSide:   tradeSide,
+				OrderAction: orderAction,
+			})
 		}
 
-		trade := BitgetTrade{
-			Symbol:      fill.Symbol,
-			TradeID:     fill.TradeID,
-			OrderID:     fill.OrderID,
-			Side:        fill.Side,
-			FillPrice:   fillPrice,
-			FillQty:     fillQty,
-			Fee:         -fee, // Bitget returns negative fee, convert to positive
-			FeeAsset:    feeAsset,
-			ExecTime:    time.UnixMilli(cTime).UTC(),
-			ProfitLoss:  profit,
-			OrderType:   "MARKET",
-			TradeSide:   tradeSide,
-			OrderAction: orderAction,
+		nextEndID := wrappedResp.EndID
+		if hitOlderThanStart || len(pageFills) < limit || nextEndID == "" || nextEndID == idLessThan {
+			break
 		}
-
-		trades = append(trades, trade)
+		idLessThan = nextEndID
 	}
 
 	return trades, nil
@@ -192,7 +259,7 @@ func resolveOneWayBitgetLegs(trade BitgetTrade, openLongQty, openShortQty float6
 		}}
 	}
 
-	const qtyTol = 0.0001
+	const qtyTol = 1e-8
 	if trade.TradeSide == "sell_single" {
 		if openLongQty > qtyTol {
 			if trade.FillQty > openLongQty+qtyTol {
@@ -296,10 +363,10 @@ func (t *BitgetTrader) SyncOrdersFromBitget(traderID string, exchangeID string, 
 		return fmt.Errorf("store is nil")
 	}
 
-	// Get recent trades (last 24 hours)
-	startTime := time.Now().Add(-24 * time.Hour)
+	startMs := resolveBitgetSyncStartMs(exchangeID, st.Order())
+	startTime := time.UnixMilli(startMs).UTC()
 
-	logger.Infof("🔄 Syncing Bitget trades from: %s", startTime.Format(time.RFC3339))
+	logger.Infof("🔄 Syncing Bitget trades from watermark: %s", startTime.Format(time.RFC3339))
 
 	// Use GetTrades method to fetch trade records
 	trades, err := t.GetTrades(startTime, 100)
@@ -418,6 +485,10 @@ func (t *BitgetTrader) SyncOrdersFromBitget(traderID string, exchangeID string, 
 		syncedCount++
 		logger.Infof("  ✅ Synced trade: %s %s %s qty=%.6f price=%.6f pnl=%.2f fee=%.6f action=%s",
 			trade.TradeID, symbol, side, trade.FillQty, trade.FillPrice, trade.ProfitLoss, trade.Fee, orderAction)
+	}
+
+	if len(trades) > 0 {
+		updateBitgetSyncWatermark(exchangeID, trades[len(trades)-1].ExecTime.UTC().UnixMilli())
 	}
 
 	logger.Infof("✅ Bitget order sync completed: %d new trades synced", syncedCount)
