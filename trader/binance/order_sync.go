@@ -174,7 +174,11 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 
 	// Sort trades by time ASC (oldest first) for proper position building
 	sort.Slice(allTrades, func(i, j int) bool {
-		return allTrades[i].Time.UnixMilli() < allTrades[j].Time.UnixMilli()
+		ti, tj := allTrades[i].Time.UnixMilli(), allTrades[j].Time.UnixMilli()
+		if ti != tj {
+			return ti < tj
+		}
+		return allTrades[i].TradeID < allTrades[j].TradeID
 	})
 
 	// Process trades one by one
@@ -194,19 +198,19 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 		// Normalize symbol
 		symbol := market.Normalize(trade.Symbol)
 
-		// Determine order action based on side and position side
-		orderAction := t.determineOrderAction(trade.Side, trade.PositionSide, trade.RealizedPnL)
-
-		// Determine position side for position builder
-		positionSide := trade.PositionSide
-		if positionSide == "" || positionSide == "BOTH" {
-			// Infer from order action
-			if strings.Contains(orderAction, "long") {
-				positionSide = "LONG"
-			} else {
-				positionSide = "SHORT"
+		var openLongQty, openShortQty float64
+		if posSideUpper := strings.ToUpper(trade.PositionSide); posSideUpper == "" || posSideUpper == "BOTH" {
+			if openLongPos, lerr := positionStore.GetOpenPositionBySymbol(traderID, symbol, "LONG"); lerr == nil && openLongPos != nil {
+				openLongQty = openLongPos.Quantity
+			}
+			if openShortPos, serr := positionStore.GetOpenPositionBySymbol(traderID, symbol, "SHORT"); serr == nil && openShortPos != nil {
+				openShortQty = openShortPos.Quantity
 			}
 		}
+
+		legs := resolveBinanceTradeLegs(trade, openLongQty, openShortQty)
+		orderAction := legs[0].OrderAction
+		positionSide := legs[0].PositionSide
 
 		// Normalize side
 		side := strings.ToUpper(trade.Side)
@@ -265,15 +269,17 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 		}
 
 		// Create/update position record using PositionBuilder
-		if err := posBuilder.ProcessTrade(
-			traderID, exchangeID, exchangeType,
-			symbol, positionSide, orderAction,
-			trade.Quantity, trade.Price, trade.Fee, trade.RealizedPnL,
-			tradeTimeMs, trade.TradeID,
-		); err != nil {
-			logger.Infof("  ⚠️ Failed to sync position for trade %s: %v", trade.TradeID, err)
-		} else {
-			logger.Infof("  📍 Position updated for trade: %s (action: %s, qty: %.6f)", trade.TradeID, orderAction, trade.Quantity)
+		for _, leg := range legs {
+			if err := posBuilder.ProcessTrade(
+				traderID, exchangeID, exchangeType,
+				symbol, leg.PositionSide, leg.OrderAction,
+				leg.Qty, trade.Price, leg.Fee, leg.ProfitLoss,
+				tradeTimeMs, trade.TradeID,
+			); err != nil {
+				logger.Infof("  ⚠️ Failed to sync position for trade %s (%s): %v", trade.TradeID, leg.OrderAction, err)
+			} else {
+				logger.Infof("  📍 Position updated for trade: %s (action: %s, side: %s, qty: %.6f)", trade.TradeID, leg.OrderAction, leg.PositionSide, leg.Qty)
+			}
 		}
 
 		syncedCount++
@@ -317,45 +323,155 @@ func (t *FuturesTrader) getPositionSymbols() []string {
 	return symbols
 }
 
-// determineOrderAction determines the order action based on trade data
-func (t *FuturesTrader) determineOrderAction(side, positionSide string, realizedPnL float64) string {
+type binanceTradeLeg struct {
+	OrderAction  string
+	PositionSide string
+	Qty          float64
+	Fee          float64
+	ProfitLoss   float64
+}
+
+func resolveBinanceTradeLegs(trade types.TradeRecord, openLongQty, openShortQty float64) []binanceTradeLeg {
+	posSideUpper := strings.ToUpper(trade.PositionSide)
+	if posSideUpper == "LONG" || posSideUpper == "SHORT" {
+		return []binanceTradeLeg{{
+			OrderAction:  determineBinanceOrderAction(trade.Side, posSideUpper, trade.RealizedPnL),
+			PositionSide: posSideUpper,
+			Qty:          trade.Quantity,
+			Fee:          trade.Fee,
+			ProfitLoss:   trade.RealizedPnL,
+		}}
+	}
+
+	// One-way mode (BOTH or empty): infer open vs close from current open positions + realizedPnL
+	const qtyTol = 0.0001
+	sideUpper := strings.ToUpper(trade.Side)
+	if sideUpper == "SELL" {
+		if openLongQty > qtyTol {
+			if trade.Quantity > openLongQty+qtyTol {
+				leg1Fee := trade.Fee * (openLongQty / trade.Quantity)
+				return []binanceTradeLeg{
+					{
+						OrderAction:  "close_long",
+						PositionSide: "LONG",
+						Qty:          openLongQty,
+						Fee:          leg1Fee,
+						ProfitLoss:   trade.RealizedPnL,
+					},
+					{
+						OrderAction:  "open_short",
+						PositionSide: "SHORT",
+						Qty:          trade.Quantity - openLongQty,
+						Fee:          trade.Fee - leg1Fee,
+						ProfitLoss:   0,
+					},
+				}
+			}
+			return []binanceTradeLeg{{
+				OrderAction:  "close_long",
+				PositionSide: "LONG",
+				Qty:          trade.Quantity,
+				Fee:          trade.Fee,
+				ProfitLoss:   trade.RealizedPnL,
+			}}
+		}
+		if trade.RealizedPnL != 0 {
+			return []binanceTradeLeg{{
+				OrderAction:  "close_long",
+				PositionSide: "LONG",
+				Qty:          trade.Quantity,
+				Fee:          trade.Fee,
+				ProfitLoss:   trade.RealizedPnL,
+			}}
+		}
+		return []binanceTradeLeg{{
+			OrderAction:  "open_short",
+			PositionSide: "SHORT",
+			Qty:          trade.Quantity,
+			Fee:          trade.Fee,
+			ProfitLoss:   trade.RealizedPnL,
+		}}
+	}
+
+	// BUY in one-way mode
+	if openShortQty > qtyTol {
+		if trade.Quantity > openShortQty+qtyTol {
+			leg1Fee := trade.Fee * (openShortQty / trade.Quantity)
+			return []binanceTradeLeg{
+				{
+					OrderAction:  "close_short",
+					PositionSide: "SHORT",
+					Qty:          openShortQty,
+					Fee:          leg1Fee,
+					ProfitLoss:   trade.RealizedPnL,
+				},
+				{
+					OrderAction:  "open_long",
+					PositionSide: "LONG",
+					Qty:          trade.Quantity - openShortQty,
+					Fee:          trade.Fee - leg1Fee,
+					ProfitLoss:   0,
+				},
+			}
+		}
+		return []binanceTradeLeg{{
+			OrderAction:  "close_short",
+			PositionSide: "SHORT",
+			Qty:          trade.Quantity,
+			Fee:          trade.Fee,
+			ProfitLoss:   trade.RealizedPnL,
+		}}
+	}
+	if trade.RealizedPnL != 0 {
+		return []binanceTradeLeg{{
+			OrderAction:  "close_short",
+			PositionSide: "SHORT",
+			Qty:          trade.Quantity,
+			Fee:          trade.Fee,
+			ProfitLoss:   trade.RealizedPnL,
+		}}
+	}
+	return []binanceTradeLeg{{
+		OrderAction:  "open_long",
+		PositionSide: "LONG",
+		Qty:          trade.Quantity,
+		Fee:          trade.Fee,
+		ProfitLoss:   trade.RealizedPnL,
+	}}
+}
+
+func determineBinanceOrderAction(side, positionSide string, realizedPnL float64) string {
 	side = strings.ToUpper(side)
 	positionSide = strings.ToUpper(positionSide)
 
-	// If there's realized PnL, it's likely a close trade
-	isClose := realizedPnL != 0
-
-	if positionSide == "LONG" || positionSide == "" {
+	switch positionSide {
+	case "LONG":
 		if side == "BUY" {
-			if isClose {
-				return "close_short" // Buying to close short
-			}
 			return "open_long"
-		} else {
-			if isClose {
-				return "close_long" // Selling to close long
-			}
+		}
+		return "close_long"
+	case "SHORT":
+		if side == "SELL" {
 			return "open_short"
 		}
-	} else if positionSide == "SHORT" {
-		if side == "SELL" {
-			if isClose {
-				return "close_long"
-			}
-			return "open_short"
-		} else {
-			if isClose {
+		return "close_short"
+	default:
+		if realizedPnL != 0 {
+			if side == "BUY" {
 				return "close_short"
 			}
+			return "close_long"
+		}
+		if side == "BUY" {
 			return "open_long"
 		}
+		return "open_short"
 	}
+}
 
-	// Default fallback
-	if side == "BUY" {
-		return "open_long"
-	}
-	return "open_short"
+// determineOrderAction determines the order action based on trade data.
+func (t *FuturesTrader) determineOrderAction(side, positionSide string, realizedPnL float64) string {
+	return determineBinanceOrderAction(side, positionSide, realizedPnL)
 }
 
 // StartOrderSync starts background order sync task for Binance
