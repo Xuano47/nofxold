@@ -6,7 +6,7 @@ import (
 
 const (
 	ProviderDeepSeek       = "deepseek"
-	DefaultDeepSeekBaseURL = "https://api.deepseek.com"
+	DefaultDeepSeekBaseURL = "https://api.deepseek.com/v1"
 	DefaultDeepSeekModel   = "deepseek-chat"
 )
 
