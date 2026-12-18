@@ -310,6 +310,8 @@ export interface ShortPoolCandidate {
   quote_vol_24h_usd: number;
   extended_drop: boolean;
   rank_score: number;
+  oi_drawdown_48h_pct?: number;
+  funding_interval_h?: number;
 }
 
 export interface ShortPoolSnapshot {

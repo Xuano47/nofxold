@@ -14,10 +14,10 @@ func setupShortPoolFixture(t *testing.T) {
 	market.SetShortPoolSnapshotForTest(&market.ShortPoolSnapshot{
 		UpdatedAt:      now,
 		NextUpdateAt:   now.Add(time.Hour),
-		WindowHours:    6,
+		WindowHours:    12,
 		ScannedCount:   40,
-		ModelVersion:   "meta_lgbm_v1_test",
-		ModelThreshold: 0.344788,
+		ModelVersion:   "meta_lgbm_v2_4h_test",
+		ModelThreshold: 0.301332,
 		Candidates: []market.ShortPoolCandidate{
 			{
 				Symbol:             "SQUEEZE1USDT",

@@ -244,10 +244,10 @@ export function CoinSourceEditor({
               </div>
               <p className="text-xs text-nofx-text-muted mt-0.5">
                 {pickLang(language, {
-                  zh: '后台每小时整点(HH:01)全量扫描不设上限，保留近 6h 触发。已持仓标的无条件占用名额（剩余名额由做空池按优先级补齐）。',
-                  en: 'Backend scans hourly (HH:01 UTC) with 6h rolling window and no cap. Open positions unconditionally occupy slots first.',
-                  ja: 'バックエンドは毎時 HH:01 UTC に上限なしで全銘柄スキャンし直近6時間のシグナルを保持。保有ポジションが優先して枠を使用します。',
-                  ko: '백엔드는 매시 정각(HH:01 UTC) 상한 없이 전체 스캔하여 최근 6시간 시그널을 유지합니다. 보유 포지션이 먼저 슬롯을 차지합니다.',
+                  zh: '后台每小时整点(HH:01)全量扫描不设上限，按 4h 收盘模型保留近 12h 触发并每小时刷新现价。已持仓标的无条件占用名额（剩余名额由做空池按优先级补齐）。',
+                  en: 'Backend scans hourly (HH:01 UTC) on closed 4h bars with a 12h rolling window and hourly price updates. Open positions unconditionally occupy slots first.',
+                  ja: 'バックエンドは毎時 HH:01 UTC に確定4h足モデルで上限なく全銘柄スキャンし直近12時間のシグナルを保持・毎時価格更新。保有ポジションが優先して枠を使用します。',
+                  ko: '백엔드는 매시 HH:01 UTC에 마감된 4h 봉 모델로 상한 없이 전체 스캔하여 최근 12시간 시그널을 유지하고 매시간 현재가를 갱신합니다. 보유 포지션이 먼저 슬롯을 차지합니다.',
                 })}
               </p>
             </div>
@@ -283,10 +283,10 @@ export function CoinSourceEditor({
             <Info className="w-3.5 h-3.5 mt-0.5 shrink-0 text-nofx-gold" />
             <span>
               {pickLang(language, {
-                zh: '做多池：未有灵感，请等更新。做空池：采用纯机器学习 Meta-LGBM 模型，每小时整点拉取近 80 根 1h K 线自动扫描评分，滚动保留 6 小时内触发标的（模型由作者不定时重训更新）。',
-                en: 'Long Pool: No inspiration yet — stay tuned. Short Pool: Pure-ML Meta-LGBM model that scans the latest 80 1h K-lines every hour on the hour and keeps triggers over a 6h rolling window (model retrained periodically by the author).',
-                ja: 'ロング候補：まだ着想なし、今後の更新をお待ちください。ショート候補：純粋ML Meta-LGBMモデルが毎時0分に直近80本の1h足を自動スキャン・評価し、直近6時間のシグナルを保持します（モデルは作者が不定期に再学習・更新）。',
-                ko: '롱 추천 풀: 아직 영감이 없어 추후 업데이트 예정입니다. 숏 추천 풀: 순수 ML Meta-LGBM 모델이 매시 정각 최근 80개 1h 캔들을 자동 스캔·점수화하여 6시간 롤링 윈도우로 유지합니다(모델은 제작자가 비정기적으로 재학습·업데이트).',
+                zh: '做多池：未有灵感，请等更新。做空池：采用 180 天全市场 4h→48h 纯机器学习 Meta-LGBM 模型（27 维因果特征 + 1h 极端负费率保护 FundGuard），每小时整点（HH:01 UTC）拉取已收盘 4h K 线评分并滚动保留 12 小时触发标的（模型由作者不定时重训更新）。',
+                en: 'Long Pool: No inspiration yet — stay tuned. Short Pool: 180d 4h→48h Pure-ML Meta-LGBM model (27 causal features + FundGuard) scanning closed 4h K-lines hourly with a 12h rolling window (retrained periodically by the author).',
+                ja: 'ロング候補：まだ着想なし、今後の更新をお待ちください。ショート候補：180日全市場 4h→48h 純粋ML Meta-LGBMモデル（27因果特徴量＋1h極端マイナスFR保護 FundGuard）が毎時 HH:01 UTC に確定4h足を評価し直近12時間のシグナルを保持します（モデルは作者が不定期に再学習・更新）。',
+                ko: '롱 추천 풀: 아직 영감이 없어 추후 업데이트 예정입니다. 숏 추천 풀: 180일 전체 시장 4h→48h 순수 ML Meta-LGBM 모델(27개 인과 피처 + 1h 극단적 음수 펀딩비 보호 FundGuard)이 매시 HH:01 UTC 마감된 4h 캔들을 스캔·점수화하여 12시간 롤링 윈도우로 유지합니다(모델은 제작자가 비정기적으로 재학습·업데이트).',
               })}
             </span>
           </div>
@@ -368,10 +368,10 @@ export function CoinSourceEditor({
             {poolSnap && (poolSnap.candidates || []).length === 0 ? (
               <div className="text-xs italic text-nofx-text-muted py-2">
                 {pickLang(language, {
-                  zh: '近 6 小时窗口暂无命中标的（宁缺毋滥，有持仓时仍会正常管理仓位）。',
-                  en: 'No active short-pool hits in the last 6h window (open positions remain managed).',
-                  ja: '直近6時間ウィンドウの該当銘柄はありません（保有中ポジションの管理は継続されます）。',
-                  ko: '최근 6시간 내 포착된 숏 후보가 없습니다 (보유 포지션 관리는 정상 유지됩니다).',
+                  zh: '近 12 小时窗口暂无命中标的（宁缺毋滥，有持仓时仍会正常管理仓位）。',
+                  en: 'No active short-pool hits in the last 12h window (open positions remain managed).',
+                  ja: '直近12時間ウィンドウの該当銘柄はありません（保有中ポジションの管理は継続されます）。',
+                  ko: '최근 12시간 내 포착된 숏 후보가 없습니다 (보유 포지션 관리는 정상 유지됩니다).',
                 })}
               </div>
             ) : (

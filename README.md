@@ -117,7 +117,7 @@ Make sure you have **no open positions** and match your exchange's position mode
 ### 2. Keyless Market Intelligence & Short Radar
 
 1. **3-Mode Coin Picker & Hourly Short Pool**:
-   - Choose between your fixed symbol list, an hourly AI Short Pool radar, or both combined. Every hour on the hour, a built-in ML model scans the market for overstretched short setups (6h rolling window); coins that already dropped > 6% after triggering are automatically pushed down to avoid chasing late shorts, and open positions keep their slots first.
+   - Choose between your fixed symbol list, an hourly AI Short Pool radar, or both combined. Every hour on the hour (`HH:01 UTC`), a 180-day `4h → 48h` Meta-LGBM model scans closed 4h bars for overstretched short setups (12h rolling window + `FundGuard` filtering out extreme 1h negative funding rates); coins that already dropped > 6% after triggering are pushed down to avoid chasing late shorts, and open positions keep their slots first.
 2. **Order Flow, Spot vs Perp & Live Liquidations**:
    - Combines 15m/1h/4h/24h net taker delta (strictly separating closed bars from live forming bars), Binance spot-vs-perp divergence, and real-time forced liquidations across Binance, OKX, and Bybit (1h / 4h / 24h).
 3. **Derivatives, Volume Profile & Macro**:
@@ -136,6 +136,10 @@ Make sure you have **no open positions** and match your exchange's position mode
 ---
 
 ## Changelog
+
+### v1.6.0 (2026-12-18)
+- **Major Short Pool Upgrade (`180d 4h → 48h` + `FundGuard`)**: Upgraded the built-in Meta-LGBM short radar from 90-day 1h (18 features) to 180-day 4h→48h (27 causal features, factoring fees and hourly funding into net return), stretched the rolling window from 6h to **12h**, and added **`FundGuard`** to skip coins with extreme 1h negative funding rates (`≤ -0.20%`) so shorts don't get bled out before dumping.
+- **Zero Telemetry & Execution Polish**: Removed legacy upstream anonymous telemetry (`experience`) and dead code, tightened position quantity tolerance to `1e-8` for small BTC trades, and fixed incremental order sync + leverage/margin-mode/SL-cleanup edge cases across Binance, OKX, Gate, Bitget, and Hyperliquid.
 
 ### v1.5.0 (2026-12-18)
 - **Focused on 5 Exchanges (Binance / OKX / Gate / Bitget / Hyperliquid)**: Removed 5 unmaintained exchange adapters (`Bybit`, `KuCoin`, `Aster`, `Lighter`, `Indodax`) along with dead legacy hooks (`ai500`, `oi_top`, `vergex`) and unused Go dependencies.
