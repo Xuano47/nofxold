@@ -63,6 +63,7 @@ type OKXTrade struct {
 	FeeAsset    string
 	ExecTime    time.Time
 	IsMaker     bool
+	RealizedPnL float64
 	OrderType   string
 	OrderAction string // open_long, open_short, close_long, close_short
 }
@@ -113,6 +114,7 @@ func (t *OKXTrader) GetTrades(startTime time.Time, limit int) ([]OKXTrade, error
 			FillSz   string `json:"fillSz"`   // Fill size (contracts)
 			Fee      string `json:"fee"`      // Fee (negative for cost)
 			FeeCcy   string `json:"feeCcy"`   // Fee currency
+			FillPnl  string `json:"fillPnl"`  // Realized PnL
 			Ts       string `json:"ts"`       // Trade timestamp (ms)
 			ExecType string `json:"execType"` // T: taker, M: maker
 			Tag      string `json:"tag"`      // Order tag
@@ -130,6 +132,7 @@ func (t *OKXTrader) GetTrades(startTime time.Time, limit int) ([]OKXTrade, error
 			fillPrice, _ := strconv.ParseFloat(fill.FillPx, 64)
 			fillSz, _ := strconv.ParseFloat(fill.FillSz, 64)
 			fee, _ := strconv.ParseFloat(fill.Fee, 64)
+			fillPnl, _ := strconv.ParseFloat(fill.FillPnl, 64)
 			ts, _ := strconv.ParseInt(fill.Ts, 10, 64)
 
 			if startMs > 0 && ts < startMs {
@@ -164,7 +167,13 @@ func (t *OKXTrader) GetTrades(startTime time.Time, limit int) ([]OKXTrade, error
 					orderAction = "close_short"
 				}
 			} else {
-				if side == "buy" {
+				if fillPnl != 0 {
+					if side == "buy" {
+						orderAction = "close_short"
+					} else {
+						orderAction = "close_long"
+					}
+				} else if side == "buy" {
 					orderAction = "open_long"
 				} else {
 					orderAction = "open_short"
@@ -185,6 +194,7 @@ func (t *OKXTrader) GetTrades(startTime time.Time, limit int) ([]OKXTrade, error
 				FeeAsset:    fill.FeeCcy,
 				ExecTime:    time.UnixMilli(ts).UTC(),
 				IsMaker:     fill.ExecType == "M",
+				RealizedPnL: fillPnl,
 				OrderType:   "MARKET",
 				OrderAction: orderAction,
 			})
@@ -198,6 +208,127 @@ func (t *OKXTrader) GetTrades(startTime time.Time, limit int) ([]OKXTrade, error
 	}
 
 	return trades, nil
+}
+
+type okxTradeLeg struct {
+	OrderAction  string
+	PositionSide string
+	Qty          float64
+	Fee          float64
+	ProfitLoss   float64
+}
+
+func resolveOKXTradeLegs(trade OKXTrade, openLongQty, openShortQty float64) []okxTradeLeg {
+	posSideLower := strings.ToLower(strings.TrimSpace(trade.PosSide))
+	if posSideLower == "long" || posSideLower == "short" {
+		posSide := "LONG"
+		if posSideLower == "short" {
+			posSide = "SHORT"
+		}
+		return []okxTradeLeg{{
+			OrderAction:  trade.OrderAction,
+			PositionSide: posSide,
+			Qty:          trade.FillQtyBase,
+			Fee:          trade.Fee,
+			ProfitLoss:   trade.RealizedPnL,
+		}}
+	}
+
+	// net_mode (one-way): infer open vs close from active open positions + realized PnL
+	const qtyTol = 0.0001
+	sideLower := strings.ToLower(strings.TrimSpace(trade.Side))
+	if sideLower == "sell" {
+		if openLongQty > qtyTol {
+			if trade.FillQtyBase > openLongQty+qtyTol {
+				leg1Fee := trade.Fee * (openLongQty / trade.FillQtyBase)
+				return []okxTradeLeg{
+					{
+						OrderAction:  "close_long",
+						PositionSide: "LONG",
+						Qty:          openLongQty,
+						Fee:          leg1Fee,
+						ProfitLoss:   trade.RealizedPnL,
+					},
+					{
+						OrderAction:  "open_short",
+						PositionSide: "SHORT",
+						Qty:          trade.FillQtyBase - openLongQty,
+						Fee:          trade.Fee - leg1Fee,
+						ProfitLoss:   0,
+					},
+				}
+			}
+			return []okxTradeLeg{{
+				OrderAction:  "close_long",
+				PositionSide: "LONG",
+				Qty:          trade.FillQtyBase,
+				Fee:          trade.Fee,
+				ProfitLoss:   trade.RealizedPnL,
+			}}
+		}
+		if trade.RealizedPnL != 0 {
+			return []okxTradeLeg{{
+				OrderAction:  "close_long",
+				PositionSide: "LONG",
+				Qty:          trade.FillQtyBase,
+				Fee:          trade.Fee,
+				ProfitLoss:   trade.RealizedPnL,
+			}}
+		}
+		return []okxTradeLeg{{
+			OrderAction:  "open_short",
+			PositionSide: "SHORT",
+			Qty:          trade.FillQtyBase,
+			Fee:          trade.Fee,
+			ProfitLoss:   trade.RealizedPnL,
+		}}
+	}
+
+	// buy in net_mode
+	if openShortQty > qtyTol {
+		if trade.FillQtyBase > openShortQty+qtyTol {
+			leg1Fee := trade.Fee * (openShortQty / trade.FillQtyBase)
+			return []okxTradeLeg{
+				{
+					OrderAction:  "close_short",
+					PositionSide: "SHORT",
+					Qty:          openShortQty,
+					Fee:          leg1Fee,
+					ProfitLoss:   trade.RealizedPnL,
+				},
+				{
+					OrderAction:  "open_long",
+					PositionSide: "LONG",
+					Qty:          trade.FillQtyBase - openShortQty,
+					Fee:          trade.Fee - leg1Fee,
+					ProfitLoss:   0,
+				},
+			}
+		}
+		return []okxTradeLeg{{
+			OrderAction:  "close_short",
+			PositionSide: "SHORT",
+			Qty:          trade.FillQtyBase,
+			Fee:          trade.Fee,
+			ProfitLoss:   trade.RealizedPnL,
+		}}
+	}
+	if trade.RealizedPnL != 0 {
+		return []okxTradeLeg{{
+			OrderAction:  "close_short",
+			PositionSide: "SHORT",
+			Qty:          trade.FillQtyBase,
+			Fee:          trade.Fee,
+			ProfitLoss:   trade.RealizedPnL,
+		}}
+	}
+	return []okxTradeLeg{{
+		OrderAction:  "open_long",
+		PositionSide: "LONG",
+		Qty:          trade.FillQtyBase,
+		Fee:          trade.Fee,
+		ProfitLoss:   trade.RealizedPnL,
+	}}
 }
 
 // SyncOrdersFromOKX syncs OKX exchange order history to local database using watermark incremental resume.
@@ -225,7 +356,11 @@ func (t *OKXTrader) SyncOrdersFromOKX(traderID string, exchangeID string, exchan
 
 	// Sort trades by time ASC (oldest first) for proper position building
 	sort.Slice(trades, func(i, j int) bool {
-		return trades[i].ExecTime.UnixMilli() < trades[j].ExecTime.UnixMilli()
+		ti, tj := trades[i].ExecTime.UnixMilli(), trades[j].ExecTime.UnixMilli()
+		if ti != tj {
+			return ti < tj
+		}
+		return trades[i].TradeID < trades[j].TradeID
 	})
 
 	// Process trades one by one (no transaction to avoid deadlock)
@@ -243,11 +378,19 @@ func (t *OKXTrader) SyncOrdersFromOKX(traderID string, exchangeID string, exchan
 		// Normalize symbol
 		symbol := market.Normalize(trade.Symbol)
 
-		// Determine position side from order action
-		positionSide := "LONG"
-		if strings.Contains(trade.OrderAction, "short") {
-			positionSide = "SHORT"
+		var openLongQty, openShortQty float64
+		if posSideLower := strings.ToLower(strings.TrimSpace(trade.PosSide)); posSideLower != "long" && posSideLower != "short" {
+			if openLongPos, lerr := positionStore.GetOpenPositionBySymbol(traderID, symbol, "LONG"); lerr == nil && openLongPos != nil {
+				openLongQty = openLongPos.Quantity
+			}
+			if openShortPos, serr := positionStore.GetOpenPositionBySymbol(traderID, symbol, "SHORT"); serr == nil && openShortPos != nil {
+				openShortQty = openShortPos.Quantity
+			}
 		}
+
+		legs := resolveOKXTradeLegs(trade, openLongQty, openShortQty)
+		orderAction := legs[0].OrderAction
+		positionSide := legs[0].PositionSide
 
 		// Normalize side for storage
 		side := strings.ToUpper(trade.Side)
@@ -263,7 +406,7 @@ func (t *OKXTrader) SyncOrdersFromOKX(traderID string, exchangeID string, exchan
 			Side:            side,
 			PositionSide:    positionSide,
 			Type:            trade.OrderType,
-			OrderAction:     trade.OrderAction,
+			OrderAction:     orderAction,
 			Quantity:        trade.FillQtyBase,
 			Price:           trade.FillPrice,
 			Status:          "FILLED",
@@ -296,7 +439,7 @@ func (t *OKXTrader) SyncOrdersFromOKX(traderID string, exchangeID string, exchan
 			QuoteQuantity:   trade.FillPrice * trade.FillQtyBase,
 			Commission:      trade.Fee,
 			CommissionAsset: trade.FeeAsset,
-			RealizedPnL:     0, // OKX fills don't include PnL per trade
+			RealizedPnL:     trade.RealizedPnL,
 			IsMaker:         trade.IsMaker,
 			CreatedAt:       execTimeMs,
 		}
@@ -306,15 +449,17 @@ func (t *OKXTrader) SyncOrdersFromOKX(traderID string, exchangeID string, exchan
 		}
 
 		// Create/update position record using PositionBuilder
-		if err := posBuilder.ProcessTrade(
-			traderID, exchangeID, exchangeType,
-			symbol, positionSide, trade.OrderAction,
-			trade.FillQtyBase, trade.FillPrice, trade.Fee, 0, // No per-trade PnL from OKX
-			execTimeMs, trade.TradeID,
-		); err != nil {
-			logger.Infof("  ⚠️ Failed to sync position for trade %s: %v", trade.TradeID, err)
-		} else {
-			logger.Infof("  📍 Position updated for trade: %s (action: %s, qty: %.6f)", trade.TradeID, trade.OrderAction, trade.FillQtyBase)
+		for _, leg := range legs {
+			if err := posBuilder.ProcessTrade(
+				traderID, exchangeID, exchangeType,
+				symbol, leg.PositionSide, leg.OrderAction,
+				leg.Qty, trade.FillPrice, leg.Fee, leg.ProfitLoss,
+				execTimeMs, trade.TradeID,
+			); err != nil {
+				logger.Infof("  ⚠️ Failed to sync position for trade %s (%s): %v", trade.TradeID, leg.OrderAction, err)
+			} else {
+				logger.Infof("  📍 Position updated for trade: %s (action: %s, side: %s, qty: %.6f)", trade.TradeID, leg.OrderAction, leg.PositionSide, leg.Qty)
+			}
 		}
 
 		syncedCount++
