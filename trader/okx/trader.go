@@ -870,8 +870,10 @@ func (t *OKXTrader) CloseLong(symbol string, quantity float64) (map[string]inter
 
 	logger.Infof("✓ OKX closed long position successfully: %s", symbol)
 
-	// Cancel pending orders after closing position
+	// Cancel pending orders and invalidate position cache so partial closes
+	// expose fresh remaining quantity immediately.
 	t.CancelAllOrders(symbol)
+	t.InvalidatePositionCache()
 
 	return map[string]interface{}{
 		"orderId": orders[0].OrdId,
@@ -983,8 +985,10 @@ func (t *OKXTrader) CloseShort(symbol string, quantity float64) (map[string]inte
 
 	logger.Infof("✓ OKX closed short position successfully: %s, ordId=%s", symbol, orders[0].OrdId)
 
-	// Cancel pending orders after closing position
+	// Cancel pending orders and invalidate position cache so partial closes
+	// expose fresh remaining quantity immediately.
 	t.CancelAllOrders(symbol)
+	t.InvalidatePositionCache()
 
 	return map[string]interface{}{
 		"orderId": orders[0].OrdId,

@@ -45,6 +45,7 @@ interface DryRunDecision {
   action: string
   leverage?: number
   position_size_usd?: number
+  close_pct?: number
   stop_loss?: number
   take_profit?: number
   confidence?: number
@@ -967,6 +968,7 @@ export function StrategyStudioPage() {
                                 <span className="font-bold text-slate-900 text-sm">{d.symbol || 'ALL'}</span>
                                 <span className="px-2 py-0.5 rounded font-semibold uppercase bg-blue-50 text-blue-700 border border-blue-200">
                                   {d.action}
+                                  {d.close_pct ? ` (${Math.round((d.close_pct > 1 ? d.close_pct : d.close_pct * 100))}%)` : ''}
                                 </span>
                                 {d.leverage ? <span className="text-slate-600">{d.leverage}x</span> : null}
                                 {d.position_size_usd ? <span className="text-slate-600">${d.position_size_usd.toFixed(2)}</span> : null}

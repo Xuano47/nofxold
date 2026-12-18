@@ -137,6 +137,9 @@ Make sure you have **no open positions** and match your exchange's position mode
 
 ## Changelog
 
+### v1.8.0 (2026-12-19)
+- **AI Position Scaling (`add_*` / `reduce_*`) with Fail-Closed SL/TP Re-Anchoring**: AI can now scale into winning trades (`add_long` / `add_short`) and take partial profits (`reduce_long` / `reduce_short` at 5%–95%, optionally trailing stops to breakeven in the same decision). Merged adds still respect single-coin and margin caps, reduces enforce dust guards, and if re-anchoring the stop-loss to the new total size fails, the remaining position is closed fail-closed instead of being left unprotected.
+
 ### v1.7.0 (2026-12-18)
 - **Dedicated Strategy Test View (Dry-Run Modal)**: Removed the cramped right-hand preview sidebar so strategy configuration uses the full width, and added a top-bar **Dry-Run** test view that lets you inspect the exact live-market prompt or run a simulated AI decision + risk check (never places real orders).
 

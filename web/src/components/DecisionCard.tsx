@@ -12,8 +12,13 @@ interface DecisionCardProps {
 const ACTION_CONFIG: Record<string, { color: string; bg: string; icon: string; label: string }> = {
   open_long: { color: '#16A34A', bg: 'rgba(22, 163, 74, 0.08)', icon: '📈', label: 'LONG' },
   open_short: { color: '#DC2626', bg: 'rgba(220, 38, 38, 0.08)', icon: '📉', label: 'SHORT' },
+  add_long: { color: '#15803D', bg: 'rgba(21, 128, 61, 0.10)', icon: '➕', label: 'ADD LONG' },
+  add_short: { color: '#B91C1C', bg: 'rgba(185, 28, 28, 0.10)', icon: '➕', label: 'ADD SHORT' },
+  reduce_long: { color: '#0284C7', bg: 'rgba(2, 132, 199, 0.10)', icon: '✂️', label: 'REDUCE' },
+  reduce_short: { color: '#0284C7', bg: 'rgba(2, 132, 199, 0.10)', icon: '✂️', label: 'REDUCE' },
   close_long: { color: '#2563EB', bg: 'rgba(37, 99, 235, 0.08)', icon: '💰', label: 'CLOSE' },
   close_short: { color: '#2563EB', bg: 'rgba(37, 99, 235, 0.08)', icon: '💰', label: 'CLOSE' },
+  update_stop_loss: { color: '#D97706', bg: 'rgba(217, 119, 6, 0.10)', icon: '🛡️', label: 'TRAIL SL' },
   hold: { color: '#64748B', bg: 'rgba(100, 116, 139, 0.08)', icon: '⏸️', label: 'HOLD' },
   wait: { color: '#64748B', bg: 'rgba(100, 116, 139, 0.08)', icon: '⏳', label: 'WAIT' },
 }
@@ -46,7 +51,7 @@ function getConfidenceColor(confidence: number | undefined): string {
 function ActionCard({ action, language, onSymbolClick }: { action: DecisionAction; language: Language; onSymbolClick?: (symbol: string) => void }) {
   const config = ACTION_CONFIG[action.action] || ACTION_CONFIG.wait
   const isLong = action.action.includes('long')
-  const isOpen = action.action.includes('open')
+  const isOpen = action.action.includes('open') || action.action.includes('add')
 
   return (
     <div

@@ -1080,8 +1080,13 @@ export const ja = {
     decision: {
       open_long: 'ロング新規',
       open_short: 'ショート新規',
+      add_long: 'ロング買い増し',
+      add_short: 'ショート売り増し',
+      reduce_long: 'ロング部分決済',
+      reduce_short: 'ショート部分決済',
       close_long: 'ロング決済',
       close_short: 'ショート決済',
+      update_stop_loss: 'SL/TP更新',
       hold: '保有維持',
       wait: '様子見',
     },

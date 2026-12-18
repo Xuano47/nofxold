@@ -144,6 +144,131 @@ func TestUpdateStopLossValidation(t *testing.T) {
 	}
 }
 
+func TestAddPositionValidation(t *testing.T) {
+	tests := []struct {
+		name         string
+		decision     Decision
+		wantLeverage int
+		wantError    bool
+	}{
+		{
+			name:         "valid add_long without SL/TP or leverage",
+			decision:     Decision{Symbol: "SOLUSDT", Action: "add_long", PositionSizeUSD: 50},
+			wantLeverage: 0,
+			wantError:    false,
+		},
+		{
+			name:         "valid add_short with SL/TP and leverage clamped",
+			decision:     Decision{Symbol: "BTCUSDT", Action: "add_short", PositionSizeUSD: 80, Leverage: 25, StopLoss: 96000, TakeProfit: 90000},
+			wantLeverage: 10,
+			wantError:    false,
+		},
+		{
+			name:      "add_long below general minimum",
+			decision:  Decision{Symbol: "SOLUSDT", Action: "add_long", PositionSizeUSD: 8},
+			wantError: true,
+		},
+		{
+			name:      "add_long BTC below 60 USDT minimum",
+			decision:  Decision{Symbol: "BTCUSDT", Action: "add_long", PositionSizeUSD: 40},
+			wantError: true,
+		},
+		{
+			name:      "add_long exceeds single coin limit",
+			decision:  Decision{Symbol: "SOLUSDT", Action: "add_long", PositionSizeUSD: 200},
+			wantError: true,
+		},
+		{
+			name:      "add_long inverted SL/TP",
+			decision:  Decision{Symbol: "SOLUSDT", Action: "add_long", PositionSizeUSD: 50, StopLoss: 150, TakeProfit: 120},
+			wantError: true,
+		},
+		{
+			name:      "add_short inverted SL/TP",
+			decision:  Decision{Symbol: "SOLUSDT", Action: "add_short", PositionSizeUSD: 50, StopLoss: 100, TakeProfit: 130},
+			wantError: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateDecision(&tt.decision, 100, 10, 1.5)
+			if (err != nil) != tt.wantError {
+				t.Errorf("validateDecision() error = %v, wantError %v", err, tt.wantError)
+				return
+			}
+			if !tt.wantError && tt.wantLeverage > 0 && tt.decision.Leverage != tt.wantLeverage {
+				t.Errorf("got leverage %d, want %d", tt.decision.Leverage, tt.wantLeverage)
+			}
+		})
+	}
+}
+
+func TestReducePositionValidation(t *testing.T) {
+	tests := []struct {
+		name        string
+		decision    Decision
+		wantPct     float64
+		wantError   bool
+	}{
+		{
+			name:      "valid reduce_long 0.5 with breakeven SL",
+			decision:  Decision{Symbol: "SOLUSDT", Action: "reduce_long", ClosePct: 0.5, StopLoss: 100},
+			wantPct:   0.5,
+			wantError: false,
+		},
+		{
+			name:      "normalizes 50 percent to 0.5",
+			decision:  Decision{Symbol: "SOLUSDT", Action: "reduce_short", ClosePct: 50, StopLoss: 105, TakeProfit: 90},
+			wantPct:   0.5,
+			wantError: false,
+		},
+		{
+			name:      "zero close_pct rejected",
+			decision:  Decision{Symbol: "SOLUSDT", Action: "reduce_long", ClosePct: 0},
+			wantError: true,
+		},
+		{
+			name:      "100% close_pct rejected (must use close_*)",
+			decision:  Decision{Symbol: "SOLUSDT", Action: "reduce_long", ClosePct: 1.0},
+			wantError: true,
+		},
+		{
+			name:      "too small 0.01 rejected",
+			decision:  Decision{Symbol: "SOLUSDT", Action: "reduce_long", ClosePct: 0.01},
+			wantError: true,
+		},
+		{
+			name:      "0.99 rejected",
+			decision:  Decision{Symbol: "SOLUSDT", Action: "reduce_short", ClosePct: 0.99},
+			wantError: true,
+		},
+		{
+			name:      "inverted SL/TP on reduce_long rejected",
+			decision:  Decision{Symbol: "SOLUSDT", Action: "reduce_long", ClosePct: 0.5, StopLoss: 120, TakeProfit: 100},
+			wantError: true,
+		},
+		{
+			name:      "inverted SL/TP on reduce_short rejected",
+			decision:  Decision{Symbol: "SOLUSDT", Action: "reduce_short", ClosePct: 0.5, StopLoss: 90, TakeProfit: 110},
+			wantError: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateDecision(&tt.decision, 100, 10, 1.5)
+			if (err != nil) != tt.wantError {
+				t.Errorf("validateDecision() error = %v, wantError %v", err, tt.wantError)
+				return
+			}
+			if !tt.wantError && tt.decision.ClosePct != tt.wantPct {
+				t.Errorf("got ClosePct %v, want %v", tt.decision.ClosePct, tt.wantPct)
+			}
+		})
+	}
+}
+
 // contains checks if string contains substring (helper function)
 func contains(s, substr string) bool {
 	return len(s) >= len(substr) && (s == substr || len(substr) == 0 ||
