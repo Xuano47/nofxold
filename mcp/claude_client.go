@@ -117,8 +117,9 @@ func (c *ClaudeClient) buildMCPRequestBody(systemPrompt, userPrompt string) map[
 func (c *ClaudeClient) parseMCPResponse(body []byte) (string, error) {
 	var response struct {
 		Content []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
+			Type     string `json:"type"`
+			Text     string `json:"text"`
+			Thinking string `json:"thinking"`
 		} `json:"content"`
 		Usage struct {
 			InputTokens  int `json:"input_tokens"`
@@ -154,12 +155,27 @@ func (c *ClaudeClient) parseMCPResponse(body []byte) (string, error) {
 		})
 	}
 
-	// Find text content
-	for _, content := range response.Content {
-		if content.Type == "text" {
-			return content.Text, nil
+	// Collect thinking blocks and text content
+	var thinkingParts []string
+	var textParts []string
+	for _, block := range response.Content {
+		switch block.Type {
+		case "thinking":
+			if trimmed := strings.TrimSpace(block.Thinking); trimmed != "" {
+				thinkingParts = append(thinkingParts, trimmed)
+			}
+		case "text":
+			if block.Text != "" {
+				textParts = append(textParts, block.Text)
+			}
 		}
 	}
 
-	return "", fmt.Errorf("no text content in Claude response")
+	textContent := strings.Join(textParts, "\n")
+	if strings.TrimSpace(textContent) == "" {
+		return "", fmt.Errorf("no text content in Claude response")
+	}
+
+	thinkingContent := strings.Join(thinkingParts, "\n\n")
+	return mergeReasoningIntoContent(textContent, thinkingContent), nil
 }

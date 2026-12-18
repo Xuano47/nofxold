@@ -1926,22 +1926,35 @@ func parseFullDecisionResponse(aiResponse string, accountEquity float64, maxLeve
 
 func extractCoTTrace(response string) string {
 	if match := reReasoningTag.FindStringSubmatch(response); match != nil && len(match) > 1 {
-		logger.Infof("✓ Extracted reasoning chain using <reasoning> tag")
-		return strings.TrimSpace(match[1])
+		if trimmed := strings.TrimSpace(match[1]); trimmed != "" {
+			logger.Infof("✓ Extracted reasoning chain using <reasoning> tag")
+			return trimmed
+		}
 	}
 
-	if decisionIdx := strings.Index(response, "<decision>"); decisionIdx > 0 {
-		logger.Infof("✓ Extracted content before <decision> tag as reasoning chain")
-		return strings.TrimSpace(response[:decisionIdx])
+	if decisionIdx := strings.Index(response, "<decision>"); decisionIdx >= 0 {
+		prefix := strings.TrimSpace(reReasoningTag.ReplaceAllString(response[:decisionIdx], ""))
+		if prefix != "" {
+			logger.Infof("✓ Extracted content before <decision> tag as reasoning chain")
+		}
+		return prefix
 	}
 
-	jsonStart := strings.Index(response, "[")
-	if jsonStart > 0 {
-		logger.Infof("⚠️  Extracted reasoning chain using old format ([ character separator)")
-		return strings.TrimSpace(response[:jsonStart])
+	if jsonStart := strings.Index(response, "["); jsonStart >= 0 {
+		prefix := strings.TrimSpace(reReasoningTag.ReplaceAllString(response[:jsonStart], ""))
+		lower := strings.ToLower(prefix)
+		if strings.HasSuffix(lower, "```json") {
+			prefix = strings.TrimSpace(prefix[:len(prefix)-len("```json")])
+		} else if strings.HasSuffix(lower, "```") {
+			prefix = strings.TrimSpace(prefix[:len(prefix)-len("```")])
+		}
+		if prefix != "" {
+			logger.Infof("⚠️  Extracted reasoning chain using old format ([ character separator)")
+		}
+		return prefix
 	}
 
-	return strings.TrimSpace(response)
+	return strings.TrimSpace(reReasoningTag.ReplaceAllString(response, ""))
 }
 
 // extractDecisions parses the decision JSON out of the model reply. The middle
