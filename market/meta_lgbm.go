@@ -14,13 +14,14 @@ import (
 var embeddedMetaShortModelJSON []byte
 
 // MetaFeatureCount is the exact number of causal features expected by Meta-LGBM.
-const MetaFeatureCount = 18
+const MetaFeatureCount = 27
 
 // ExpectedMetaFeatures defines the exact feature order matching train_meta_short_model.py.
 var ExpectedMetaFeatures = [MetaFeatureCount]string{
+	// Base-18 (4h)
 	"rel_btc_24h",
 	"rel_btc_4h",
-	"ret_1h",
+	"ret_4h",
 	"high_24h_drawdown",
 	"max_pump_48h",
 	"funding_rate",
@@ -29,20 +30,33 @@ var ExpectedMetaFeatures = [MetaFeatureCount]string{
 	"oi_chg_4h",
 	"oi_chg_24h",
 	"vol_to_oi",
-	"taker_buy_ratio_1h",
 	"taker_buy_ratio_4h",
-	"vol_ratio_1h",
+	"taker_buy_ratio_12h",
+	"vol_ratio_4h",
 	"spot_perp_ratio_4h",
-	"upper_wick_1h",
+	"upper_wick_4h",
 	"vol_compress",
 	"log_vol_24h",
+	// G1 Fuel Exhaustion (7)
+	"oi_drawdown_48h",
+	"oi_price_div_24h",
+	"cum_funding_48h",
+	"funding_retrace_48h",
+	"funding_interval_h",
+	"is_1h_funding",
+	"funding_to_cap",
+	// Live-exact DNA & Premium Exhaustion (2)
+	"days_since_listing",
+	"premium_retrace_24h",
 }
 
-// FunnelRulesConfig mirrors the wide causal pre-filter learned with the model.
+// FunnelRulesConfig mirrors the wide causal pre-filter and FundGuard learned with the model.
 type FunnelRulesConfig struct {
-	MinRelBTC24h   float64 `json:"min_rel_btc_24h"`
-	MaxFundingRate float64 `json:"max_funding_rate"`
-	MaxRet1h       float64 `json:"max_ret_1h"`
+	MinRelBTC24h       float64 `json:"min_rel_btc_24h"`
+	MaxFundingRate     float64 `json:"max_funding_rate"`
+	MaxRet4h           float64 `json:"max_ret_4h"`
+	FundGuardIntervalH int     `json:"fund_guard_interval_h"`
+	FundGuardMaxRate   float64 `json:"fund_guard_max_rate"`
 }
 
 // MetaTreeNode represents either a leaf or binary split node in a LightGBM tree.

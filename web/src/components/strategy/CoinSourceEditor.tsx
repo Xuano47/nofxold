@@ -199,8 +199,8 @@ export function CoinSourceEditor({
               </div>
               <p className="text-xs text-nofx-text-muted mt-0.5">
                 {isZh
-                  ? '后台每小时整点(HH:01)全量扫描不设上限，保留近 6h 触发。已持仓标的无条件占用名额（剩余名额由做空池按优先级补齐）。'
-                  : 'Backend scans hourly (HH:01 UTC) with 6h rolling window and no cap. Open positions unconditionally occupy slots first.'}
+                  ? '后台每小时整点(HH:01)全量扫描不设上限，按 4h 收盘模型保留近 12h 触发并每小时刷新现价。已持仓标的无条件占用名额（剩余名额由做空池按优先级补齐）。'
+                  : 'Backend scans hourly (HH:01 UTC) on closed 4h bars with a 12h rolling window and hourly price updates. Open positions unconditionally occupy slots first.'}
               </p>
             </div>
             <div className="flex items-center gap-1.5">
@@ -235,8 +235,8 @@ export function CoinSourceEditor({
             <Info className="w-3.5 h-3.5 mt-0.5 shrink-0 text-nofx-gold" />
             <span>
               {isZh
-                ? '做多池：未有灵感，请等更新。做空池：采用纯机器学习 Meta-LGBM 模型，每小时整点拉取近 80 根 1h K 线自动扫描评分，滚动保留 6 小时内触发标的（模型由作者不定时重训更新）。'
-                : 'Long Pool: No inspiration yet — stay tuned. Short Pool: Pure-ML Meta-LGBM model that scans the latest 80 1h K-lines every hour on the hour and keeps triggers over a 6h rolling window (model retrained periodically by the author).'}
+                ? '做多池：未有灵感，请等更新。做空池：采用 180 天全市场 4h→48h 纯机器学习 Meta-LGBM 模型（27 维因果特征 + 1h 极端负费率保护 FundGuard），每小时整点（HH:01 UTC）拉取已收盘 4h K 线评分并滚动保留 12 小时触发标的（模型由作者不定时重训更新）。'
+                : 'Long Pool: No inspiration yet — stay tuned. Short Pool: 180d 4h→48h Pure-ML Meta-LGBM model (27 causal features + FundGuard) scanning closed 4h K-lines hourly with a 12h rolling window (retrained periodically by the author).'}
             </span>
           </div>
 
@@ -286,8 +286,8 @@ export function CoinSourceEditor({
             {poolSnap && (poolSnap.candidates || []).length === 0 ? (
               <div className="text-xs italic text-nofx-text-muted py-2">
                 {isZh
-                  ? '近 6 小时窗口暂无命中标（宁缺毋滥，有持仓时仍会正常管理仓位）。'
-                  : 'No active short-pool hits in the last 6h window (open positions remain managed).'}
+                  ? '近 12 小时窗口暂无命中标的（宁缺毋滥，有持仓时仍会正常管理仓位）。'
+                  : 'No active short-pool hits in the last 12h window (open positions remain managed).'}
               </div>
             ) : (
               poolSnap && (

@@ -1,4 +1,4 @@
-> **维护提醒（约每 7~14 天手动重训一次做空池 Meta-LGBM 模型）**：在非美区宿主机运行 `cd /opt/BunnymarketMCP/backtest && .venv/bin/python fetch_data.py --days 90 --refresh && .venv/bin/python train_meta_short_model.py`（自动同步导出到 `Bunny-Trade` 与 `BunnymarketMCP` 的 `meta_short_model.json`，确认 OOF 指标正常后提交推送即可）。
+> **维护提醒（约每 7~14 天手动重训一次做空池 Meta-LGBM 模型）**：在非美区宿主机运行 `cd /opt/BunnymarketMCP/backtest && .venv/bin/python exp_short_4h_180d/fetch_180d_4h.py --days 180 && .venv/bin/python train_meta_short_model.py`（基于近 180 天全市场 4h 数据训练并同步导出到 `Bunny-Trade` 与 `BunnymarketMCP` 的 `meta_short_model.json`，确认 OOF 指标正常后提交推送即可）。
 
 # NOFX 自托管改造版
 
@@ -272,12 +272,12 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
   - `做空推荐 (short_pool)`：仅从后台每小时扫描的币安永续做空雷达池选取候选标的（**不做多**；**做多池：未有灵感，请等更新**）。
   - `混合交易对 (mixed)`：保留手动固定交易对，并将做空推荐池按优先级叠加补位（重复标的自动合并标签与做空信号元数据）。
 - **后台无上限 + UI 暴露上限 + 持仓无条件占名额**：
-  - 后台内存池保存近 **6 小时**滚动窗口内全部命中标的（不设数量上限，Web UI 通过 `GET /api/short-pool` 与 `POST /api/short-pool/refresh` 可直接查看完整池子）；
+  - 后台内存池保存近 **12 小时**滚动窗口内全部命中标的（不设数量上限，Web UI 通过 `GET /api/short-pool` 与 `POST /api/short-pool/refresh` 可直接查看完整池子）；
   - UI 可配置暴露给 AI 的上限数量 `short_pool_limit`（默认 `5`，范围 `1~20`）；
   - **已持仓标的无条件占用名额**：剩余做空池补位名额 = `max(0, short_pool_limit - 当前持仓数)`；即便池子本轮为空，只要账户存在活跃持仓，交易周期仍照常执行持仓管理与风控（不跳过）。
-- **每小时整点两步低权重扫描（`HH:01 UTC`）与纯机器学习 Meta-LGBM 打分**：
-  - 服务启动后立即异步预热，随后每小时整点过 1 分钟触发（`market/short_pool.go`），严格丢弃未收盘 `1h` K 线，并豁免短线山寨币的 `$15M OI` 门槛限制。
-  - **纯 ML Meta-Labeling 选币（`ML逼空衰竭 meta_squeeze_short`）**：先通过宽负费率逼空漏斗（24h 相对 BTC `>= +5%`、已结算资金费率 `<= -0.01%`、1h 跌 `<= -0.5%`），再并发拉取 18 维严格因果特征（价格相对强弱、24h 高点回撤、48h 振幅、费率及 24h 变化、期现溢价、4h/24h 币本位 OI 增幅、量持比、主动买比、现合约比 `spot_perp_ratio_4h`、上影线、波动率压缩与对数成交额），由内嵌于 Go 二进制的 **120 棵浅层 LightGBM 决策树（`market/meta_short_model.json`，`max_depth=2`，支持 `SHORT_POOL_MODEL_PATH` 环境变量覆盖、零 Python/CGO 运行时依赖）** 给出胜率评分，仅保留通过 3 折净化 OOF `p85` 校准阈值（`>= 0.3448`）的标的并按模型概率从高到低排序。
+- **每小时整点扫描（`HH:01 UTC`）+ 180 天 `4h → 48h` Meta-LGBM 打分与 `FundGuard`**：
+  - 服务启动后立即异步预热，随后每小时整点过 1 分钟触发（`market/short_pool.go`），拉取已收盘 `4h` K 线并实时刷新现价与降权状态，豁免短线山寨币的 `$15M OI` 门槛限制。
+  - **纯 ML Meta-Labeling 选币（`ML逼空衰竭 meta_squeeze_short`）**：基于近 **180 天**全市场币安永续数据训练（目标：48h 内先达 `+12% TP / -5% SL` 且扣除双向 `0.15%` 手续费与逐小时资金费率后净收益 `> 0`）；先通过宽负费率逼空漏斗（24h 相对 BTC `>= +5%`、已结算资金费率 `<= -0.01%`、4h 跌 `<= -0.5%`）并启用 **`FundGuard`** 剔除极端 1 小时结算负费率（`funding_interval_h == 1 && funding_rate <= -0.20%`，避免高额资费磨损），再并发计算 **27 维**严格因果特征（4h Base-18 价格/费率/溢价/OI/现合约比 + 7 维燃料衰竭特征如 `48h OI 回撤` / `48h 累计费率` / `费率回撤` / `结算周期与上限比` + 上市天数与 24h 溢价回撤），由内嵌于 Go 二进制的 **120 棵浅层 LightGBM 决策树（`market/meta_short_model.json`，`max_depth=2`，支持 `SHORT_POOL_MODEL_PATH` 环境变量覆盖、零 Python/CGO 运行时依赖）** 打分，仅保留通过 3 折 48h 净化 OOF `p85` 校准阈值（`>= 0.3013`）的标的并排序。
   - 触发后现价已下跌 `>= 6%` 的标的自动标为 `extended_drop` 并沉底降权防追空，喂给 AI 的标的行直接附带模型评分、触发时间、触发价、已跌幅度、现合约比与 24h 回撤等关键特征摘要。
 
 ### 数据与配置层
@@ -285,7 +285,7 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
 | 能力 | 说明 |
 |---|---|
 | 零付费依赖 | 无第三方付费数据源依赖，币种来源为自定义列表与基于币安原生公开接口的做空推荐池；K 线、资金费率与 OI **按交易所路由直连 Binance / OKX / Gate 原生公开接口**（`<exchange>:<symbol>` 缓存隔离），仅未上市或不支持周期回退 CoinAnk 免费中转 |
-| 币种来源 | 支持 **`固定交易对` / `做空推荐` / `混合交易对`** 三档（含全局排除列表）；后台每小时扫描全部币安永续合约（6h 窗口不设上限），UI 可配置暴露上限且**当前持仓无条件占名额**（做多池：未有灵感，请等更新） |
+| 币种来源 | 支持 **`固定交易对` / `做空推荐` / `混合交易对`** 三档（含全局排除列表）；后台每小时按已收盘 `4h` K 线扫描全部币安永续合约（`12h` 滚动窗口不设上限 + `FundGuard`），UI 可配置暴露上限且**当前持仓无条件占名额**（做多池：未有灵感，请等更新） |
 | BYOK | **通用 OpenAI 兼容协议接入**：提供 8 槽位平铺选择，支持自定义别名、BaseURL、Model Name 及 API Key，并附带主流厂商一键填充预设模板 |
 | 多交易所 | 支持 **Binance、OKX、Gate、Bitget、Hyperliquid**（均已适配强制止损/止盈、精准撤单与合约精度/步长校验；其中 Binance、OKX、Gate 具备原生 K 线/费率/OI、Order Flow 补齐与水位线增量同步） |
 | 自定义提示词 | **统一 Markdown 编辑器 + XML 作用域沙盒**：自由排版角色、入场、风控意图，支持纯 Markdown 或自定义 XML 标签；底层自动封装于 `<User_Strategy>` 沙盒内，与系统风控顶层严格隔离，支持热重载 |
