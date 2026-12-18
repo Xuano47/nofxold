@@ -22,7 +22,6 @@ import type {
   AccountInfo,
   Position,
   DecisionRecord,
-  Statistics,
   TraderInfo,
   Exchange,
   AIModel,
@@ -195,20 +194,43 @@ function App() {
     }
   )
 
-  // 当获取到traders后，根据 URL 中的 trader slug 设置选中的 trader，或默认选中第一个
+  // 当获取到traders后，根据 URL 中的 trader slug 设置选中的 trader；若当前选中项被删除则自动回退
   useEffect(() => {
-    if (traders && traders.length > 0 && !selectedTraderId) {
+    if (!traders) return
+    if (traders.length === 0) {
+      if (selectedTraderId) {
+        setSelectedTraderId(undefined)
+      }
       if (selectedTraderSlug) {
-        // 通过 slug 找到对应的 trader
+        setSelectedTraderSlug(undefined)
+      }
+      if (window.location.pathname === '/dashboard') {
+        const url = new URL(window.location.href)
+        if (url.searchParams.has('trader')) {
+          url.searchParams.delete('trader')
+          window.history.replaceState({}, '', url.pathname + url.search)
+        }
+      }
+      return
+    }
+    const stillExists =
+      !!selectedTraderId && traders.some((t) => t.trader_id === selectedTraderId)
+    if (!stillExists) {
+      if (selectedTraderSlug) {
         const trader = findTraderBySlug(selectedTraderSlug, traders)
         if (trader) {
           setSelectedTraderId(trader.trader_id)
-        } else {
-          // 如果找不到，选中第一个
-          setSelectedTraderId(traders[0].trader_id)
+          return
         }
-      } else {
-        setSelectedTraderId(traders[0].trader_id)
+      }
+      const fallback = traders[0]
+      const fallbackSlug = getTraderSlug(fallback)
+      setSelectedTraderId(fallback.trader_id)
+      setSelectedTraderSlug(fallbackSlug)
+      if (window.location.pathname === '/dashboard') {
+        const url = new URL(window.location.href)
+        url.searchParams.set('trader', fallbackSlug)
+        window.history.replaceState({}, '', url.pathname + url.search)
       }
     }
   }, [traders, selectedTraderId, selectedTraderSlug])
@@ -257,18 +279,6 @@ function App() {
     () => api.getLatestDecisions(selectedTraderId, decisionsLimit),
     {
       refreshInterval: 30000, // 30秒刷新（决策更新频率较低）
-      revalidateOnFocus: false,
-      dedupingInterval: 20000,
-    }
-  )
-
-  const { data: stats } = useSWR<Statistics>(
-    currentPage === 'trader' && selectedTraderId
-      ? `statistics-${selectedTraderId}`
-      : null,
-    () => api.getStatistics(selectedTraderId),
-    {
-      refreshInterval: 30000, // 30秒刷新（统计数据更新频率较低）
       revalidateOnFocus: false,
       dedupingInterval: 20000,
     }
@@ -360,8 +370,14 @@ function App() {
             ) : currentPage === 'traders' ? (
               <AITradersPage
                 onTraderSelect={(traderId) => {
+                  const trader = traders?.find((t) => t.trader_id === traderId)
+                  const slug = trader ? getTraderSlug(trader) : undefined
+                  setSelectedTraderSlug(slug)
                   setSelectedTraderId(traderId)
-                  window.history.pushState({}, '', '/dashboard')
+                  const nextUrl = slug
+                    ? `/dashboard?trader=${encodeURIComponent(slug)}`
+                    : '/dashboard'
+                  window.history.pushState({}, '', nextUrl)
                   setRoute('/dashboard')
                   setCurrentPage('trader')
                 }}
@@ -377,19 +393,20 @@ function App() {
                 decisions={decisions}
                 decisionsLimit={decisionsLimit}
                 onDecisionsLimitChange={setDecisionsLimit}
-                stats={stats}
                 lastUpdate={lastUpdate}
                 language={language}
                 traders={traders}
                 tradersError={tradersError}
                 selectedTraderId={selectedTraderId}
                 onTraderSelect={(traderId) => {
+                  const trader = traders?.find((t) => t.trader_id === traderId)
+                  const slug = trader ? getTraderSlug(trader) : undefined
+                  setSelectedTraderSlug(slug)
                   setSelectedTraderId(traderId)
                   // 更新 URL 参数（使用 slug: name-id前4位）
-                  const trader = traders?.find(t => t.trader_id === traderId)
-                  if (trader) {
+                  if (slug) {
                     const url = new URL(window.location.href)
-                    url.searchParams.set('trader', getTraderSlug(trader))
+                    url.searchParams.set('trader', slug)
                     window.history.replaceState({}, '', url.toString())
                   }
                 }}
