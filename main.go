@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"nofx/api"
 	"nofx/auth"
 	"nofx/config"
@@ -9,9 +10,11 @@ import (
 	"nofx/manager"
 	"nofx/market"
 	"nofx/store"
+	"nofx/telemetry"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"github.com/joho/godotenv"
@@ -80,6 +83,15 @@ func main() {
 	// cascaded. Runs once at startup; rows owned by an existing trader are kept.
 	st.Trader().CleanupOrphanRecords()
 
+	// Anonymous startup + 24h heartbeat counter (random UUID + os_arch only; opt-out via DISABLE_TELEMETRY=true)
+	telemetryCtx, cancelTelemetry := context.WithCancel(context.Background())
+	defer cancelTelemetry()
+	if cfg.TelemetryEnabled {
+		if installID := loadOrCreateInstallationID(st); installID != "" {
+			telemetry.Start(telemetryCtx, true, installID)
+		}
+	}
+
 	// Set JWT secret
 	auth.SetJWTSecret(cfg.JWTSecret)
 	logger.Info("🔑 JWT secret configured")
@@ -141,8 +153,22 @@ func main() {
 
 	<-quit
 	logger.Info("📴 Shutdown signal received, closing system...")
+	cancelTelemetry()
 
 	// Stop all traders
 	traderManager.StopAll()
 	logger.Info("✅ System shut down safely")
+}
+
+func loadOrCreateInstallationID(st *store.Store) string {
+	const key = "installation_id"
+	id, err := st.GetSystemConfig(key)
+	if err == nil && strings.TrimSpace(id) != "" {
+		return strings.TrimSpace(id)
+	}
+	id = telemetry.GenerateInstallationID()
+	if saveErr := st.SetSystemConfig(key, id); saveErr != nil {
+		logger.Warnf("⚠️ Failed to persist installation_id: %v", saveErr)
+	}
+	return id
 }

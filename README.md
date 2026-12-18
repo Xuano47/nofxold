@@ -296,6 +296,7 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
 | 日线背景、VP 与波动率 | **1D Context + 30d Volume Profile + RV 期限结构**：已收盘日线算 `Range(30d)` 与 `EMA20`/`EMA50` 斜率；近 30 日 `1h` K 线近似构建 `POC / 70% VA / Top-3 HVN`（1h 缓存）；同步输出 `1d/7d/30d` 年化已实现波动率 `RV` 与 90 日分位 |
 | K 线展示模式 | **完整 / 精简 (5根) / 量化 (3根已收盘特征 + Forming 行)**：非破坏性三段开关，量化模式严格区分已收盘与正在走的 K 线，杜绝刚开盘缩量误判 |
 | 统一风控联动 | **统一杠杆（1~125X）与持仓倍数互锁**：滑动条自动 clamp 杜绝倒挂，提示词动态计算当前 USDT 名义持仓限额，后端硬核校验 |
+| 匿名在线统计 | 零配置无感上报启动与每 24h 匿名活跃心跳（仅包含本地随机 `installation_id` 与系统架构 `os_arch`，**绝不上传任何密钥、余额、币种或交易记录**） |
 | 主周期 vs 勾选周期 | **主周期**（策略配置的 `PrimaryTimeframe`，UI 中带 ★ 双击设置）决定 `current_price` / `current_ema20` / `current_macd` / `current_rsi7` 从哪份 K 线计算（提示词中已随字段标注周期，如 `current_ema20 (1h)`；顶部 `BTC Benchmark` 优先用 `4h`，未选 `4h` 时回退主周期）；**勾选周期**（`SelectedTimeframes`）决定提示词里铺开哪些 `=== X Timeframe ===` 数据块。二者独立 —— 改主周期不会改变周期块列表，反之亦然 |
 
 > **Binance / OKX / Gate 均已完整支持**：三大主流交易所均具备原生行情/费率/OI、Order Flow 补齐以及基于水位线的**增量同步 + 分页**；Bitget 与 Hyperliquid 成交同步采用 24 小时窗口去重。
