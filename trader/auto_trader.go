@@ -378,7 +378,8 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 				}
 			}
 		} else {
-			return nil, fmt.Errorf("initial balance must be greater than 0, please set InitialBalance in config or ensure exchange account has balance")
+			config.InitialBalance = 0
+			logger.Warnf("⚠️ [%s] Exchange balance is 0 USDT; starting with initial_balance=0 (will auto-initialize once balance > 0)", config.Name)
 		}
 	}
 
@@ -1163,6 +1164,16 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 			closedNetPnL = netPnL
 		} else {
 			logger.Infof("⚠️ [%s] Failed to get closed positions net PnL: %v", at.name, err)
+		}
+	}
+
+	if at.initialBalance <= 0 && totalEquity > 0 {
+		at.initialBalance = totalEquity
+		logger.Infof("✓ [%s] Auto-initialized initial balance from live equity: %.2f USDT", at.name, totalEquity)
+		if at.store != nil {
+			if err := at.store.Trader().UpdateInitialBalance(at.userID, at.id, totalEquity); err != nil {
+				logger.Warnf("⚠️ [%s] Failed to save auto-initialized initial balance: %v", at.name, err)
+			}
 		}
 	}
 
@@ -2202,7 +2213,7 @@ func (at *AutoTrader) GetAccountInfo() (map[string]interface{}, error) {
 	totalPnLPct := 0.0
 	if at.initialBalance > 0 {
 		totalPnLPct = (totalPnL / at.initialBalance) * 100
-	} else {
+	} else if at.initialBalance < 0 {
 		logger.Infof("⚠️ Initial Balance abnormal: %.2f, cannot calculate P&L percentage", at.initialBalance)
 	}
 
