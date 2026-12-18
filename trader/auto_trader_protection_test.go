@@ -36,14 +36,16 @@ func TestFindProtectionPrices(t *testing.T) {
 			wantTP: 1300,
 		},
 		{
-			name: "BOTH/empty position side matches (one-way mode)",
+			name: "BOTH/empty/NET position side matches (one-way mode)",
 			orders: []OpenOrder{
 				{Symbol: "BTCUSDT", PositionSide: "BOTH", Type: "STOP_MARKET", StopPrice: 90000},
 				{Symbol: "BTCUSDT", PositionSide: "", Type: "TAKE_PROFIT_MARKET", StopPrice: 110000},
+				{Symbol: "BTCUSDT", PositionSide: "NET", Type: "STOP_MARKET", StopPrice: 91000},
+				{Symbol: "BTCUSDT", PositionSide: "NET", Type: "TAKE_PROFIT_MARKET", StopPrice: 108000},
 			},
 			side:   "long",
-			wantSL: 90000,
-			wantTP: 110000,
+			wantSL: 91000,
+			wantTP: 108000,
 		},
 		{
 			name: "orders of the opposite side are ignored",

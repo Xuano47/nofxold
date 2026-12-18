@@ -402,7 +402,7 @@ func TestBitgetGetOpenOrders_MapsHoldSideAndInvalidatePositionCache(t *testing.T
 	if len(orders) != 2 {
 		t.Fatalf("expected 2 orders, got %d", len(orders))
 	}
-	if orders[0].PositionSide != "LONG" || orders[1].PositionSide != "SHORT" {
+	if orders[0].PositionSide != "BOTH" || orders[1].PositionSide != "SHORT" {
 		t.Fatalf("unexpected PositionSide mapping: %+v", orders)
 	}
 
@@ -422,5 +422,52 @@ func TestBitgetGetOpenOrders_MapsHoldSideAndInvalidatePositionCache(t *testing.T
 	}
 	if posCalls != 2 {
 		t.Fatalf("expected 2 GetPositions HTTP calls after InvalidatePositionCache, got %d", posCalls)
+	}
+}
+
+func TestBitgetGetOpenOrders_OneWayNetPosSideAndZeroDedicatedField(t *testing.T) {
+	var seenPlanSymbol string
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case bitgetPendingPath:
+			writeBitgetJSON(t, w, "00000", "success", map[string]interface{}{"entrustedList": []interface{}{}})
+		case bitgetPlanPendingPath:
+			seenPlanSymbol = r.URL.Query().Get("symbol")
+			writeBitgetJSON(t, w, "00000", "success", map[string]interface{}{
+				"entrustedList": []map[string]string{
+					{"orderId": "o1", "symbol": "BTCUSDT", "side": "sell", "posSide": "net", "holdSide": "sell", "planType": "pos_loss", "stopLossTriggerPrice": "0", "triggerPrice": "42000", "size": "0.1"},
+					{"orderId": "o2", "symbol": "BTCUSDT", "side": "buy", "posSide": "short", "holdSide": "short", "planType": "pos_profit", "triggerPrice": "38000", "size": "0.1"},
+					{"orderId": "o3", "symbol": "BTCUSDT", "side": "sell", "posSide": "net", "planType": "profit_loss", "stopLossTriggerPrice": "41500", "stopSurplusTriggerPrice": "49500", "size": "0.1"},
+				},
+			})
+		default:
+			t.Fatalf("unexpected request path: %s", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+
+	tr := newTestBitgetTrader(srv)
+	orders, err := tr.GetOpenOrders("BTCUSDT")
+	if err != nil {
+		t.Fatalf("GetOpenOrders failed: %v", err)
+	}
+	if seenPlanSymbol != "BTCUSDT" {
+		t.Fatalf("expected orders-plan-pending symbol=BTCUSDT, got %q", seenPlanSymbol)
+	}
+	if len(orders) != 4 {
+		t.Fatalf("expected 4 orders (o1, o2, o3_sl, o3_tp), got %d: %+v", len(orders), orders)
+	}
+	if orders[0].PositionSide != "BOTH" || orders[0].Type != "STOP_MARKET" || orders[0].StopPrice != 42000 {
+		t.Fatalf("o1 unexpected: %+v", orders[0])
+	}
+	if orders[1].PositionSide != "SHORT" || orders[1].Type != "TAKE_PROFIT_MARKET" || orders[1].StopPrice != 38000 {
+		t.Fatalf("o2 unexpected: %+v", orders[1])
+	}
+	if orders[2].PositionSide != "BOTH" || orders[2].Type != "STOP_MARKET" || orders[2].StopPrice != 41500 {
+		t.Fatalf("o3 SL unexpected: %+v", orders[2])
+	}
+	if orders[3].PositionSide != "BOTH" || orders[3].Type != "TAKE_PROFIT_MARKET" || orders[3].StopPrice != 49500 {
+		t.Fatalf("o3 TP unexpected: %+v", orders[3])
 	}
 }

@@ -1276,7 +1276,7 @@ func (t *BitgetTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 
 				// Convert side to standard format
 				side := strings.ToUpper(order.Side)
-				positionSide := strings.ToUpper(order.PosSide)
+				positionSide := normalizeBitgetPositionSide("", order.PosSide, t.getHedgeMode())
 
 				result = append(result, types.OpenOrder{
 					OrderID:      order.OrderId,
@@ -1299,6 +1299,9 @@ func (t *BitgetTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 		"productType": "USDT-FUTURES",
 		"planType":    "profit_loss",
 	}
+	if symbol != "" {
+		planParams["symbol"] = symbol
+	}
 
 	planData, err := t.doRequest("GET", "/api/v2/mix/order/orders-plan-pending", planParams)
 	if err != nil {
@@ -1320,49 +1323,92 @@ func (t *BitgetTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 				PlanStatus              string `json:"planStatus"`
 			} `json:"entrustedList"`
 		}
-		if err := json.Unmarshal(planData, &planOrders); err == nil {
+		if err := json.Unmarshal(planData, &planOrders); err != nil {
+			logger.Warnf("[Bitget] Failed to parse plan orders: %v, raw=%s", err, string(planData))
+		} else {
+			hedgeMode := t.getHedgeMode()
 			for _, order := range planOrders.EntrustedList {
 				// Filter by symbol if specified
 				if symbol != "" && order.Symbol != symbol {
 					continue
 				}
 
-				// Determine trigger price based on plan type
-				var triggerPrice float64
-				orderType := "STOP_MARKET"
-
-				if order.PlanType == "pos_profit" || order.PlanType == "profit_plan" {
-					// Take profit order
-					orderType = "TAKE_PROFIT_MARKET"
-					if order.StopSurplusTriggerPrice != "" {
-						triggerPrice, _ = strconv.ParseFloat(order.StopSurplusTriggerPrice, 64)
-					} else {
-						triggerPrice, _ = strconv.ParseFloat(order.TriggerPrice, 64)
-					}
-				} else {
-					// Stop loss order (pos_loss)
-					if order.StopLossTriggerPrice != "" {
-						triggerPrice, _ = strconv.ParseFloat(order.StopLossTriggerPrice, 64)
-					} else {
-						triggerPrice, _ = strconv.ParseFloat(order.TriggerPrice, 64)
-					}
-				}
-
 				quantity, _ := strconv.ParseFloat(order.Size, 64)
 				side := strings.ToUpper(order.Side)
-				positionSide := normalizeBitgetPositionSide(order.HoldSide, order.PosSide)
+				positionSide := normalizeBitgetPositionSide(order.HoldSide, order.PosSide, hedgeMode)
+				slDedicated := parsePositiveBitgetPrice(order.StopLossTriggerPrice)
+				tpDedicated := parsePositiveBitgetPrice(order.StopSurplusTriggerPrice)
 
-				result = append(result, types.OpenOrder{
-					OrderID:      order.OrderId,
-					Symbol:       order.Symbol,
-					Side:         side,
-					PositionSide: positionSide,
-					Type:         orderType,
-					Price:        0,
-					StopPrice:    triggerPrice,
-					Quantity:     quantity,
-					Status:       "NEW",
-				})
+				logger.Infof("  [Bitget] plan order: symbol=%s planType=%s posSide=%s holdSide=%s -> positionSide=%s trigger=%s sl=%s tp=%s",
+					order.Symbol, order.PlanType, order.PosSide, order.HoldSide, positionSide, order.TriggerPrice, order.StopLossTriggerPrice, order.StopSurplusTriggerPrice)
+
+				if order.PlanType == "pos_profit" || order.PlanType == "profit_plan" {
+					triggerPrice := parsePositiveBitgetPrice(order.StopSurplusTriggerPrice, order.TriggerPrice)
+					result = append(result, types.OpenOrder{
+						OrderID:      order.OrderId,
+						Symbol:       order.Symbol,
+						Side:         side,
+						PositionSide: positionSide,
+						Type:         "TAKE_PROFIT_MARKET",
+						Price:        0,
+						StopPrice:    triggerPrice,
+						Quantity:     quantity,
+						Status:       "NEW",
+					})
+				} else if order.PlanType == "pos_loss" || order.PlanType == "loss_plan" {
+					triggerPrice := parsePositiveBitgetPrice(order.StopLossTriggerPrice, order.TriggerPrice)
+					result = append(result, types.OpenOrder{
+						OrderID:      order.OrderId,
+						Symbol:       order.Symbol,
+						Side:         side,
+						PositionSide: positionSide,
+						Type:         "STOP_MARKET",
+						Price:        0,
+						StopPrice:    triggerPrice,
+						Quantity:     quantity,
+						Status:       "NEW",
+					})
+				} else if slDedicated > 0 || tpDedicated > 0 {
+					if slDedicated > 0 {
+						result = append(result, types.OpenOrder{
+							OrderID:      order.OrderId + "_sl",
+							Symbol:       order.Symbol,
+							Side:         side,
+							PositionSide: positionSide,
+							Type:         "STOP_MARKET",
+							Price:        0,
+							StopPrice:    slDedicated,
+							Quantity:     quantity,
+							Status:       "NEW",
+						})
+					}
+					if tpDedicated > 0 {
+						result = append(result, types.OpenOrder{
+							OrderID:      order.OrderId + "_tp",
+							Symbol:       order.Symbol,
+							Side:         side,
+							PositionSide: positionSide,
+							Type:         "TAKE_PROFIT_MARKET",
+							Price:        0,
+							StopPrice:    tpDedicated,
+							Quantity:     quantity,
+							Status:       "NEW",
+						})
+					}
+				} else {
+					triggerPrice := parsePositiveBitgetPrice(order.TriggerPrice)
+					result = append(result, types.OpenOrder{
+						OrderID:      order.OrderId,
+						Symbol:       order.Symbol,
+						Side:         side,
+						PositionSide: positionSide,
+						Type:         "STOP_MARKET",
+						Price:        0,
+						StopPrice:    triggerPrice,
+						Quantity:     quantity,
+						Status:       "NEW",
+					})
+				}
 			}
 		}
 	}
@@ -1371,15 +1417,44 @@ func (t *BitgetTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 	return result, nil
 }
 
-func normalizeBitgetPositionSide(holdSide, posSide string) string {
-	raw := strings.TrimSpace(holdSide)
-	if raw == "" {
-		raw = strings.TrimSpace(posSide)
+func parsePositiveBitgetPrice(candidates ...string) float64 {
+	for _, raw := range candidates {
+		s := strings.TrimSpace(raw)
+		if s == "" {
+			continue
+		}
+		if v, err := strconv.ParseFloat(s, 64); err == nil && v > 0 {
+			return v
+		}
 	}
-	switch strings.ToLower(raw) {
-	case "long", "buy":
+	return 0
+}
+
+func normalizeBitgetPositionSide(holdSide, posSide string, hedgeMode bool) string {
+	hs := strings.ToLower(strings.TrimSpace(holdSide))
+	ps := strings.ToLower(strings.TrimSpace(posSide))
+
+	if hs == "net" || ps == "net" {
+		return "BOTH"
+	}
+	if hs == "long" || ps == "long" {
 		return "LONG"
-	case "short", "sell":
+	}
+	if hs == "short" || ps == "short" {
+		return "SHORT"
+	}
+	if !hedgeMode {
+		return "BOTH"
+	}
+
+	raw := hs
+	if raw == "" {
+		raw = ps
+	}
+	switch raw {
+	case "buy":
+		return "LONG"
+	case "sell":
 		return "SHORT"
 	default:
 		return strings.ToUpper(raw)
