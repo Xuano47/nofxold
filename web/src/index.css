@@ -11,46 +11,46 @@ html {
 }
 
 :root {
-  /* Bunny Trade Financial Light Silver/Gray Design System */
-  --nofx-gold: #2563EB;
-  --nofx-bg: #F1F3F6;
-  --nofx-accent: #1D4ED8;
-  --nofx-glass: rgba(255, 255, 255, 0.92);
-  --nofx-border: #E2E8F0;
+  /* Bunny Trade Swiss Minimalist Light Financial System */
+  --nofx-gold: #111111;
+  --nofx-bg: #F7F7F5;
+  --nofx-accent: #262626;
+  --nofx-glass: #FFFFFF;
+  --nofx-border: #E5E5E2;
 
   /* Subtle Clean Shadows */
-  --glow-primary: 0 1px 3px rgba(0, 0, 0, 0.08);
-  --glow-accent: 0 1px 3px rgba(37, 99, 235, 0.15);
+  --glow-primary: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --glow-accent: 0 1px 2px rgba(17, 17, 17, 0.08);
   --glow-text: none;
 
-  --background: #F1F3F6;
-  --header-bg: rgba(255, 255, 255, 0.95);
+  --background: #F7F7F5;
+  --header-bg: rgba(255, 255, 255, 0.96);
 
-  --glass-bg: rgba(255, 255, 255, 0.9);
-  --glass-border: #E2E8F0;
+  --glass-bg: #FFFFFF;
+  --glass-border: #E5E5E2;
 
   --panel-bg: #FFFFFF;
-  --panel-bg-hover: #F8FAFC;
-  --panel-border: #E2E8F0;
-  --panel-border-hover: #CBD5E1;
+  --panel-bg-hover: #FAFAF9;
+  --panel-border: #E5E5E2;
+  --panel-border-hover: #D4D4D0;
 
-  --foreground: #0F172A;
-  --text-primary: #0F172A;
-  --text-secondary: #475569;
-  --text-tertiary: #64748B;
-  --text-disabled: #94A3B8;
+  --foreground: #111111;
+  --text-primary: #111111;
+  --text-secondary: #525252;
+  --text-tertiary: #737373;
+  --text-disabled: #A3A3A0;
 
   /* Trading Colors */
-  --binance-green: #16A34A;
-  --binance-green-bg: rgba(22, 163, 74, 0.08);
-  --binance-green-border: rgba(22, 163, 74, 0.25);
-  --binance-red: #DC2626;
-  --binance-red-bg: rgba(220, 38, 38, 0.08);
-  --binance-red-border: rgba(220, 38, 38, 0.25);
-  --binance-yellow: #2563EB;
-  --binance-yellow-light: #3B82F6;
-  --binance-yellow-dark: #1D4ED8;
-  --binance-yellow-glow: rgba(37, 99, 235, 0.15);
+  --binance-green: #15803D;
+  --binance-green-bg: rgba(21, 128, 61, 0.08);
+  --binance-green-border: rgba(21, 128, 61, 0.25);
+  --binance-red: #B91C1C;
+  --binance-red-bg: rgba(185, 28, 28, 0.08);
+  --binance-red-border: rgba(185, 28, 28, 0.25);
+  --binance-yellow: #111111;
+  --binance-yellow-light: #262626;
+  --binance-yellow-dark: #000000;
+  --binance-yellow-glow: rgba(17, 17, 17, 0.12);
 
   /* Shadows */
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
@@ -109,8 +109,8 @@ body {
 
 /* Premium Selection Styles */
 ::selection {
-  background: rgba(255, 88, 0, 0.3);
-  color: #FFFFFF;
+  background: rgba(17, 17, 17, 0.14);
+  color: #111111;
 }
 
 #root {
@@ -276,7 +276,7 @@ body {
 .nofx-toast[data-type='success'] {
   background: #FFFFFF !important;
   border-color: var(--binance-green) !important;
-  border-left: 4px solid var(--binance-green) !important;
+  border-left: 3px solid var(--binance-green) !important;
 }
 
 .nofx-toast[data-type='success'] .sonner-title,
@@ -287,7 +287,7 @@ body {
 .nofx-toast[data-type='error'] {
   background: #FFFFFF !important;
   border-color: var(--binance-red) !important;
-  border-left: 4px solid var(--binance-red) !important;
+  border-left: 3px solid var(--binance-red) !important;
 }
 
 .nofx-toast[data-type='error'] .sonner-title,
@@ -299,7 +299,7 @@ body {
 .nofx-toast[data-type='info'] {
   background: #FFFFFF !important;
   border-color: var(--binance-yellow) !important;
-  border-left: 4px solid var(--binance-yellow) !important;
+  border-left: 3px solid var(--binance-yellow) !important;
 }
 
 .nofx-toast[data-type='warning'] .sonner-title,

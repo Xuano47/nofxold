@@ -60,29 +60,29 @@ export function CoffeeModal({ isOpen, onClose, language }: CoffeeModalProps) {
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/40 backdrop-blur-[2px]"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
     >
       <div
-        className="relative w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl p-6 text-slate-800"
+        className="relative w-full max-w-md rounded-lg bg-white border border-[#E5E5E2] shadow-lg p-6 text-[#111111]"
         onClick={(e) => e.stopPropagation()}
       >
         <button
           onClick={onClose}
           aria-label="Close"
-          className="absolute right-4 top-4 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+          className="absolute right-4 top-4 p-1.5 rounded-md text-[#737373] hover:text-[#111111] hover:bg-[#F5F5F3] transition-colors"
         >
           <X className="w-4 h-4" />
         </button>
 
-        <div className="flex items-center gap-2.5 mb-2">
-          <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600">
-            <Coffee className="w-5 h-5" />
+        <div className="flex items-center gap-3 mb-2">
+          <div className="w-9 h-9 rounded-md bg-[#FAFAF9] border border-[#E5E5E2] flex items-center justify-center text-[#111111]">
+            <Coffee className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="text-lg font-bold text-slate-900">
+            <h3 className="text-base font-semibold text-[#111111]">
               {pickLang(language, {
                 zh: '请作者喝杯咖啡',
                 en: 'Buy Me a Coffee',
@@ -90,7 +90,7 @@ export function CoffeeModal({ isOpen, onClose, language }: CoffeeModalProps) {
                 ko: '커피 한 잔 후원하기',
               })}
             </h3>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[#737373]">
               {pickLang(language, {
                 zh: '如果这套系统对你的交易有帮助，感谢支持持续维护',
                 en: 'If this project helps your trading, thanks for supporting ongoing maintenance',
@@ -102,29 +102,29 @@ export function CoffeeModal({ isOpen, onClose, language }: CoffeeModalProps) {
         </div>
 
         <div className="my-5 flex justify-center">
-          <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+          <div className="p-2.5 rounded-md bg-[#FAFAF9] border border-[#E5E5E2]">
             <img
               src="/images/coffee-qr.jpg"
               alt="BSC Donation QR Code"
-              className="w-48 h-48 object-contain rounded-lg"
+              className="w-48 h-48 object-contain rounded"
             />
           </div>
         </div>
 
-        <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+        <div className="rounded-md bg-[#FAFAF9] border border-[#E5E5E2] p-3">
+          <div className="text-[11px] font-mono font-medium uppercase tracking-wider text-[#737373] mb-1.5">
             BNB Smart Chain (BSC / BEP-20)
           </div>
           <div className="flex items-center gap-2">
-            <code className="flex-1 text-xs font-mono text-slate-800 break-all select-all bg-white px-2.5 py-2 rounded-lg border border-slate-200">
+            <code className="flex-1 text-xs font-mono text-[#111111] break-all select-all bg-white px-2.5 py-2 rounded border border-[#E5E5E2]">
               {BSC_WALLET_ADDRESS}
             </code>
             <button
               onClick={handleCopy}
-              className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${
+              className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-medium transition-colors ${
                 copied
-                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                  : 'bg-amber-500 hover:bg-amber-600 text-white shadow-sm'
+                  ? 'bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]'
+                  : 'bg-[#111111] hover:bg-[#262626] text-white'
               }`}
             >
               {copied ? (

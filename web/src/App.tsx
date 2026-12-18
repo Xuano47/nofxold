@@ -316,10 +316,10 @@ function App() {
   // Show loading spinner while checking auth or config
   if (isLoading || configLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-nofx-bg text-nofx-text">
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F7F5] text-[#111111]">
         <div className="text-center">
-          <div className="w-10 h-10 border-4 border-blue-600/20 border-t-blue-600 rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-sm font-medium text-nofx-text-muted">{t('loading', language)}</p>
+          <div className="w-8 h-8 border-2 border-[#E5E5E2] border-t-[#111111] rounded-full animate-spin mx-auto mb-3" />
+          <p className="text-xs font-medium text-[#737373]">{t('loading', language)}</p>
         </div>
       </div>
     )
@@ -424,10 +424,10 @@ function App() {
       </main>
 
       {/* Footer */}
-      <footer className="mt-16 bg-nofx-bg-lighter border-t border-slate-200/80">
-        <div className="max-w-[1920px] mx-auto px-6 py-6 text-center text-sm">
-          <p className="font-semibold text-nofx-text">{t('footerTitle', language)}</p>
-          <p className="mt-1 text-xs text-slate-400 max-w-xl mx-auto">{t('footerWarning', language)}</p>
+      <footer className="mt-16 bg-white border-t border-[#E5E5E2]">
+        <div className="max-w-[1600px] mx-auto px-6 py-6 text-center text-xs">
+          <p className="font-semibold text-[#111111]">{t('footerTitle', language)}</p>
+          <p className="mt-1 text-xs text-[#737373] max-w-xl mx-auto">{t('footerWarning', language)}</p>
         </div>
       </footer>
 

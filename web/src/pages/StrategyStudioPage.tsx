@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { useLanguage } from '../contexts/LanguageContext'
 import {
@@ -10,7 +10,6 @@ import {
   BarChart3,
   Target,
   Shield,
-  Zap,
   Activity,
   Save,
   Sparkles,
@@ -35,7 +34,6 @@ import { CoinSourceEditor } from '../components/strategy/CoinSourceEditor'
 import { IndicatorEditor } from '../components/strategy/IndicatorEditor'
 import { RiskControlEditor } from '../components/strategy/RiskControlEditor'
 import { SystemPromptEditor, defaultSystemPromptJa, defaultSystemPromptKo } from '../components/strategy/SystemPromptEditor'
-import { DeepVoidBackground } from '../components/DeepVoidBackground'
 
 const API_BASE = import.meta.env.VITE_API_BASE || ''
 
@@ -75,14 +73,21 @@ export function StrategyStudioPage() {
   const [editingConfig, setEditingConfig] = useState<StrategyConfig | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
+  const [isCreating, setIsCreating] = useState(false)
+  const [isDuplicating, setIsDuplicating] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [hasChanges, setHasChanges] = useState(false)
+
+  const selectedIdRef = useRef<string | null>(null)
+  useEffect(() => {
+    selectedIdRef.current = selectedStrategy?.id ?? null
+  }, [selectedStrategy?.id])
 
   // AI Models for test run
   const [aiModels, setAiModels] = useState<AIModel[]>([])
   const [selectedModelId, setSelectedModelId] = useState<string>('')
 
-  // Accordion states for left panel
+  // Accordion states
   const [expandedSections, setExpandedSections] = useState({
     coinSource: true,
     indicators: false,
@@ -106,6 +111,23 @@ export function StrategyStudioPage() {
     }))
   }
 
+  const confirmDiscardChanges = useCallback(async () => {
+    if (!hasChanges) return true
+    return confirmToast(
+      pickLang(language, {
+        zh: '当前策略有未保存的修改，确定放弃并切换吗？',
+        en: 'You have unsaved changes. Discard them and continue?',
+        ja: '未保存の変更があります。破棄して続行しますか？',
+        ko: '저장되지 않은 변경사항이 있습니다. 버리고 계속하시겠습니까?',
+      }),
+      {
+        title: pickLang(language, { zh: '未保存的修改', en: 'Unsaved Changes', ja: '未保存の変更', ko: '저장되지 않은 변경' }),
+        okText: pickLang(language, { zh: '放弃修改', en: 'Discard', ja: '破棄', ko: '버리기' }),
+        cancelText: pickLang(language, { zh: '继续编辑', en: 'Keep Editing', ja: '編集を続ける', ko: '계속 편집' }),
+      }
+    )
+  }, [hasChanges, language])
+
   // Fetch AI Models
   const fetchAiModels = useCallback(async () => {
     if (!token) return
@@ -115,7 +137,6 @@ export function StrategyStudioPage() {
       })
       if (response.ok) {
         const data = await response.json()
-        // 后端返回的是数组，不是 { models: [] }
         const allModels = Array.isArray(data) ? data : (data.models || [])
         const enabledModels = allModels.filter((m: AIModel) => m.enabled)
         setAiModels(enabledModels)
@@ -128,37 +149,47 @@ export function StrategyStudioPage() {
     }
   }, [token, selectedModelId])
 
-  // Fetch strategies
-  const fetchStrategies = useCallback(async () => {
-    if (!token) return
-    try {
-      const response = await fetch(`${API_BASE}/api/strategies`, {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      if (!response.ok) throw new Error('Failed to fetch strategies')
-      const data = await response.json()
-      setStrategies(data.strategies || [])
+  // Fetch strategies while preserving active selection
+  const fetchStrategies = useCallback(
+    async (preferId?: string) => {
+      if (!token) return
+      try {
+        const response = await fetch(`${API_BASE}/api/strategies`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        if (!response.ok) throw new Error('Failed to fetch strategies')
+        const data = await response.json()
+        const list: Strategy[] = data.strategies || []
+        setStrategies(list)
 
-      // Select first strategy
-      if (data.strategies?.length > 0) {
-        setSelectedStrategy(data.strategies[0])
-        setEditingConfig(data.strategies[0].config)
+        const targetId = preferId ?? selectedIdRef.current
+        const nextSelected =
+          (targetId ? list.find((s) => s.id === targetId) : undefined) ||
+          list[0] ||
+          null
+
+        setSelectedStrategy(nextSelected)
+        setEditingConfig(nextSelected ? nextSelected.config : null)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unknown error')
+      } finally {
+        setIsLoading(false)
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error')
-    } finally {
-      setIsLoading(false)
-    }
-  }, [token])
+    },
+    [token]
+  )
 
   useEffect(() => {
-    fetchStrategies()
-    fetchAiModels()
+    void fetchStrategies()
+    void fetchAiModels()
   }, [fetchStrategies, fetchAiModels])
 
   // Create new strategy
   const handleCreateStrategy = async () => {
-    if (!token) return
+    if (!token || isCreating) return
+    if (!(await confirmDiscardChanges())) return
+
+    setIsCreating(true)
     try {
       const configResponse = await fetch(
         `${API_BASE}/api/strategies/default-config?lang=${language === 'zh' ? 'zh' : 'en'}`,
@@ -201,27 +232,19 @@ export function StrategyStudioPage() {
       })
       if (!response.ok) throw new Error('Failed to create strategy')
       const result = await response.json()
-      await fetchStrategies()
-      // Auto-select the newly created strategy
-      if (result.id) {
-        const now = new Date().toISOString()
-        const newStrategy = {
-          id: result.id,
-          name: newStrategyName,
-          description: '',
-          is_default: false,
-          is_public: false,
-          config_visible: true,
-          config: defaultConfig,
-          created_at: now,
-          updated_at: now,
-        }
-        setSelectedStrategy(newStrategy)
-        setEditingConfig(defaultConfig)
-        setHasChanges(false)
-      }
+      const newId = result?.id || result?.strategy?.id
+      await fetchStrategies(newId)
+      setHasChanges(false)
+      setAiTestResult(null)
+      notify.success(
+        pickLang(language, { zh: '策略已创建', en: 'Strategy created', ja: '戦略を作成しました', ko: '전략이 생성되었습니다' })
+      )
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error')
+      const msg = err instanceof Error ? err.message : 'Unknown error'
+      setError(msg)
+      notify.error(msg)
+    } finally {
+      setIsCreating(false)
     }
   }
 
@@ -250,9 +273,11 @@ export function StrategyStudioPage() {
         headers: { Authorization: `Bearer ${token}` },
       })
       if (!response.ok) throw new Error('Failed to delete strategy')
-      notify.success(pickLang(language, { zh: '策略已删除', en: 'Strategy deleted', ja: '戦略を削除しました', ko: '전략이 삭제되었습니다' }))
-      // Clear selection if deleted strategy was selected
+      notify.success(
+        pickLang(language, { zh: '策略已删除', en: 'Strategy deleted', ja: '戦略を削除しました', ko: '전략이 삭제되었습니다' })
+      )
       if (selectedStrategy?.id === id) {
+        selectedIdRef.current = null
         setSelectedStrategy(null)
         setEditingConfig(null)
         setHasChanges(false)
@@ -267,7 +292,8 @@ export function StrategyStudioPage() {
 
   // Duplicate strategy
   const handleDuplicateStrategy = async (id: string) => {
-    if (!token) return
+    if (!token || isDuplicating) return
+    setIsDuplicating(id)
     try {
       const response = await fetch(`${API_BASE}/api/strategies/${id}/duplicate`, {
         method: 'POST',
@@ -280,9 +306,19 @@ export function StrategyStudioPage() {
         }),
       })
       if (!response.ok) throw new Error('Failed to duplicate strategy')
-      await fetchStrategies()
+      const dup = await response.json().catch(() => null)
+      const dupId = dup?.id || dup?.strategy?.id || selectedIdRef.current || undefined
+      await fetchStrategies(dupId)
+      setHasChanges(false)
+      notify.success(
+        pickLang(language, { zh: '已复制策略', en: 'Strategy duplicated', ja: '戦略を複製しました', ko: '전략이 복제되었습니다' })
+      )
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error')
+      const msg = err instanceof Error ? err.message : 'Unknown error'
+      setError(msg)
+      notify.error(msg)
+    } finally {
+      setIsDuplicating(null)
     }
   }
 
@@ -304,7 +340,9 @@ export function StrategyStudioPage() {
     a.click()
     document.body.removeChild(a)
     URL.revokeObjectURL(url)
-    notify.success(pickLang(language, { zh: '策略已导出', en: 'Strategy exported', ja: '戦略をエクスポートしました', ko: '전략을 내보냈습니다' }))
+    notify.success(
+      pickLang(language, { zh: '策略已导出', en: 'Strategy exported', ja: '戦略をエクスポートしました', ko: '전략을 내보냈습니다' })
+    )
   }
 
   // Import strategy from JSON file
@@ -316,12 +354,17 @@ export function StrategyStudioPage() {
       const text = await file.text()
       const importData = JSON.parse(text)
 
-      // Validate imported data
       if (!importData.config || !importData.name) {
-        throw new Error(pickLang(language, { zh: '无效的策略文件', en: 'Invalid strategy file', ja: '無効な戦略ファイルです', ko: '올바르지 않은 전략 파일입니다' }))
+        throw new Error(
+          pickLang(language, {
+            zh: '无效的策略文件',
+            en: 'Invalid strategy file',
+            ja: '無効な戦略ファイルです',
+            ko: '올바르지 않은 전략 파일입니다',
+          })
+        )
       }
 
-      // Create new strategy with imported config
       const response = await fetch(`${API_BASE}/api/strategies`, {
         method: 'POST',
         headers: {
@@ -335,24 +378,27 @@ export function StrategyStudioPage() {
         }),
       })
       if (!response.ok) throw new Error('Failed to import strategy')
+      const imp = await response.json().catch(() => null)
+      const impId = imp?.id || imp?.strategy?.id
 
-      notify.success(pickLang(language, { zh: '策略已导入', en: 'Strategy imported', ja: '戦略をインポートしました', ko: '전략을 가져왔습니다' }))
-      await fetchStrategies()
+      notify.success(
+        pickLang(language, { zh: '策略已导入', en: 'Strategy imported', ja: '戦略をインポートしました', ko: '전략을 가져왔습니다' })
+      )
+      await fetchStrategies(impId)
+      setHasChanges(false)
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : 'Unknown error'
       notify.error(errorMsg)
     } finally {
-      // Reset file input
       event.target.value = ''
     }
   }
 
   // Save strategy
-  const handleSaveStrategy = async () => {
-    if (!token || !selectedStrategy || !editingConfig) return
+  const handleSaveStrategy = useCallback(async () => {
+    if (!token || !selectedStrategy || !editingConfig || selectedStrategy.is_default || isSaving) return
     setIsSaving(true)
     try {
-      // Sync config language with current UI language without overwriting saved prompt content
       const configWithLanguage: StrategyConfig = {
         ...editingConfig,
         language,
@@ -376,16 +422,33 @@ export function StrategyStudioPage() {
       )
       if (!response.ok) throw new Error('Failed to save strategy')
       setHasChanges(false)
-      notify.success(pickLang(language, { zh: '策略已保存', en: 'Strategy saved', ja: '戦略を保存しました', ko: '전략이 저장되었습니다' }))
-      await fetchStrategies()
+      notify.success(
+        pickLang(language, { zh: '策略已保存', en: 'Strategy saved', ja: '戦略を保存しました', ko: '전략이 저장되었습니다' })
+      )
+      await fetchStrategies(selectedStrategy.id)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error')
+      const msg = err instanceof Error ? err.message : 'Unknown error'
+      setError(msg)
+      notify.error(msg)
     } finally {
       setIsSaving(false)
     }
-  }
+  }, [token, selectedStrategy, editingConfig, isSaving, language, fetchStrategies])
 
-  // Update config section
+  // Ctrl/Cmd+S shortcut
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        if (selectedStrategy && !selectedStrategy.is_default && hasChanges && !isSaving) {
+          e.preventDefault()
+          void handleSaveStrategy()
+        }
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [selectedStrategy, hasChanges, isSaving, handleSaveStrategy])
+
   const updateConfig = <K extends keyof StrategyConfig>(
     section: K,
     value: StrategyConfig[K]
@@ -400,7 +463,16 @@ export function StrategyStudioPage() {
     setHasChanges(true)
   }
 
-  // Run white-box strategy dry-run (live market data + optional AI call + parsing/risk validation)
+  const handleSelectStrategy = async (strategy: Strategy) => {
+    if (selectedStrategy?.id === strategy.id) return
+    if (!(await confirmDiscardChanges())) return
+    setSelectedStrategy(strategy)
+    setEditingConfig(strategy.config)
+    setHasChanges(false)
+    setAiTestResult(null)
+  }
+
+  // Run white-box strategy dry-run
   const runDryTest = async (runRealAI: boolean) => {
     if (!token || !editingConfig) return
     if (runRealAI && !selectedModelId) return
@@ -472,13 +544,8 @@ export function StrategyStudioPage() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center min-h-[70vh]">
-        <div className="text-center">
-          <div className="relative">
-            <div className="w-16 h-16 rounded-full border-4 border-yellow-500/20 border-t-yellow-500 animate-spin" />
-            <Zap className="w-6 h-6 text-yellow-500 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2" />
-          </div>
-        </div>
+      <div className="min-h-[calc(100vh-64px)] bg-[#F7F7F5] flex items-center justify-center">
+        <Loader2 className="w-6 h-6 text-[#111111] animate-spin" />
       </div>
     )
   }
@@ -487,7 +554,6 @@ export function StrategyStudioPage() {
     {
       key: 'coinSource' as const,
       icon: Target,
-      color: '#2563EB',
       title: t('coinSource'),
       content: editingConfig && (
         <CoinSourceEditor
@@ -501,7 +567,6 @@ export function StrategyStudioPage() {
     {
       key: 'indicators' as const,
       icon: BarChart3,
-      color: '#0ECB81',
       title: t('indicators'),
       content: editingConfig && (
         <IndicatorEditor
@@ -515,7 +580,6 @@ export function StrategyStudioPage() {
     {
       key: 'riskControl' as const,
       icon: Shield,
-      color: '#F6465D',
       title: t('riskControl'),
       content: editingConfig && (
         <RiskControlEditor
@@ -529,7 +593,6 @@ export function StrategyStudioPage() {
     {
       key: 'systemPrompt' as const,
       icon: FileText,
-      color: '#a855f7',
       title: pickLang(language, {
         zh: 'System Prompt (系统提示词)',
         en: 'System Prompt',
@@ -548,36 +611,38 @@ export function StrategyStudioPage() {
   ]
 
   return (
-    <DeepVoidBackground className="h-[calc(100vh-64px)] flex flex-col bg-nofx-bg relative overflow-hidden">
-
-      {/* Header */}
-      {/* Header */}
-      <div className="flex-shrink-0 px-4 py-3 border-b border-nofx-gold/20 bg-nofx-bg/60 backdrop-blur-md z-10">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-lg font-bold text-nofx-text">{t('strategyStudio')}</h1>
-            <p className="text-xs text-nofx-text-muted">{t('subtitle')}</p>
-          </div>
-          {error && (
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs bg-nofx-danger/10 text-nofx-danger">
-              {error}
-              <button onClick={() => setError(null)} className="hover:underline">×</button>
-            </div>
-          )}
+    <div className="h-[calc(100vh-64px)] flex flex-col bg-[#F7F7F5] text-[#111111] overflow-hidden">
+      {/* Studio Top Bar */}
+      <div className="flex-shrink-0 px-5 py-3 border-b border-[#E5E5E2] bg-white flex items-center justify-between gap-4">
+        <div>
+          <h1 className="text-sm font-semibold text-[#111111]">{t('strategyStudio')}</h1>
+          <p className="text-xs text-[#737373]">{t('subtitle')}</p>
         </div>
+        {error && (
+          <div className="flex items-center gap-2 px-3 py-1 rounded-md text-xs bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]">
+            <span>{error}</span>
+            <button type="button" onClick={() => setError(null)} className="hover:opacity-70">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Main Content - Three Columns */}
+      {/* Main Split */}
       <div className="flex-1 flex overflow-hidden">
-        {/* Left Column - Strategy List */}
-        <div className="w-48 flex-shrink-0 border-r border-nofx-gold/20 overflow-y-auto bg-nofx-bg/30 backdrop-blur-sm z-10">
-          <div className="p-2">
-            <div className="flex items-center justify-between mb-2 px-2">
-              <span className="text-xs font-medium text-nofx-text-muted">{t('strategies')}</span>
+        {/* Left Sidebar */}
+        <aside className="w-56 flex-shrink-0 border-r border-[#E5E5E2] overflow-y-auto bg-white">
+          <div className="p-3">
+            <div className="flex items-center justify-between mb-2.5 px-1">
+              <span className="text-[11px] font-mono uppercase tracking-wider text-[#737373]">
+                {t('strategies')}
+              </span>
               <div className="flex items-center gap-1">
-                {/* Import button with hidden file input */}
-                <label className="p-1 rounded hover:bg-slate-200 transition-colors cursor-pointer text-slate-500 hover:text-slate-900" title={pickLang(language, { zh: '导入策略', en: 'Import Strategy', ja: '戦略をインポート', ko: '전략 가져오기' })}>
-                  <Upload className="w-4 h-4" />
+                <label
+                  className="p-1 rounded hover:bg-[#F5F5F3] transition-colors cursor-pointer text-[#525252] hover:text-[#111111]"
+                  title={pickLang(language, { zh: '导入策略', en: 'Import Strategy', ja: '戦略をインポート', ko: '전략 가져오기' })}
+                >
+                  <Upload className="w-3.5 h-3.5" />
                   <input
                     type="file"
                     accept=".json"
@@ -586,84 +651,111 @@ export function StrategyStudioPage() {
                   />
                 </label>
                 <button
-                  onClick={handleCreateStrategy}
-                  className="p-1 rounded hover:bg-blue-50 transition-colors text-blue-600"
+                  type="button"
+                  onClick={() => void handleCreateStrategy()}
+                  disabled={isCreating}
+                  className="p-1 rounded hover:bg-[#F5F5F3] transition-colors text-[#111111] disabled:opacity-40"
                   title={pickLang(language, { zh: '新建策略', en: 'New Strategy', ja: '新規戦略', ko: '새 전략' })}
                 >
-                  <Plus className="w-4 h-4" />
+                  {isCreating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
                 </button>
               </div>
             </div>
+
             <div className="space-y-1">
-              {strategies.map((strategy) => (
-                <div
-                  key={strategy.id}
-                  onClick={() => {
-                    setSelectedStrategy(strategy)
-                    setEditingConfig(strategy.config)
-                    setHasChanges(false)
-                    setAiTestResult(null)
-                  }}
-                  className={`group px-2 py-2 rounded-lg cursor-pointer transition-all ${selectedStrategy?.id === strategy.id
-                    ? 'ring-1 ring-blue-500/50 bg-blue-50 shadow-sm'
-                    : 'hover:bg-slate-100 hover:ring-1 hover:ring-slate-300 bg-transparent'
+              {strategies.map((strategy) => {
+                const isSelected = selectedStrategy?.id === strategy.id
+                return (
+                  <div
+                    key={strategy.id}
+                    onClick={() => void handleSelectStrategy(strategy)}
+                    className={`group px-2.5 py-2 rounded-md cursor-pointer transition-colors border ${
+                      isSelected
+                        ? 'bg-[#F3F3F1] border-[#D4D4D0]'
+                        : 'bg-transparent border-transparent hover:bg-[#FAFAF9]'
                     }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm truncate text-slate-900">{strategy.name}</span>
-                    <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <button
-                        onClick={(e) => { e.stopPropagation(); handleExportStrategy(strategy) }}
-                        className="p-1 rounded hover:bg-slate-200 text-slate-500 hover:text-slate-900"
-                        title={pickLang(language, { zh: '导出', en: 'Export', ja: 'エクスポート', ko: '내보내기' })}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span
+                        className={`text-xs truncate ${
+                          isSelected ? 'font-semibold text-[#111111]' : 'font-medium text-[#262626]'
+                        }`}
                       >
-                        <Download className="w-3 h-3" />
-                      </button>
-                      {!strategy.is_default && (
-                        <>
-                          <button
-                            onClick={(e) => { e.stopPropagation(); handleDuplicateStrategy(strategy.id) }}
-                            className="p-1 rounded hover:bg-slate-200 text-slate-500 hover:text-slate-900"
-                            title={pickLang(language, { zh: '复制', en: 'Duplicate', ja: '複製', ko: '복제' })}
-                          >
-                            <Copy className="w-3 h-3" />
-                          </button>
-                          <button
-                            onClick={(e) => { e.stopPropagation(); handleDeleteStrategy(strategy.id) }}
-                            className="p-1 rounded hover:bg-nofx-danger/20 text-nofx-danger"
-                            title={pickLang(language, { zh: '删除', en: 'Delete', ja: '削除', ko: '삭제' })}
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        </>
-                      )}
+                        {strategy.name}
+                      </span>
+                      <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            handleExportStrategy(strategy)
+                          }}
+                          className="p-1 rounded hover:bg-white text-[#525252] hover:text-[#111111]"
+                          title={pickLang(language, { zh: '导出', en: 'Export', ja: 'エクスポート', ko: '내보내기' })}
+                        >
+                          <Download className="w-3 h-3" />
+                        </button>
+                        {!strategy.is_default && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                void handleDuplicateStrategy(strategy.id)
+                              }}
+                              disabled={isDuplicating === strategy.id}
+                              className="p-1 rounded hover:bg-white text-[#525252] hover:text-[#111111] disabled:opacity-40"
+                              title={pickLang(language, { zh: '复制', en: 'Duplicate', ja: '複製', ko: '복제' })}
+                            >
+                              {isDuplicating === strategy.id ? (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : (
+                                <Copy className="w-3 h-3" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                void handleDeleteStrategy(strategy.id)
+                              }}
+                              className="p-1 rounded hover:bg-[#FEF2F2] text-[#737373] hover:text-[#B91C1C]"
+                              title={pickLang(language, { zh: '删除', en: 'Delete', ja: '削除', ko: '삭제' })}
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex items-center gap-1 mt-1 flex-wrap">
-                    {strategy.is_default && (
-                      <span className="px-1.5 py-0.5 text-[10px] rounded bg-nofx-gold/15 text-nofx-gold">
-                        {t('default')}
-                      </span>
+                    {(strategy.is_default || strategy.is_public) && (
+                      <div className="flex items-center gap-1 mt-1 flex-wrap">
+                        {strategy.is_default && (
+                          <span className="px-1.5 py-0.5 text-[10px] font-mono rounded bg-white border border-[#E5E5E2] text-[#525252]">
+                            {t('default')}
+                          </span>
+                        )}
+                        {strategy.is_public && (
+                          <span className="px-1.5 py-0.5 text-[10px] font-mono rounded inline-flex items-center gap-0.5 bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D]">
+                            <Globe className="w-2.5 h-2.5" />
+                            {pickLang(language, { zh: '公开', en: 'Public', ja: '公開', ko: '공개' })}
+                          </span>
+                        )}
+                      </div>
                     )}
-                    {strategy.is_public && (
-                      <span className="px-1.5 py-0.5 text-[10px] rounded flex items-center gap-0.5 bg-blue-400/15 text-blue-400">
-                        <Globe className="w-2.5 h-2.5" />
-                        {pickLang(language, { zh: '公开', en: 'Public', ja: '公開', ko: '공개' })}
-                      </span>
-                    )}
                   </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
           </div>
-        </div>
+        </aside>
 
-        {/* Config Editor (Full Width) */}
+        {/* Right Editor */}
         <div className="flex-1 min-w-0 overflow-y-auto">
           {selectedStrategy && editingConfig ? (
             <div className="p-5 max-w-5xl mx-auto">
               {/* Strategy Name & Actions */}
-              <div className="flex items-center justify-between mb-4">
+              <div className="bg-white border border-[#E5E5E2] rounded-lg px-5 py-4 mb-4 flex items-start justify-between gap-4">
                 <div className="flex-1 min-w-0">
                   <input
                     type="text"
@@ -673,7 +765,7 @@ export function StrategyStudioPage() {
                       setHasChanges(true)
                     }}
                     disabled={selectedStrategy.is_default}
-                    className="text-lg font-bold bg-transparent border-none outline-none w-full text-nofx-text placeholder-nofx-text-muted"
+                    className="text-base font-semibold bg-transparent border-none outline-none w-full text-[#111111] placeholder-[#A3A3A0]"
                   />
                   <input
                     type="text"
@@ -683,29 +775,42 @@ export function StrategyStudioPage() {
                       setHasChanges(true)
                     }}
                     disabled={selectedStrategy.is_default}
-                    placeholder={pickLang(language, { zh: '添加策略简介...', en: 'Add strategy description...', ja: '戦略の説明を追加...', ko: '전략 설명 추가...' })}
-                    className="text-xs bg-transparent border-none outline-none w-full text-nofx-text-muted placeholder-nofx-text-muted/50 mt-1"
+                    placeholder={pickLang(language, {
+                      zh: '添加策略简介...',
+                      en: 'Add strategy description...',
+                      ja: '戦略の説明を追加...',
+                      ko: '전략 설명 추가...',
+                    })}
+                    className="text-xs bg-transparent border-none outline-none w-full text-[#737373] placeholder-[#A3A3A0] mt-1"
                   />
                   {hasChanges && (
-                    <span className="text-xs text-nofx-gold">● {pickLang(language, { zh: '未保存', en: 'Unsaved', ja: '未保存', ko: '저장되지 않음' })}</span>
+                    <div className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-mono text-[#A16207]">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#A16207]" />
+                      {pickLang(language, { zh: '未保存', en: 'Unsaved changes', ja: '未保存の変更', ko: '저장되지 않은 변경' })}
+                    </div>
                   )}
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
                   <button
+                    type="button"
                     onClick={() => setIsDryRunOpen(true)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border border-[#D4D4D0] bg-white text-[#111111] hover:bg-[#FAFAF9] transition-colors"
                   >
                     <Play className="w-3.5 h-3.5" />
                     {t('dryRunBtn')}
                   </button>
                   {!selectedStrategy.is_default && (
                     <button
-                      onClick={handleSaveStrategy}
+                      type="button"
+                      onClick={() => void handleSaveStrategy()}
                       disabled={isSaving || !hasChanges}
-                      className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors disabled:opacity-50
-                        ${hasChanges ? 'bg-blue-600 text-white hover:bg-blue-700 shadow-sm' : 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'}`}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                        hasChanges
+                          ? 'bg-[#111111] text-white hover:bg-[#262626]'
+                          : 'bg-[#F5F5F3] text-[#A3A3A0] cursor-not-allowed border border-[#E5E5E2]'
+                      }`}
                     >
-                      <Save className="w-3 h-3" />
+                      {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                       {isSaving ? t('saving') : t('save')}
                     </button>
                   )}
@@ -713,28 +818,29 @@ export function StrategyStudioPage() {
               </div>
 
               {/* Config Sections */}
-              <div className="space-y-2">
-                {configSections.map(({ key, icon: Icon, color, title, content }) => (
+              <div className="space-y-2.5">
+                {configSections.map(({ key, icon: Icon, title, content }) => (
                   <div
                     key={key}
-                    className="rounded-lg overflow-hidden bg-white border border-[#E2E8F0] shadow-sm"
+                    className="rounded-lg overflow-hidden bg-white border border-[#E5E5E2]"
                   >
                     <button
+                      type="button"
                       onClick={() => toggleSection(key)}
-                      className="w-full flex items-center justify-between px-3 py-2.5 hover:bg-slate-50 transition-colors"
+                      className="w-full flex items-center justify-between px-4 py-3 hover:bg-[#FAFAF9] transition-colors"
                     >
-                      <div className="flex items-center gap-2">
-                        <Icon className="w-4 h-4" style={{ color }} />
-                        <span className="text-sm font-medium text-slate-800">{title}</span>
+                      <div className="flex items-center gap-2.5">
+                        <Icon className="w-4 h-4 text-[#525252]" />
+                        <span className="text-xs font-semibold text-[#111111]">{title}</span>
                       </div>
                       {expandedSections[key] ? (
-                        <ChevronDown className="w-4 h-4 text-slate-400" />
+                        <ChevronDown className="w-4 h-4 text-[#737373]" />
                       ) : (
-                        <ChevronRight className="w-4 h-4 text-slate-400" />
+                        <ChevronRight className="w-4 h-4 text-[#737373]" />
                       )}
                     </button>
                     {expandedSections[key] && (
-                      <div className="px-3 pb-3">
+                      <div className="px-4 pb-4 pt-2 border-t border-[#ECECE8]">
                         {content}
                       </div>
                     )}
@@ -745,9 +851,14 @@ export function StrategyStudioPage() {
           ) : (
             <div className="flex items-center justify-center h-full">
               <div className="text-center">
-                <Activity className="w-12 h-12 mx-auto mb-2 opacity-30 text-nofx-text-muted" />
-                <p className="text-sm text-nofx-text-muted">
-                  {pickLang(language, { zh: '选择或创建策略', en: 'Select or create a strategy', ja: '戦略を選択または作成してください', ko: '전략을 선택하거나 새로 만드세요' })}
+                <Activity className="w-8 h-8 mx-auto mb-2 text-[#A3A3A0]" />
+                <p className="text-xs text-[#737373]">
+                  {pickLang(language, {
+                    zh: '选择或创建策略',
+                    en: 'Select or create a strategy',
+                    ja: '戦略を選択または作成してください',
+                    ko: '전략을 선택하거나 새로 만드세요',
+                  })}
                 </p>
               </div>
             </div>
@@ -757,34 +868,35 @@ export function StrategyStudioPage() {
 
       {/* White-Box Strategy Dry-Run Modal */}
       {isDryRunOpen && editingConfig && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-white border border-[#E5E5E2] rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
             {/* Modal Header */}
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+            <div className="px-5 py-3.5 border-b border-[#E5E5E2] flex items-center justify-between bg-[#FAFAF9]">
               <div>
-                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                  <Play className="w-4 h-4 text-emerald-600" />
+                <h2 className="text-sm font-semibold text-[#111111] flex items-center gap-2">
+                  <Play className="w-3.5 h-3.5 text-[#111111]" />
                   {t('dryRunTitle')} — {selectedStrategy?.name}
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">{t('testNote')}</p>
+                <p className="text-xs text-[#737373] mt-0.5">{t('testNote')}</p>
               </div>
               <button
+                type="button"
                 onClick={() => setIsDryRunOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition-colors"
+                className="p-1.5 rounded-md text-[#737373] hover:text-[#111111] hover:bg-[#F5F5F3] transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Modal Controls */}
-            <div className="px-5 py-3 border-b border-slate-100 flex flex-wrap items-center gap-3 bg-white">
+            <div className="px-5 py-3 border-b border-[#ECECE8] flex flex-wrap items-center gap-2.5 bg-white">
               <div className="flex items-center gap-2 flex-1 min-w-[220px]">
-                <Bot className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                <Bot className="w-4 h-4 text-[#525252] flex-shrink-0" />
                 {aiModels.length > 0 ? (
                   <select
                     value={selectedModelId}
                     onChange={(e) => setSelectedModelId(e.target.value)}
-                    className="w-full px-3 py-1.5 rounded-lg text-sm bg-slate-50 border border-slate-200 text-slate-900 outline-none focus:border-blue-500"
+                    className="w-full px-3 py-1.5 rounded-md text-xs font-mono bg-[#FAFAF9] border border-[#E5E5E2] text-[#111111] outline-none focus:border-[#111111]"
                   >
                     {aiModels.map((model) => (
                       <option key={model.id} value={model.id}>
@@ -793,14 +905,14 @@ export function StrategyStudioPage() {
                     ))}
                   </select>
                 ) : (
-                  <span className="text-xs text-red-600 font-medium">{t('noModel')}</span>
+                  <span className="text-xs text-[#B91C1C] font-medium">{t('noModel')}</span>
                 )}
               </div>
               <button
                 type="button"
                 onClick={() => void runDryTest(false)}
                 disabled={isRunningAiTest}
-                className="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition-colors"
+                className="px-3 py-1.5 rounded-md text-xs font-medium border border-[#E5E5E2] bg-white text-[#111111] hover:bg-[#FAFAF9] disabled:opacity-45 transition-colors"
               >
                 {t('dryRunInspectPrompt')}
               </button>
@@ -808,7 +920,7 @@ export function StrategyStudioPage() {
                 type="button"
                 onClick={() => void runDryTest(true)}
                 disabled={isRunningAiTest || !selectedModelId}
-                className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 transition-colors shadow-sm"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-medium text-white bg-[#111111] hover:bg-[#262626] disabled:opacity-45 transition-colors"
               >
                 {isRunningAiTest ? (
                   <>
@@ -827,9 +939,9 @@ export function StrategyStudioPage() {
             {/* Modal Body */}
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
               {isRunningAiTest ? (
-                <div className="flex flex-col items-center justify-center py-16 text-slate-500">
-                  <Loader2 className="w-8 h-8 animate-spin text-emerald-600 mb-3" />
-                  <p className="text-sm font-medium">
+                <div className="flex flex-col items-center justify-center py-16 text-[#737373]">
+                  <Loader2 className="w-6 h-6 animate-spin text-[#111111] mb-3" />
+                  <p className="text-xs font-medium">
                     {pickLang(language, {
                       zh: '正在并发拉取全套实盘行情并运行策略解析/风控校验...',
                       en: 'Fetching live market data and running strategy parser/risk validation...',
@@ -841,12 +953,12 @@ export function StrategyStudioPage() {
               ) : aiTestResult ? (
                 <>
                   {/* Status Banner */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border bg-slate-50 border-slate-200">
+                  <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-md border bg-[#FAFAF9] border-[#E5E5E2]">
                     <div className="flex items-center gap-2">
                       {aiTestResult.error || aiTestResult.ai_error ? (
                         <>
-                          <AlertTriangle className="w-4 h-4 text-amber-600" />
-                          <span className="text-xs font-semibold text-amber-700">
+                          <AlertTriangle className="w-4 h-4 text-[#A16207]" />
+                          <span className="text-xs font-semibold text-[#A16207]">
                             {aiTestResult.decisions && aiTestResult.decisions.length > 0
                               ? pickLang(language, {
                                   zh: '触发风控/解析拦截',
@@ -864,8 +976,8 @@ export function StrategyStudioPage() {
                         </>
                       ) : (
                         <>
-                          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                          <span className="text-xs font-semibold text-emerald-700">
+                          <CheckCircle2 className="w-4 h-4 text-[#15803D]" />
+                          <span className="text-xs font-semibold text-[#15803D]">
                             {aiTestResult.note
                               ? pickLang(language, {
                                   zh: '实时行情 Prompt 装配完成',
@@ -883,12 +995,12 @@ export function StrategyStudioPage() {
                         </>
                       )}
                       {aiTestResult.safe_fallback && (
-                        <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-amber-100 text-amber-800">
+                        <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-[#FEFCE8] text-[#A16207] border border-[#FEF08A]">
                           SafeFallback (No JSON)
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center gap-3 text-xs text-slate-500 font-mono">
+                    <div className="flex items-center gap-3 text-xs text-[#737373] font-mono tabular-nums">
                       {aiTestResult.candidate_count !== undefined && (
                         <span>
                           {pickLang(language, {
@@ -910,7 +1022,7 @@ export function StrategyStudioPage() {
 
                   {/* Error Box */}
                   {(aiTestResult.error || aiTestResult.ai_error) && (
-                    <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-mono whitespace-pre-wrap">
+                    <div className="p-3 rounded-md bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#B91C1C] font-mono whitespace-pre-wrap">
                       {aiTestResult.error || aiTestResult.ai_error}
                     </div>
                   )}
@@ -918,32 +1030,32 @@ export function StrategyStudioPage() {
                   {/* Structured Decisions */}
                   {aiTestResult.decisions && aiTestResult.decisions.length > 0 && (
                     <div className="space-y-2">
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-                        <Activity className="w-3.5 h-3.5 text-emerald-600" />
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[#111111]">
+                        <Activity className="w-3.5 h-3.5 text-[#525252]" />
                         <span>{t('decisions')} ({aiTestResult.decisions.length})</span>
                       </div>
                       <div className="grid grid-cols-1 gap-2">
                         {aiTestResult.decisions.map((d, idx) => (
-                          <div key={`${d.symbol}-${idx}`} className="p-3 rounded-xl border border-slate-200 bg-white text-xs space-y-1.5">
+                          <div key={`${d.symbol}-${idx}`} className="p-3 rounded-md border border-[#E5E5E2] bg-white text-xs space-y-1.5">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex items-center gap-2 font-mono">
-                                <span className="font-bold text-slate-900 text-sm">{d.symbol || 'ALL'}</span>
-                                <span className="px-2 py-0.5 rounded font-semibold uppercase bg-blue-50 text-blue-700 border border-blue-200">
+                              <div className="flex items-center gap-2 font-mono tabular-nums">
+                                <span className="font-semibold text-[#111111]">{d.symbol || 'ALL'}</span>
+                                <span className="px-1.5 py-0.5 rounded text-[11px] font-semibold uppercase bg-[#F5F5F3] text-[#111111] border border-[#E5E5E2]">
                                   {d.action}
-                                  {d.close_pct ? ` (${Math.round((d.close_pct > 1 ? d.close_pct : d.close_pct * 100))}%)` : ''}
+                                  {d.close_pct ? ` (${Math.round(d.close_pct > 1 ? d.close_pct : d.close_pct * 100)}%)` : ''}
                                 </span>
-                                {d.leverage ? <span className="text-slate-600">{d.leverage}x</span> : null}
-                                {d.position_size_usd ? <span className="text-slate-600">${d.position_size_usd.toFixed(2)}</span> : null}
-                                {d.confidence ? <span className="text-emerald-700 font-semibold">{d.confidence}%</span> : null}
+                                {d.leverage ? <span className="text-[#525252]">{d.leverage}x</span> : null}
+                                {d.position_size_usd ? <span className="text-[#525252]">${d.position_size_usd.toFixed(2)}</span> : null}
+                                {d.confidence ? <span className="text-[#15803D] font-semibold">{d.confidence}%</span> : null}
                               </div>
                               {(d.stop_loss || d.take_profit) && (
-                                <div className="flex items-center gap-2 font-mono text-[11px] text-slate-600">
-                                  {d.stop_loss ? <span className="text-red-600">SL {d.stop_loss}</span> : null}
-                                  {d.take_profit ? <span className="text-emerald-600">TP {d.take_profit}</span> : null}
+                                <div className="flex items-center gap-2 font-mono tabular-nums text-[11px]">
+                                  {d.stop_loss ? <span className="text-[#B91C1C]">SL {d.stop_loss}</span> : null}
+                                  {d.take_profit ? <span className="text-[#15803D]">TP {d.take_profit}</span> : null}
                                 </div>
                               )}
                             </div>
-                            {d.reasoning && <p className="text-slate-600 leading-relaxed">{d.reasoning}</p>}
+                            {d.reasoning && <p className="text-[#525252] leading-relaxed">{d.reasoning}</p>}
                           </div>
                         ))}
                       </div>
@@ -953,11 +1065,11 @@ export function StrategyStudioPage() {
                   {/* AI Chain of Thought */}
                   {aiTestResult.cot_trace && (
                     <div className="space-y-1.5">
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-700">
-                        <Sparkles className="w-3.5 h-3.5" />
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[#111111]">
+                        <Sparkles className="w-3.5 h-3.5 text-[#525252]" />
                         <span>{t('reasoning')}</span>
                       </div>
-                      <pre className="p-3 rounded-xl text-xs font-mono whitespace-pre-wrap max-h-64 overflow-y-auto bg-amber-50/40 border border-amber-200 text-slate-800">
+                      <pre className="p-3 rounded-md text-xs font-mono whitespace-pre-wrap max-h-64 overflow-y-auto bg-[#FAFAF9] border border-[#E5E5E2] text-[#262626]">
                         {aiTestResult.cot_trace}
                       </pre>
                     </div>
@@ -965,20 +1077,20 @@ export function StrategyStudioPage() {
 
                   {/* Collapsible White-Box Prompts & Raw Response */}
                   {aiTestResult.user_prompt && (
-                    <div className="border border-slate-200 rounded-xl overflow-hidden">
+                    <div className="border border-[#E5E5E2] rounded-md overflow-hidden">
                       <button
                         type="button"
                         onClick={() => setShowRawUserPrompt(!showRawUserPrompt)}
-                        className="w-full px-3.5 py-2.5 bg-slate-50 flex items-center justify-between text-xs font-medium text-slate-700 hover:bg-slate-100"
+                        className="w-full px-3.5 py-2.5 bg-[#FAFAF9] flex items-center justify-between text-xs font-medium text-[#262626] hover:bg-[#F5F5F3]"
                       >
                         <span className="flex items-center gap-1.5">
-                          <Terminal className="w-3.5 h-3.5 text-blue-600" />
+                          <Terminal className="w-3.5 h-3.5 text-[#525252]" />
                           {t('userPrompt')} ({aiTestResult.user_prompt.length.toLocaleString()} chars)
                         </span>
-                        {showRawUserPrompt ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                        {showRawUserPrompt ? <ChevronDown className="w-4 h-4 text-[#737373]" /> : <ChevronRight className="w-4 h-4 text-[#737373]" />}
                       </button>
                       {showRawUserPrompt && (
-                        <pre className="p-3 text-[11px] font-mono overflow-auto max-h-72 bg-white text-slate-800 whitespace-pre-wrap">
+                        <pre className="p-3 text-[11px] font-mono overflow-auto max-h-72 bg-white text-[#262626] whitespace-pre-wrap border-t border-[#ECECE8]">
                           {aiTestResult.user_prompt}
                         </pre>
                       )}
@@ -986,20 +1098,20 @@ export function StrategyStudioPage() {
                   )}
 
                   {aiTestResult.system_prompt && (
-                    <div className="border border-slate-200 rounded-xl overflow-hidden">
+                    <div className="border border-[#E5E5E2] rounded-md overflow-hidden">
                       <button
                         type="button"
                         onClick={() => setShowRawSystemPrompt(!showRawSystemPrompt)}
-                        className="w-full px-3.5 py-2.5 bg-slate-50 flex items-center justify-between text-xs font-medium text-slate-700 hover:bg-slate-100"
+                        className="w-full px-3.5 py-2.5 bg-[#FAFAF9] flex items-center justify-between text-xs font-medium text-[#262626] hover:bg-[#F5F5F3]"
                       >
                         <span className="flex items-center gap-1.5">
-                          <FileText className="w-3.5 h-3.5 text-purple-600" />
+                          <FileText className="w-3.5 h-3.5 text-[#525252]" />
                           {t('systemPrompt')} ({aiTestResult.system_prompt.length.toLocaleString()} chars)
                         </span>
-                        {showRawSystemPrompt ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                        {showRawSystemPrompt ? <ChevronDown className="w-4 h-4 text-[#737373]" /> : <ChevronRight className="w-4 h-4 text-[#737373]" />}
                       </button>
                       {showRawSystemPrompt && (
-                        <pre className="p-3 text-[11px] font-mono overflow-auto max-h-72 bg-white text-slate-800 whitespace-pre-wrap">
+                        <pre className="p-3 text-[11px] font-mono overflow-auto max-h-72 bg-white text-[#262626] whitespace-pre-wrap border-t border-[#ECECE8]">
                           {aiTestResult.system_prompt}
                         </pre>
                       )}
@@ -1007,20 +1119,20 @@ export function StrategyStudioPage() {
                   )}
 
                   {aiTestResult.ai_response && (
-                    <div className="border border-slate-200 rounded-xl overflow-hidden">
+                    <div className="border border-[#E5E5E2] rounded-md overflow-hidden">
                       <button
                         type="button"
                         onClick={() => setShowRawOutput(!showRawOutput)}
-                        className="w-full px-3.5 py-2.5 bg-slate-50 flex items-center justify-between text-xs font-medium text-slate-700 hover:bg-slate-100"
+                        className="w-full px-3.5 py-2.5 bg-[#FAFAF9] flex items-center justify-between text-xs font-medium text-[#262626] hover:bg-[#F5F5F3]"
                       >
                         <span className="flex items-center gap-1.5">
-                          <FileText className="w-3.5 h-3.5 text-slate-500" />
+                          <FileText className="w-3.5 h-3.5 text-[#525252]" />
                           {t('aiOutput')} ({aiTestResult.ai_response.length.toLocaleString()} chars)
                         </span>
-                        {showRawOutput ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                        {showRawOutput ? <ChevronDown className="w-4 h-4 text-[#737373]" /> : <ChevronRight className="w-4 h-4 text-[#737373]" />}
                       </button>
                       {showRawOutput && (
-                        <pre className="p-3 text-[11px] font-mono overflow-auto max-h-72 bg-white text-slate-800 whitespace-pre-wrap">
+                        <pre className="p-3 text-[11px] font-mono overflow-auto max-h-72 bg-white text-[#262626] whitespace-pre-wrap border-t border-[#ECECE8]">
                           {aiTestResult.ai_response}
                         </pre>
                       )}
@@ -1028,9 +1140,9 @@ export function StrategyStudioPage() {
                   )}
                 </>
               ) : (
-                <div className="flex flex-col items-center justify-center py-16 text-slate-400">
-                  <Play className="w-10 h-10 mb-2 opacity-30" />
-                  <p className="text-sm">
+                <div className="flex flex-col items-center justify-center py-16 text-[#737373]">
+                  <Play className="w-8 h-8 mb-2 text-[#A3A3A0]" />
+                  <p className="text-xs">
                     {pickLang(language, {
                       zh: '选择上方 AI 模型并点击「运行策略试跑」，或先「仅拉取实时行情 Prompt」检查投喂数据',
                       en: 'Choose an AI model and click Run Dry-Run, or inspect live prompt without calling AI',
@@ -1044,7 +1156,7 @@ export function StrategyStudioPage() {
           </div>
         </div>
       )}
-    </DeepVoidBackground>
+    </div>
   )
 }
 
