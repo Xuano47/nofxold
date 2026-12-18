@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"nofx/logger"
+	"bunnytrade/logger"
 	"strings"
 	"sync"
 	"time"

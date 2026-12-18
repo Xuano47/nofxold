@@ -1,7 +1,7 @@
 package binance
 
 import (
-	"nofx/store"
+	"bunnytrade/store"
 	"os"
 	"testing"
 	"time"

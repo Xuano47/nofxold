@@ -3,7 +3,7 @@ package binance
 import (
 	"testing"
 
-	"nofx/trader/types"
+	"bunnytrade/trader/types"
 )
 
 func TestBinanceDetermineOrderAction_HedgeBreakevenAndOneWay(t *testing.T) {

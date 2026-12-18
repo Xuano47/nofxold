@@ -12,8 +12,8 @@ import (
 
 	"github.com/gateio/gateapi-go/v6"
 	"github.com/stretchr/testify/assert"
-	"nofx/trader/testutil"
-	"nofx/trader/types"
+	"bunnytrade/trader/testutil"
+	"bunnytrade/trader/types"
 )
 
 // ============================================================

@@ -11,8 +11,8 @@ import (
 
 	"github.com/antihax/optional"
 	"github.com/gateio/gateapi-go/v6"
-	"nofx/logger"
-	"nofx/trader/types"
+	"bunnytrade/logger"
+	"bunnytrade/trader/types"
 )
 
 // GateTrader implements types.Trader interface for Gate.io Futures

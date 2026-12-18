@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"nofx/logger"
+	"bunnytrade/logger"
 )
 
 const (

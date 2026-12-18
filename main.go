@@ -3,15 +3,15 @@ package main
 import (
 	"context"
 	"fmt"
-	"nofx/api"
-	"nofx/auth"
-	"nofx/config"
-	"nofx/crypto"
-	"nofx/logger"
-	"nofx/manager"
-	"nofx/market"
-	"nofx/store"
-	"nofx/telemetry"
+	"bunnytrade/api"
+	"bunnytrade/auth"
+	"bunnytrade/config"
+	"bunnytrade/crypto"
+	"bunnytrade/logger"
+	"bunnytrade/manager"
+	"bunnytrade/market"
+	"bunnytrade/store"
+	"bunnytrade/telemetry"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -84,7 +84,7 @@ func main() {
 		}
 	} else {
 		logger.Info("╔════════════════════════════════════════════════════════════╗")
-		logger.Info("║           🚀 NOFX - AI-Powered Trading System              ║")
+		logger.Info("║        🚀 Bunny-Trade - AI-Powered Trading System          ║")
 		logger.Info("╚════════════════════════════════════════════════════════════╝")
 	}
 

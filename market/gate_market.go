@@ -8,7 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"nofx/logger"
+	"bunnytrade/logger"
 	"strconv"
 	"strings"
 	"sync"

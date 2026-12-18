@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"nofx/market"
-	"nofx/store"
+	"bunnytrade/market"
+	"bunnytrade/store"
 )
 
 func TestFormatTimeframeSeriesData_Modes(t *testing.T) {

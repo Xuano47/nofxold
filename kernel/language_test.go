@@ -1,7 +1,7 @@
 package kernel
 
 import (
-	"nofx/store"
+	"bunnytrade/store"
 	"strings"
 	"testing"
 )

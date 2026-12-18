@@ -1,7 +1,7 @@
 package main
 
 import (
-	"nofx/crypto"
+	"bunnytrade/crypto"
 	"os"
 	"path/filepath"
 	"testing"

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"nofx/kernel"
-	"nofx/store"
+	"bunnytrade/kernel"
+	"bunnytrade/store"
 )
 
 func TestReentryCooldownConfig(t *testing.T) {

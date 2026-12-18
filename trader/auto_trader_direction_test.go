@@ -1,7 +1,7 @@
 package trader
 
 import (
-	"nofx/trader/types"
+	"bunnytrade/trader/types"
 	"testing"
 )
 

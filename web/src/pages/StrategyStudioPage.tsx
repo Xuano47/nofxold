@@ -16,19 +16,19 @@ import {
   Activity,
   Save,
   Sparkles,
-  Eye,
   Play,
   FileText,
   Loader2,
-  RefreshCw,
   Clock,
   Bot,
   Terminal,
-  Code,
   Send,
   Download,
   Upload,
   Globe,
+  X,
+  CheckCircle2,
+  AlertTriangle,
 } from 'lucide-react'
 import type { Strategy, StrategyConfig, AIModel } from '../types'
 import { confirmToast, notify } from '../lib/notify'
@@ -39,6 +39,32 @@ import { SystemPromptEditor, defaultSystemPromptJa, defaultSystemPromptKo } from
 import { DeepVoidBackground } from '../components/DeepVoidBackground'
 
 const API_BASE = import.meta.env.VITE_API_BASE || ''
+
+interface DryRunDecision {
+  symbol: string
+  action: string
+  leverage?: number
+  position_size_usd?: number
+  stop_loss?: number
+  take_profit?: number
+  confidence?: number
+  reasoning?: string
+}
+
+interface DryRunResult {
+  system_prompt?: string
+  user_prompt?: string
+  ai_response?: string
+  cot_trace?: string
+  decisions?: DryRunDecision[]
+  candidate_count?: number
+  safe_fallback?: boolean
+  validation_passed?: boolean
+  ai_error?: string
+  error?: string
+  duration_ms?: number
+  note?: string
+}
 
 export function StrategyStudioPage() {
   const { token } = useAuth()
@@ -65,28 +91,13 @@ export function StrategyStudioPage() {
     publishSettings: false,
   })
 
-  // Right panel states
-  const [activeRightTab, setActiveRightTab] = useState<'prompt' | 'test'>('prompt')
-  const [promptPreview, setPromptPreview] = useState<{
-    system_prompt: string
-    user_prompt?: string
-    prompt_variant: string
-    config_summary: Record<string, unknown>
-  } | null>(null)
-  const [isLoadingPrompt, setIsLoadingPrompt] = useState(false)
-  const [selectedVariant, setSelectedVariant] = useState('balanced')
-
-  // AI Test Run states
-  const [aiTestResult, setAiTestResult] = useState<{
-    system_prompt?: string
-    user_prompt?: string
-    ai_response?: string
-    reasoning?: string
-    decisions?: unknown[]
-    error?: string
-    duration_ms?: number
-  } | null>(null)
+  // White-box Strategy Dry-Run Modal states
+  const [isDryRunOpen, setIsDryRunOpen] = useState(false)
+  const [aiTestResult, setAiTestResult] = useState<DryRunResult | null>(null)
   const [isRunningAiTest, setIsRunningAiTest] = useState(false)
+  const [showRawSystemPrompt, setShowRawSystemPrompt] = useState(false)
+  const [showRawUserPrompt, setShowRawUserPrompt] = useState(false)
+  const [showRawOutput, setShowRawOutput] = useState(false)
 
   const toggleSection = (section: keyof typeof expandedSections) => {
     setExpandedSections((prev) => ({
@@ -409,38 +420,15 @@ export function StrategyStudioPage() {
     setHasChanges(true)
   }
 
-  // Fetch prompt preview
-  const fetchPromptPreview = async () => {
+  // Run white-box strategy dry-run (live market data + optional AI call + parsing/risk validation)
+  const runDryTest = async (runRealAI: boolean) => {
     if (!token || !editingConfig) return
-    setIsLoadingPrompt(true)
-    try {
-      const response = await fetch(`${API_BASE}/api/strategies/preview-prompt`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          config: editingConfig,
-          account_equity: 1000,
-          prompt_variant: selectedVariant,
-        }),
-      })
-      if (!response.ok) throw new Error('Failed to fetch prompt preview')
-      const data = await response.json()
-      setPromptPreview(data)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error')
-    } finally {
-      setIsLoadingPrompt(false)
-    }
-  }
-
-  // Run AI test with real AI model
-  const runAiTest = async () => {
-    if (!token || !editingConfig || !selectedModelId) return
+    if (runRealAI && !selectedModelId) return
     setIsRunningAiTest(true)
     setAiTestResult(null)
+    setShowRawSystemPrompt(false)
+    setShowRawUserPrompt(!runRealAI)
+    setShowRawOutput(false)
     try {
       const response = await fetch(`${API_BASE}/api/strategies/test-run`, {
         method: 'POST',
@@ -450,17 +438,18 @@ export function StrategyStudioPage() {
         },
         body: JSON.stringify({
           config: editingConfig,
-          prompt_variant: selectedVariant,
-          ai_model_id: selectedModelId,
-          run_real_ai: true,
+          account_equity: 1000,
+          ai_model_id: runRealAI ? selectedModelId : '',
+          run_real_ai: runRealAI,
         }),
       })
-      if (!response.ok) throw new Error('Failed to run AI test')
-      const data = await response.json()
+      if (!response.ok) throw new Error('Failed to run strategy dry-run')
+      const data: DryRunResult = await response.json()
       setAiTestResult(data)
     } catch (err) {
       setAiTestResult({
         error: err instanceof Error ? err.message : 'Unknown error',
+        validation_passed: false,
       })
     } finally {
       setIsRunningAiTest(false)
@@ -483,25 +472,20 @@ export function StrategyStudioPage() {
       activate: { zh: '激活', en: 'Activate', ja: '有効化', ko: '활성화' },
       active: { zh: '激活中', en: 'Active', ja: '有効', ko: '활성' },
       default: { zh: '默认', en: 'Default', ja: 'デフォルト', ko: '기본' },
-      promptPreview: { zh: 'Prompt 预览', en: 'Prompt Preview', ja: 'プロンプトプレビュー', ko: '프롬프트 미리보기' },
-      aiTestRun: { zh: 'AI 测试', en: 'AI Test', ja: 'AIテスト', ko: 'AI 테스트' },
-      systemPrompt: { zh: 'System Prompt', en: 'System Prompt', ja: 'システムプロンプト', ko: '시스템 프롬프트' },
-      userPrompt: { zh: 'User Prompt', en: 'User Prompt', ja: 'ユーザープロンプト', ko: '사용자 프롬프트' },
-      loadPrompt: { zh: '生成 Prompt', en: 'Generate Prompt', ja: 'プロンプト生成', ko: '프롬프트 생성' },
-      refreshPrompt: { zh: '刷新', en: 'Refresh', ja: '更新', ko: '새로고침' },
-      promptVariant: { zh: '风格', en: 'Style', ja: 'スタイル', ko: '스타일' },
-      balanced: { zh: '平衡', en: 'Balanced', ja: 'バランス', ko: '균형형' },
-      aggressive: { zh: '激进', en: 'Aggressive', ja: 'アグレッシブ', ko: '공격형' },
-      conservative: { zh: '保守', en: 'Conservative', ja: 'コンサバティブ', ko: '보수형' },
+      dryRunTitle: { zh: '策略试跑（白盒演练）', en: 'Strategy Dry-Run', ja: '戦略ドライラン（ホワイトボックス）', ko: '전략 드라이런 (화이트박스)' },
+      dryRunBtn: { zh: '策略试跑', en: 'Dry-Run', ja: 'ドライラン', ko: '드라이런' },
+      dryRunInspectPrompt: { zh: '仅拉取实时行情 Prompt', en: 'Inspect Live Prompt', ja: 'ライブ相場Promptのみ取得', ko: '실시간 시세 Prompt만 조회' },
+      systemPrompt: { zh: 'System Prompt', en: 'System Prompt', ja: 'System Prompt', ko: 'System Prompt' },
+      userPrompt: { zh: 'User Prompt', en: 'User Prompt', ja: 'User Prompt', ko: 'User Prompt' },
       selectModel: { zh: '选择 AI 模型', en: 'Select AI Model', ja: 'AIモデルを選択', ko: 'AI 모델 선택' },
-      runTest: { zh: '运行 AI 测试', en: 'Run AI Test', ja: 'AIテストを実行', ko: 'AI 테스트 실행' },
-      running: { zh: '运行中...', en: 'Running...', ja: '実行中...', ko: '실행 중...' },
-      aiOutput: { zh: 'AI 输出', en: 'AI Output', ja: 'AI出力', ko: 'AI 출력' },
-      reasoning: { zh: '思维链', en: 'Reasoning', ja: '思考プロセス', ko: '사고 과정' },
-      decisions: { zh: '决策', en: 'Decisions', ja: '判断', ko: '결정' },
+      runTest: { zh: '运行策略试跑', en: 'Run Dry-Run', ja: 'ドライランを実行', ko: '드라이런 실행' },
+      running: { zh: '试跑中...', en: 'Running...', ja: '実行中...', ko: '실행 중...' },
+      aiOutput: { zh: '原始响应 (Raw)', en: 'Raw AI Response', ja: '生レスポンス (Raw)', ko: '원본 AI 응답 (Raw)' },
+      reasoning: { zh: 'AI 思维链', en: 'AI Chain of Thought', ja: 'AI 思考プロセス', ko: 'AI 사고 과정' },
+      decisions: { zh: '解析后决策', en: 'Parsed Decisions', ja: '解析済み判断', ko: '파싱된 결정' },
       duration: { zh: '耗时', en: 'Duration', ja: '所要時間', ko: '소요 시간' },
       noModel: { zh: '请先配置 AI 模型', en: 'Please configure AI model first', ja: '先にAIモデルを設定してください', ko: '먼저 AI 모델을 설정해 주세요' },
-      testNote: { zh: '使用真实 AI 模型测试，不执行交易', en: 'Test with real AI, no trading', ja: '実際のAIモデルでテスト（注文は実行されません）', ko: '실제 AI 모델로 테스트하며 실거래는 실행되지 않습니다' },
+      testNote: { zh: '使用实盘同款全套行情 + 解析 + 风控校验模拟运行，绝不真实下单', en: 'Uses exact production market pipeline + parser + risk checks; never places orders', ja: '本番同等の相場取得・解析・リスク検証でシミュレーション実行（実注文なし）', ko: '실거래와 동일한 시세·파싱·리스크 검증 파이프라인으로 시뮬레이션 실행 (실제 주문 안 함)' },
       publishSettings: { zh: '发布设置', en: 'Publish', ja: '公開設定', ko: '공개 설정' },
     }
     const entry = translations[key]
@@ -640,7 +624,6 @@ export function StrategyStudioPage() {
                     setSelectedStrategy(strategy)
                     setEditingConfig(strategy.config)
                     setHasChanges(false)
-                    setPromptPreview(null)
                     setAiTestResult(null)
                   }}
                   className={`group px-2 py-2 rounded-lg cursor-pointer transition-all ${selectedStrategy?.id === strategy.id
@@ -702,10 +685,10 @@ export function StrategyStudioPage() {
           </div>
         </div>
 
-        {/* Middle Column - Config Editor */}
-        <div className="flex-1 min-w-0 overflow-y-auto border-r border-nofx-gold/20">
+        {/* Config Editor (Full Width) */}
+        <div className="flex-1 min-w-0 overflow-y-auto">
           {selectedStrategy && editingConfig ? (
-            <div className="p-4">
+            <div className="p-5 max-w-5xl mx-auto">
               {/* Strategy Name & Actions */}
               <div className="flex items-center justify-between mb-4">
                 <div className="flex-1 min-w-0">
@@ -735,6 +718,13 @@ export function StrategyStudioPage() {
                   )}
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
+                  <button
+                    onClick={() => setIsDryRunOpen(true)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors"
+                  >
+                    <Play className="w-3.5 h-3.5" />
+                    {t('dryRunBtn')}
+                  </button>
                   {!selectedStrategy.is_active && (
                     <button
                       onClick={() => handleActivateStrategy(selectedStrategy.id)}
@@ -800,251 +790,296 @@ export function StrategyStudioPage() {
           )}
         </div>
 
-        {/* Right Column - Prompt Preview & AI Test */}
-        <div className="w-[420px] flex-shrink-0 flex flex-col overflow-hidden">
-          {/* Tabs */}
-          <div className="flex-shrink-0 flex border-b border-nofx-gold/20">
-            <button
-              onClick={() => setActiveRightTab('prompt')}
-              className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium transition-colors ${activeRightTab === 'prompt' ? 'border-b-2 border-purple-500 text-purple-500' : 'opacity-60 hover:opacity-100 text-nofx-text-muted'
-                }`}
-            >
-              <Eye className="w-4 h-4" />
-              {t('promptPreview')}
-            </button>
-            <button
-              onClick={() => setActiveRightTab('test')}
-              className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium transition-colors ${activeRightTab === 'test' ? 'border-b-2 border-green-500 text-green-500' : 'opacity-60 hover:opacity-100 text-nofx-text-muted'
-                }`}
-            >
-              <Play className="w-4 h-4" />
-              {t('aiTestRun')}
-            </button>
-          </div>
+      </div>
 
-          {/* Tab Content */}
-          <div className="flex-1 overflow-y-auto">
-            {activeRightTab === 'prompt' ? (
-              /* Prompt Preview Tab */
-              <div className="p-3 space-y-3">
-                {/* Controls */}
-                <div className="flex items-center gap-2 flex-wrap">
+      {/* White-Box Strategy Dry-Run Modal */}
+      {isDryRunOpen && editingConfig && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+            {/* Modal Header */}
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+              <div>
+                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Play className="w-4 h-4 text-emerald-600" />
+                  {t('dryRunTitle')} — {selectedStrategy?.name}
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">{t('testNote')}</p>
+              </div>
+              <button
+                onClick={() => setIsDryRunOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Modal Controls */}
+            <div className="px-5 py-3 border-b border-slate-100 flex flex-wrap items-center gap-3 bg-white">
+              <div className="flex items-center gap-2 flex-1 min-w-[220px]">
+                <Bot className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                {aiModels.length > 0 ? (
                   <select
-                    value={selectedVariant}
-                    onChange={(e) => setSelectedVariant(e.target.value)}
-                    className="px-2 py-1.5 rounded text-xs bg-nofx-bg border border-nofx-gold/20 text-nofx-text outline-none focus:border-nofx-gold"
+                    value={selectedModelId}
+                    onChange={(e) => setSelectedModelId(e.target.value)}
+                    className="w-full px-3 py-1.5 rounded-lg text-sm bg-slate-50 border border-slate-200 text-slate-900 outline-none focus:border-blue-500"
                   >
-                    <option value="balanced">{t('balanced')}</option>
-                    <option value="aggressive">{t('aggressive')}</option>
-                    <option value="conservative">{t('conservative')}</option>
+                    {aiModels.map((model) => (
+                      <option key={model.id} value={model.id}>
+                        {model.name} {model.customModelName ? `(${model.customModelName})` : `(${model.provider})`}
+                      </option>
+                    ))}
                   </select>
-                  <button
-                    onClick={fetchPromptPreview}
-                    disabled={isLoadingPrompt || !editingConfig}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors disabled:opacity-50 bg-purple-600 hover:bg-purple-700 text-white"
-                  >
-                    {isLoadingPrompt ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
-                    {promptPreview ? t('refreshPrompt') : t('loadPrompt')}
-                  </button>
-                </div>
-
-                {promptPreview ? (
+                ) : (
+                  <span className="text-xs text-red-600 font-medium">{t('noModel')}</span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => void runDryTest(false)}
+                disabled={isRunningAiTest}
+                className="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition-colors"
+              >
+                {t('dryRunInspectPrompt')}
+              </button>
+              <button
+                type="button"
+                onClick={() => void runDryTest(true)}
+                disabled={isRunningAiTest || !selectedModelId}
+                className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 transition-colors shadow-sm"
+              >
+                {isRunningAiTest ? (
                   <>
-                    {/* Config Summary */}
-                    <div className="p-2 rounded-lg bg-nofx-bg border border-nofx-gold/20">
-                      <div className="flex items-center gap-1.5 mb-2">
-                        <Code className="w-3 h-3 text-purple-500" />
-                        <span className="text-xs font-medium text-purple-500">Config</span>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    {t('running')}
+                  </>
+                ) : (
+                  <>
+                    <Send className="w-3.5 h-3.5" />
+                    {t('runTest')}
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              {isRunningAiTest ? (
+                <div className="flex flex-col items-center justify-center py-16 text-slate-500">
+                  <Loader2 className="w-8 h-8 animate-spin text-emerald-600 mb-3" />
+                  <p className="text-sm font-medium">
+                    {pickLang(language, {
+                      zh: '正在并发拉取全套实盘行情并运行策略解析/风控校验...',
+                      en: 'Fetching live market data and running strategy parser/risk validation...',
+                      ja: 'ライブ相場データを並行取得し、戦略解析・リスク検証を実行中...',
+                      ko: '실시간 시세 데이터를 병렬로 불러와 전략 파싱/리스크 검증을 실행 중...',
+                    })}
+                  </p>
+                </div>
+              ) : aiTestResult ? (
+                <>
+                  {/* Status Banner */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border bg-slate-50 border-slate-200">
+                    <div className="flex items-center gap-2">
+                      {aiTestResult.error || aiTestResult.ai_error ? (
+                        <>
+                          <AlertTriangle className="w-4 h-4 text-amber-600" />
+                          <span className="text-xs font-semibold text-amber-700">
+                            {aiTestResult.decisions && aiTestResult.decisions.length > 0
+                              ? pickLang(language, {
+                                  zh: '触发风控/解析拦截',
+                                  en: 'Validation Failed',
+                                  ja: 'リスク検証・解析ブロック発動',
+                                  ko: '리스크/파싱 검증 차단',
+                                })
+                              : pickLang(language, {
+                                  zh: '调用或解析异常',
+                                  en: 'Execution Error',
+                                  ja: '呼び出し・解析エラー',
+                                  ko: '호출 또는 파싱 오류',
+                                })}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                          <span className="text-xs font-semibold text-emerald-700">
+                            {aiTestResult.note
+                              ? pickLang(language, {
+                                  zh: '实时行情 Prompt 装配完成',
+                                  en: 'Live Prompt Ready',
+                                  ja: 'ライブ相場Prompt組み立て完了',
+                                  ko: '실시간 시세 Prompt 조립 완료',
+                                })
+                              : pickLang(language, {
+                                  zh: '通过完整解析与风控校验',
+                                  en: 'Passed Parsing & Risk Validation',
+                                  ja: '解析・リスク検証をすべて通過',
+                                  ko: '파싱 및 리스크 검증 통과',
+                                })}
+                          </span>
+                        </>
+                      )}
+                      {aiTestResult.safe_fallback && (
+                        <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-amber-100 text-amber-800">
+                          SafeFallback (No JSON)
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-3 text-xs text-slate-500 font-mono">
+                      {aiTestResult.candidate_count !== undefined && (
+                        <span>
+                          {pickLang(language, {
+                            zh: `候选标的: ${aiTestResult.candidate_count}`,
+                            en: `Candidates: ${aiTestResult.candidate_count}`,
+                            ja: `候補銘柄: ${aiTestResult.candidate_count}`,
+                            ko: `후보 종목: ${aiTestResult.candidate_count}`,
+                          })}
+                        </span>
+                      )}
+                      {aiTestResult.duration_ms !== undefined && aiTestResult.duration_ms > 0 && (
+                        <span className="flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          {(aiTestResult.duration_ms / 1000).toFixed(2)}s
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Error Box */}
+                  {(aiTestResult.error || aiTestResult.ai_error) && (
+                    <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-mono whitespace-pre-wrap">
+                      {aiTestResult.error || aiTestResult.ai_error}
+                    </div>
+                  )}
+
+                  {/* Structured Decisions */}
+                  {aiTestResult.decisions && aiTestResult.decisions.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+                        <Activity className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>{t('decisions')} ({aiTestResult.decisions.length})</span>
                       </div>
-                      <div className="grid grid-cols-3 gap-2 text-xs">
-                        {Object.entries(promptPreview.config_summary || {}).map(([key, value]) => (
-                          <div key={key}>
-                            <div className="text-nofx-text-muted">{key.replace(/_/g, ' ')}</div>
-                            <div className="text-nofx-text">{String(value)}</div>
+                      <div className="grid grid-cols-1 gap-2">
+                        {aiTestResult.decisions.map((d, idx) => (
+                          <div key={`${d.symbol}-${idx}`} className="p-3 rounded-xl border border-slate-200 bg-white text-xs space-y-1.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 font-mono">
+                                <span className="font-bold text-slate-900 text-sm">{d.symbol || 'ALL'}</span>
+                                <span className="px-2 py-0.5 rounded font-semibold uppercase bg-blue-50 text-blue-700 border border-blue-200">
+                                  {d.action}
+                                </span>
+                                {d.leverage ? <span className="text-slate-600">{d.leverage}x</span> : null}
+                                {d.position_size_usd ? <span className="text-slate-600">${d.position_size_usd.toFixed(2)}</span> : null}
+                                {d.confidence ? <span className="text-emerald-700 font-semibold">{d.confidence}%</span> : null}
+                              </div>
+                              {(d.stop_loss || d.take_profit) && (
+                                <div className="flex items-center gap-2 font-mono text-[11px] text-slate-600">
+                                  {d.stop_loss ? <span className="text-red-600">SL {d.stop_loss}</span> : null}
+                                  {d.take_profit ? <span className="text-emerald-600">TP {d.take_profit}</span> : null}
+                                </div>
+                              )}
+                            </div>
+                            {d.reasoning && <p className="text-slate-600 leading-relaxed">{d.reasoning}</p>}
                           </div>
                         ))}
                       </div>
                     </div>
+                  )}
 
-                    {/* System Prompt */}
-                    <div>
-                      <div className="flex items-center justify-between mb-1.5">
-                        <div className="flex items-center gap-1.5">
-                          <FileText className="w-3 h-3 text-purple-500" />
-                          <span className="text-xs font-medium text-nofx-text">{t('systemPrompt')}</span>
-                        </div>
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-nofx-bg-lighter text-nofx-text-muted">
-                          {promptPreview.system_prompt.length.toLocaleString()} chars
-                        </span>
+                  {/* AI Chain of Thought */}
+                  {aiTestResult.cot_trace && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-700">
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>{t('reasoning')}</span>
                       </div>
-                      <pre
-                        className="p-2 rounded-lg text-[11px] font-mono overflow-auto bg-nofx-bg border border-nofx-gold/20 text-nofx-text"
-                        style={{ maxHeight: '400px' }}
-                      >
-                        {promptPreview.system_prompt}
+                      <pre className="p-3 rounded-xl text-xs font-mono whitespace-pre-wrap max-h-64 overflow-y-auto bg-amber-50/40 border border-amber-200 text-slate-800">
+                        {aiTestResult.cot_trace}
                       </pre>
-                    </div>
-                  </>
-                ) : (
-                  <div className="flex flex-col items-center justify-center py-12 text-nofx-text-muted">
-                    <Eye className="w-10 h-10 mb-2 opacity-30" />
-                    <p className="text-sm">{pickLang(language, { zh: '点击生成 Prompt 预览', en: 'Click to generate prompt preview', ja: 'クリックしてプロンプトプレビューを生成', ko: '클릭하여 프롬프트 미리보기 생성' })}</p>
-                  </div>
-                )}
-              </div>
-            ) : (
-              /* AI Test Tab */
-              <div className="p-3 space-y-3">
-                {/* Controls */}
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <Bot className="w-4 h-4 text-green-500" />
-                    <span className="text-xs font-medium text-nofx-text">{t('selectModel')}</span>
-                  </div>
-                  {aiModels.length > 0 ? (
-                    <select
-                      value={selectedModelId}
-                      onChange={(e) => setSelectedModelId(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg text-sm bg-nofx-bg border border-nofx-gold/20 text-nofx-text"
-                    >
-                      {aiModels.map((model) => (
-                        <option key={model.id} value={model.id}>
-                          {model.name} {model.customModelName ? `(${model.customModelName})` : `(${model.provider})`}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <div className="px-3 py-2 rounded-lg text-sm bg-nofx-danger/10 text-nofx-danger">
-                      {t('noModel')}
                     </div>
                   )}
 
-                  <div className="flex items-center gap-2">
-                    <select
-                      value={selectedVariant}
-                      onChange={(e) => setSelectedVariant(e.target.value)}
-                      className="px-2 py-1.5 rounded text-xs bg-nofx-bg border border-nofx-gold/20 text-nofx-text"
-                    >
-                      <option value="balanced">{t('balanced')}</option>
-                      <option value="aggressive">{t('aggressive')}</option>
-                      <option value="conservative">{t('conservative')}</option>
-                    </select>
-                    <button
-                      onClick={runAiTest}
-                      disabled={isRunningAiTest || !editingConfig || !selectedModelId}
-                      className="flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all disabled:opacity-50 text-white shadow-lg shadow-green-500/20 bg-gradient-to-br from-green-500 to-green-600"
-                    >
-                      {isRunningAiTest ? (
-                        <>
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                          {t('running')}
-                        </>
-                      ) : (
-                        <>
-                          <Send className="w-4 h-4" />
-                          {t('runTest')}
-                        </>
+                  {/* Collapsible White-Box Prompts & Raw Response */}
+                  {aiTestResult.user_prompt && (
+                    <div className="border border-slate-200 rounded-xl overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => setShowRawUserPrompt(!showRawUserPrompt)}
+                        className="w-full px-3.5 py-2.5 bg-slate-50 flex items-center justify-between text-xs font-medium text-slate-700 hover:bg-slate-100"
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <Terminal className="w-3.5 h-3.5 text-blue-600" />
+                          {t('userPrompt')} ({aiTestResult.user_prompt.length.toLocaleString()} chars)
+                        </span>
+                        {showRawUserPrompt ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                      </button>
+                      {showRawUserPrompt && (
+                        <pre className="p-3 text-[11px] font-mono overflow-auto max-h-72 bg-white text-slate-800 whitespace-pre-wrap">
+                          {aiTestResult.user_prompt}
+                        </pre>
                       )}
-                    </button>
-                  </div>
-                  <p className="text-[10px] text-nofx-text-muted">{t('testNote')}</p>
+                    </div>
+                  )}
+
+                  {aiTestResult.system_prompt && (
+                    <div className="border border-slate-200 rounded-xl overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => setShowRawSystemPrompt(!showRawSystemPrompt)}
+                        className="w-full px-3.5 py-2.5 bg-slate-50 flex items-center justify-between text-xs font-medium text-slate-700 hover:bg-slate-100"
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <FileText className="w-3.5 h-3.5 text-purple-600" />
+                          {t('systemPrompt')} ({aiTestResult.system_prompt.length.toLocaleString()} chars)
+                        </span>
+                        {showRawSystemPrompt ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                      </button>
+                      {showRawSystemPrompt && (
+                        <pre className="p-3 text-[11px] font-mono overflow-auto max-h-72 bg-white text-slate-800 whitespace-pre-wrap">
+                          {aiTestResult.system_prompt}
+                        </pre>
+                      )}
+                    </div>
+                  )}
+
+                  {aiTestResult.ai_response && (
+                    <div className="border border-slate-200 rounded-xl overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => setShowRawOutput(!showRawOutput)}
+                        className="w-full px-3.5 py-2.5 bg-slate-50 flex items-center justify-between text-xs font-medium text-slate-700 hover:bg-slate-100"
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <FileText className="w-3.5 h-3.5 text-slate-500" />
+                          {t('aiOutput')} ({aiTestResult.ai_response.length.toLocaleString()} chars)
+                        </span>
+                        {showRawOutput ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                      </button>
+                      {showRawOutput && (
+                        <pre className="p-3 text-[11px] font-mono overflow-auto max-h-72 bg-white text-slate-800 whitespace-pre-wrap">
+                          {aiTestResult.ai_response}
+                        </pre>
+                      )}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="flex flex-col items-center justify-center py-16 text-slate-400">
+                  <Play className="w-10 h-10 mb-2 opacity-30" />
+                  <p className="text-sm">
+                    {pickLang(language, {
+                      zh: '选择上方 AI 模型并点击「运行策略试跑」，或先「仅拉取实时行情 Prompt」检查投喂数据',
+                      en: 'Choose an AI model and click Run Dry-Run, or inspect live prompt without calling AI',
+                      ja: '上の AI モデルを選んで「ドライランを実行」するか、先に「ライブ相場Promptのみ取得」で入力データを確認してください',
+                      ko: '위에서 AI 모델을 선택하고 「드라이런 실행」을 누르거나 먼저 「실시간 시세 Prompt만 조회」로 입력 데이터를 확인하세요',
+                    })}
+                  </p>
                 </div>
-
-                {/* Test Results */}
-                {aiTestResult ? (
-                  <div className="space-y-3">
-                    {aiTestResult.error ? (
-                      <div className="p-3 rounded-lg bg-nofx-danger/10 border border-nofx-danger/30">
-                        <p className="text-sm text-nofx-danger">{aiTestResult.error}</p>
-                      </div>
-                    ) : (
-                      <>
-                        {aiTestResult.duration_ms && (
-                          <div className="flex items-center gap-2">
-                            <Clock className="w-3 h-3 text-nofx-text-muted" />
-                            <span className="text-xs text-nofx-text-muted">
-                              {t('duration')}: {(aiTestResult.duration_ms / 1000).toFixed(2)}s
-                            </span>
-                          </div>
-                        )}
-
-                        {/* User Prompt Input */}
-                        {aiTestResult.user_prompt && (
-                          <div>
-                            <div className="flex items-center gap-1.5 mb-1.5">
-                              <Terminal className="w-3 h-3 text-blue-400" />
-                              <span className="text-xs font-medium text-nofx-text">{t('userPrompt')} (Input)</span>
-                            </div>
-                            <pre
-                              className="p-2 rounded-lg text-[10px] font-mono overflow-auto bg-nofx-bg border border-nofx-gold/20 text-nofx-text"
-                              style={{ maxHeight: '200px' }}
-                            >
-                              {aiTestResult.user_prompt}
-                            </pre>
-                          </div>
-                        )}
-
-                        {/* AI Reasoning */}
-                        {aiTestResult.reasoning && (
-                          <div>
-                            <div className="flex items-center gap-1.5 mb-1.5">
-                              <Sparkles className="w-3 h-3 text-nofx-gold" />
-                              <span className="text-xs font-medium text-nofx-text">{t('reasoning')}</span>
-                            </div>
-                            <pre
-                              className="p-2 rounded-lg text-[10px] font-mono overflow-auto whitespace-pre-wrap bg-nofx-bg border border-nofx-gold/30 text-nofx-text"
-                              style={{ maxHeight: '200px' }}
-                            >
-                              {aiTestResult.reasoning}
-                            </pre>
-                          </div>
-                        )}
-
-                        {/* AI Decisions */}
-                        {aiTestResult.decisions && aiTestResult.decisions.length > 0 && (
-                          <div>
-                            <div className="flex items-center gap-1.5 mb-1.5">
-                              <Activity className="w-3 h-3 text-green-500" />
-                              <span className="text-xs font-medium text-nofx-text">{t('decisions')}</span>
-                            </div>
-                            <pre
-                              className="p-2 rounded-lg text-[10px] font-mono overflow-auto bg-nofx-bg border border-green-500/30 text-nofx-text"
-                              style={{ maxHeight: '200px' }}
-                            >
-                              {JSON.stringify(aiTestResult.decisions, null, 2)}
-                            </pre>
-                          </div>
-                        )}
-
-                        {/* Raw AI Response */}
-                        {aiTestResult.ai_response && (
-                          <div>
-                            <div className="flex items-center gap-1.5 mb-1.5">
-                              <FileText className="w-3 h-3 text-nofx-text-muted" />
-                              <span className="text-xs font-medium text-nofx-text">{t('aiOutput')} (Raw)</span>
-                            </div>
-                            <pre
-                              className="p-2 rounded-lg text-[10px] font-mono overflow-auto whitespace-pre-wrap bg-nofx-bg border border-nofx-gold/20 text-nofx-text"
-                              style={{ maxHeight: '300px' }}
-                            >
-                              {aiTestResult.ai_response}
-                            </pre>
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </div>
-                ) : (
-                  <div className="flex flex-col items-center justify-center py-12 text-nofx-text-muted">
-                    <Play className="w-10 h-10 mb-2 opacity-30" />
-                    <p className="text-sm">{pickLang(language, { zh: '点击运行 AI 测试', en: 'Click to run AI test', ja: 'クリックしてAIテストを実行', ko: '클릭하여 AI 테스트 실행' })}</p>
-                  </div>
-                )}
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </DeepVoidBackground>
   )
 }

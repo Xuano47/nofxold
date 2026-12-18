@@ -1,4 +1,4 @@
-module nofx
+module bunnytrade
 
 go 1.25.3
 

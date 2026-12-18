@@ -55,7 +55,7 @@ func (f *compactFormatter) Format(entry *logrus.Entry) ([]byte, error) {
 		}
 		// Skip logrus internal and our logger.go
 		if !strings.Contains(file, "logrus") && !strings.HasSuffix(file, "logger/logger.go") {
-			// Get package name from path (e.g., "nofx/manager/trader_manager.go" -> "manager")
+			// Get package name from path (e.g., "bunnytrade/manager/trader_manager.go" -> "manager")
 			dir := filepath.Dir(file)
 			pkg := filepath.Base(dir)
 			caller = fmt.Sprintf("%s/%s:%d", pkg, filepath.Base(file), line)
@@ -106,7 +106,7 @@ func Init(cfg *Config) error {
 	logDir := "data"
 	logFilePath = ""
 	if err := os.MkdirAll(logDir, 0755); err == nil {
-		logFileName := filepath.Join(logDir, fmt.Sprintf("nofx_%s.log", time.Now().Format("2006-01-02")))
+		logFileName := filepath.Join(logDir, fmt.Sprintf("bunnytrade_%s.log", time.Now().Format("2006-01-02")))
 		f, err := os.OpenFile(logFileName, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
 		if err == nil {
 			logFile = f

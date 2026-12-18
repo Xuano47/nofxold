@@ -1,7 +1,7 @@
 package market
 
 import (
-	"nofx/logger"
+	"bunnytrade/logger"
 	"encoding/json"
 	"fmt"
 	"os"

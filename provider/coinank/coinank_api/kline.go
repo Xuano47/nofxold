@@ -7,8 +7,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"nofx/provider/coinank"
-	"nofx/provider/coinank/coinank_enum"
+	"bunnytrade/provider/coinank"
+	"bunnytrade/provider/coinank/coinank_enum"
 	"strconv"
 	"time"
 )

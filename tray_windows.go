@@ -5,7 +5,7 @@ package main
 import (
 	_ "embed"
 	"fmt"
-	"nofx/logger"
+	"bunnytrade/logger"
 	"os"
 	"path/filepath"
 	"runtime"
