@@ -1,6 +1,16 @@
 import { useState } from 'react'
+import {
+  Copy,
+  Download,
+  ChevronDown,
+  ChevronRight,
+  AlertCircle,
+  Terminal,
+  FileText,
+} from 'lucide-react'
 import type { DecisionRecord, DecisionAction } from '../types'
-import { t, pickLang, type Language } from '../i18n/translations'
+import { t, pickLang, getDateLocale, type Language } from '../i18n/translations'
+import { notify } from '../lib/notify'
 import { formatQuantity } from '../utils/format'
 
 interface DecisionCardProps {
@@ -9,22 +19,64 @@ interface DecisionCardProps {
   onSymbolClick?: (symbol: string) => void
 }
 
-// Action type configuration
-const ACTION_CONFIG: Record<string, { color: string; bg: string; icon: string; label: string }> = {
-  open_long: { color: '#16A34A', bg: 'rgba(22, 163, 74, 0.08)', icon: '📈', label: 'LONG' },
-  open_short: { color: '#DC2626', bg: 'rgba(220, 38, 38, 0.08)', icon: '📉', label: 'SHORT' },
-  add_long: { color: '#15803D', bg: 'rgba(21, 128, 61, 0.10)', icon: '➕', label: 'ADD LONG' },
-  add_short: { color: '#B91C1C', bg: 'rgba(185, 28, 28, 0.10)', icon: '➕', label: 'ADD SHORT' },
-  reduce_long: { color: '#0284C7', bg: 'rgba(2, 132, 199, 0.10)', icon: '✂️', label: 'REDUCE' },
-  reduce_short: { color: '#0284C7', bg: 'rgba(2, 132, 199, 0.10)', icon: '✂️', label: 'REDUCE' },
-  close_long: { color: '#2563EB', bg: 'rgba(37, 99, 235, 0.08)', icon: '💰', label: 'CLOSE' },
-  close_short: { color: '#2563EB', bg: 'rgba(37, 99, 235, 0.08)', icon: '💰', label: 'CLOSE' },
-  update_stop_loss: { color: '#D97706', bg: 'rgba(217, 119, 6, 0.10)', icon: '🛡️', label: 'TRAIL SL' },
-  hold: { color: '#64748B', bg: 'rgba(100, 116, 139, 0.08)', icon: '⏸️', label: 'HOLD' },
-  wait: { color: '#64748B', bg: 'rgba(100, 116, 139, 0.08)', icon: '⏳', label: 'WAIT' },
+const ACTION_CONFIG: Record<string, { accent: string; tagClass: string; label: string }> = {
+  open_long: {
+    accent: '#15803D',
+    tagClass: 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]',
+    label: 'LONG',
+  },
+  open_short: {
+    accent: '#B91C1C',
+    tagClass: 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]',
+    label: 'SHORT',
+  },
+  add_long: {
+    accent: '#15803D',
+    tagClass: 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]',
+    label: 'ADD LONG',
+  },
+  add_short: {
+    accent: '#B91C1C',
+    tagClass: 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]',
+    label: 'ADD SHORT',
+  },
+  reduce_long: {
+    accent: '#404040',
+    tagClass: 'bg-[#F5F5F3] text-[#262626] border-[#D4D4D0]',
+    label: 'REDUCE',
+  },
+  reduce_short: {
+    accent: '#404040',
+    tagClass: 'bg-[#F5F5F3] text-[#262626] border-[#D4D4D0]',
+    label: 'REDUCE',
+  },
+  close_long: {
+    accent: '#111111',
+    tagClass: 'bg-[#F5F5F3] text-[#111111] border-[#D4D4D0]',
+    label: 'CLOSE',
+  },
+  close_short: {
+    accent: '#111111',
+    tagClass: 'bg-[#F5F5F3] text-[#111111] border-[#D4D4D0]',
+    label: 'CLOSE',
+  },
+  update_stop_loss: {
+    accent: '#A16207',
+    tagClass: 'bg-[#FEFCE8] text-[#A16207] border-[#FEF08A]',
+    label: 'TRAIL SL',
+  },
+  hold: {
+    accent: '#A3A3A0',
+    tagClass: 'bg-[#F5F5F3] text-[#737373] border-[#E5E5E2]',
+    label: 'HOLD',
+  },
+  wait: {
+    accent: '#A3A3A0',
+    tagClass: 'bg-[#F5F5F3] text-[#737373] border-[#E5E5E2]',
+    label: 'WAIT',
+  },
 }
 
-// Format price with proper decimals
 function formatPrice(price: number | undefined): string {
   if (!price || price === 0) return '-'
   if (price >= 1000) return price.toFixed(2)
@@ -32,222 +84,172 @@ function formatPrice(price: number | undefined): string {
   return price.toFixed(6)
 }
 
-// Calculate percentage change
 function calcPctChange(entry: number | undefined, target: number | undefined, isLong: boolean): string {
-  if (!entry || !target || entry === 0) return '-'
+  if (!entry || !target || entry === 0) return ''
   const pct = ((target - entry) / entry) * 100
   const adjustedPct = isLong ? pct : -pct
   return `${adjustedPct >= 0 ? '+' : ''}${adjustedPct.toFixed(2)}%`
 }
 
-// Get confidence color
-function getConfidenceColor(confidence: number | undefined): string {
-  if (!confidence) return '#64748B'
-  if (confidence >= 80) return '#16A34A'
-  if (confidence >= 60) return '#2563EB'
-  return '#DC2626'
+function formatCycleTimestamp(ts: string, language: Language): string {
+  if (!ts) return '-'
+  const date = new Date(ts)
+  if (isNaN(date.getTime())) return '-'
+  const locale = getDateLocale(language)
+  const dateStr = date.toLocaleDateString(locale, { month: '2-digit', day: '2-digit' })
+  const timeStr = date.toLocaleTimeString(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  })
+  return `${dateStr} ${timeStr}`
 }
 
-// Single Action Card Component
-function ActionCard({ action, language, onSymbolClick }: { action: DecisionAction; language: Language; onSymbolClick?: (symbol: string) => void }) {
+function ActionCard({
+  action,
+  language,
+  onSymbolClick,
+}: {
+  action: DecisionAction
+  language: Language
+  onSymbolClick?: (symbol: string) => void
+}) {
   const config = ACTION_CONFIG[action.action] || ACTION_CONFIG.wait
   const isLong = action.action.includes('long')
   const isOpen = action.action.includes('open') || action.action.includes('add')
+  const showReduceOrTrailDetails =
+    !isOpen &&
+    (action.action.startsWith('reduce_') || action.action === 'update_stop_loss') &&
+    (Boolean(action.stop_loss) ||
+      Boolean(action.take_profit) ||
+      (action.action.startsWith('reduce_') && Boolean(action.price || action.quantity)))
+
+  const rrRatio =
+    isOpen && action.stop_loss && action.take_profit && action.price
+      ? (() => {
+          const slDist = Math.abs(action.price - action.stop_loss)
+          const tpDist = Math.abs(action.take_profit - action.price)
+          return slDist > 0 ? tpDist / slDist : 0
+        })()
+      : null
 
   return (
-    <div
-      className="rounded-lg p-4 transition-all duration-200"
-      style={{
-        background: '#FFFFFF',
-        border: '1px solid #E2E8F0',
-        boxShadow: 'var(--shadow-sm)',
-      }}
-    >
-      {/* Header Row */}
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-3">
-          <span className="text-xl">{config.icon}</span>
+    <div className="border-l-2 pl-3 py-1" style={{ borderLeftColor: config.accent }}>
+      {/* Top Line */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <span
-            className={`font-mono font-bold text-lg ${onSymbolClick ? 'cursor-pointer transition-all duration-200 hover:text-blue-600' : ''}`}
-            style={{ color: '#0F172A' }}
+            className={`font-mono font-semibold text-xs text-[#111111] ${
+              onSymbolClick ? 'cursor-pointer hover:underline' : ''
+            }`}
             onClick={onSymbolClick ? () => onSymbolClick(action.symbol) : undefined}
-            title={onSymbolClick ? 'Click to view chart' : undefined}
           >
             {action.symbol.replace('USDT', '')}
           </span>
-          <span
-            className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider"
-            style={{ background: config.bg, color: config.color, border: `1px solid ${config.color}33` }}
-          >
+          <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold uppercase border ${config.tagClass}`}>
             {config.label}
           </span>
-        </div>
-
-        {/* Status Badge */}
-        <div className="flex items-center gap-2">
           {action.confidence !== undefined && action.confidence > 0 && (
-            <div
-              className="px-2 py-1 rounded text-xs font-semibold"
-              style={{
-                background: `${getConfidenceColor(action.confidence)}15`,
-                color: getConfidenceColor(action.confidence),
-                border: `1px solid ${getConfidenceColor(action.confidence)}30`,
-              }}
-            >
+            <span className="text-[11px] font-mono tabular-nums text-[#737373]">
               {action.confidence.toFixed(0)}%
-            </div>
+            </span>
           )}
-          <div
-            className="w-2.5 h-2.5 rounded-full"
-            style={{ background: action.success ? '#16A34A' : '#DC2626' }}
-          />
         </div>
+        {!action.success && (
+          <span
+            className="w-1.5 h-1.5 rounded-full bg-[#B91C1C] shrink-0"
+            title={action.error || 'Failed'}
+          />
+        )}
       </div>
 
-      {/* Trading Details Grid */}
+      {/* Inline Numeric Strip for Open / Add */}
       {isOpen && (
-        <div className="grid grid-cols-4 gap-3 mt-3 pt-3" style={{ borderTop: '1px solid #E2E8F0' }}>
-          {/* Entry Price */}
-          <div className="text-center">
-            <div className="text-xs mb-1 font-medium" style={{ color: '#64748B' }}>
-              {t('entryPrice', language)}
-            </div>
-            <div className="font-mono font-semibold" style={{ color: '#0F172A' }}>
-              {formatPrice(action.price)}
-            </div>
-          </div>
-
-          {/* Stop Loss */}
-          <div className="text-center">
-            <div className="text-xs mb-1 font-medium" style={{ color: '#DC2626' }}>
-              {t('stopLoss', language)}
-            </div>
-            <div className="font-mono font-semibold" style={{ color: '#DC2626' }}>
-              {formatPrice(action.stop_loss)}
-            </div>
-            {action.stop_loss && action.price && (
-              <div className="text-xs mt-0.5" style={{ color: '#64748B' }}>
-                {calcPctChange(action.price, action.stop_loss, isLong)}
-              </div>
-            )}
-          </div>
-
-          {/* Take Profit */}
-          <div className="text-center">
-            <div className="text-xs mb-1 font-medium" style={{ color: '#16A34A' }}>
-              {t('takeProfit', language)}
-            </div>
-            <div className="font-mono font-semibold" style={{ color: '#16A34A' }}>
-              {formatPrice(action.take_profit)}
-            </div>
-            {action.take_profit && action.price && (
-              <div className="text-xs mt-0.5" style={{ color: '#64748B' }}>
-                {calcPctChange(action.price, action.take_profit, isLong)}
-              </div>
-            )}
-          </div>
-
-          {/* Leverage */}
-          <div className="text-center">
-            <div className="text-xs mb-1 font-medium" style={{ color: '#64748B' }}>
-              {t('leverage', language)}
-            </div>
-            <div className="font-mono font-semibold" style={{ color: '#2563EB' }}>
-              {action.leverage}x
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Scaling / SL-TP Update Details */}
-      {!isOpen && (action.action.startsWith('reduce_') || action.action === 'update_stop_loss') && (Boolean(action.stop_loss) || Boolean(action.take_profit) || (action.action.startsWith('reduce_') && Boolean(action.price || action.quantity))) && (
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 mt-3 pt-3 text-xs font-mono" style={{ borderTop: '1px solid #E2E8F0' }}>
-          {action.action.startsWith('reduce_') && action.price > 0 && (
-            <div>
-              <span style={{ color: '#64748B' }}>{pickLang(language, { zh: '成交价', en: 'Price', ja: '約定価格', ko: '체결가' })}: </span>
-              <span className="font-semibold" style={{ color: '#0F172A' }}>{formatPrice(action.price)}</span>
-            </div>
-          )}
-          {action.action.startsWith('reduce_') && action.quantity > 0 && (
-            <div>
-              <span style={{ color: '#64748B' }}>{t('quantity', language)}: </span>
-              <span className="font-semibold" style={{ color: '#0F172A' }}>{formatQuantity(action.quantity)}</span>
-            </div>
-          )}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-[11px] font-mono tabular-nums text-[#525252]">
+          <span>
+            <span className="text-[#8A8A86]">{t('entryPrice', language)}: </span>
+            <span className="text-[#111111] font-medium">{formatPrice(action.price)}</span>
+          </span>
           {action.stop_loss !== undefined && action.stop_loss > 0 && (
-            <div>
-              <span style={{ color: '#DC2626' }}>{t('stopLoss', language)}: </span>
-              <span className="font-semibold" style={{ color: '#DC2626' }}>{formatPrice(action.stop_loss)}</span>
-            </div>
+            <span>
+              <span className="text-[#8A8A86]">{t('stopLoss', language)}: </span>
+              <span className="text-[#B91C1C] font-medium">{formatPrice(action.stop_loss)}</span>
+              {action.price > 0 && (
+                <span className="text-[#8A8A86] ml-1">
+                  ({calcPctChange(action.price, action.stop_loss, isLong)})
+                </span>
+              )}
+            </span>
           )}
           {action.take_profit !== undefined && action.take_profit > 0 && (
-            <div>
-              <span style={{ color: '#16A34A' }}>{t('takeProfit', language)}: </span>
-              <span className="font-semibold" style={{ color: '#16A34A' }}>{formatPrice(action.take_profit)}</span>
-            </div>
+            <span>
+              <span className="text-[#8A8A86]">{t('takeProfit', language)}: </span>
+              <span className="text-[#15803D] font-medium">{formatPrice(action.take_profit)}</span>
+              {action.price > 0 && (
+                <span className="text-[#8A8A86] ml-1">
+                  ({calcPctChange(action.price, action.take_profit, isLong)})
+                </span>
+              )}
+            </span>
+          )}
+          <span>
+            <span className="text-[#8A8A86]">{t('leverage', language)}: </span>
+            <span className="text-[#111111] font-medium">{action.leverage}x</span>
+          </span>
+          {rrRatio !== null && (
+            <span>
+              <span className="text-[#8A8A86]">R:R </span>
+              <span className="text-[#111111] font-medium">1:{rrRatio.toFixed(1)}</span>
+            </span>
           )}
         </div>
       )}
 
-      {/* Risk/Reward Ratio for open positions */}
-      {isOpen && action.stop_loss && action.take_profit && action.price && (
-        <div className="mt-3 pt-3 flex items-center justify-between" style={{ borderTop: '1px solid #E2E8F0' }}>
-          <span className="text-xs font-medium" style={{ color: '#64748B' }}>{t('riskReward', language)}</span>
-          <div className="flex items-center gap-2">
-            {(() => {
-              const slDist = Math.abs(action.price - action.stop_loss)
-              const tpDist = Math.abs(action.take_profit - action.price)
-              const ratio = slDist > 0 ? (tpDist / slDist) : 0
-              const ratioColor = ratio >= 3 ? '#16A34A' : ratio >= 2 ? '#2563EB' : '#DC2626'
-              return (
-                <>
-                  <div className="flex gap-1 font-mono text-xs">
-                    <span style={{ color: '#DC2626' }}>1</span>
-                    <span style={{ color: '#64748B' }}>:</span>
-                    <span style={{ color: '#16A34A' }}>{ratio.toFixed(1)}</span>
-                  </div>
-                  <div
-                    className="h-1.5 rounded-full"
-                    style={{
-                      width: '60px',
-                      background: '#E2E8F0',
-                    }}
-                  >
-                    <div
-                      className="h-full rounded-full transition-all duration-300"
-                      style={{
-                        width: `${Math.min(ratio / 5 * 100, 100)}%`,
-                        background: ratioColor
-                      }}
-                    />
-                  </div>
-                </>
-              )
-            })()}
-          </div>
+      {/* Inline Numeric Strip for Reduce / Trail SL */}
+      {showReduceOrTrailDetails && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-[11px] font-mono tabular-nums text-[#525252]">
+          {action.action.startsWith('reduce_') && action.price > 0 && (
+            <span>
+              <span className="text-[#8A8A86]">
+                {pickLang(language, { zh: '成交价', en: 'Price', ja: '約定価格', ko: '체결가' })}:{' '}
+              </span>
+              <span className="text-[#111111] font-medium">{formatPrice(action.price)}</span>
+            </span>
+          )}
+          {action.action.startsWith('reduce_') && action.quantity > 0 && (
+            <span>
+              <span className="text-[#8A8A86]">{t('quantity', language)}: </span>
+              <span className="text-[#111111] font-medium">{formatQuantity(action.quantity)}</span>
+            </span>
+          )}
+          {action.stop_loss !== undefined && action.stop_loss > 0 && (
+            <span>
+              <span className="text-[#8A8A86]">{t('stopLoss', language)}: </span>
+              <span className="text-[#B91C1C] font-medium">{formatPrice(action.stop_loss)}</span>
+            </span>
+          )}
+          {action.take_profit !== undefined && action.take_profit > 0 && (
+            <span>
+              <span className="text-[#8A8A86]">{t('takeProfit', language)}: </span>
+              <span className="text-[#15803D] font-medium">{formatPrice(action.take_profit)}</span>
+            </span>
+          )}
         </div>
       )}
 
       {/* Reasoning */}
       {action.reasoning && (
-        <div className="mt-3 pt-3" style={{ borderTop: '1px solid #E2E8F0' }}>
-          <div className="text-xs line-clamp-2" style={{ color: '#475569' }}>
-            💡 {action.reasoning}
-          </div>
-        </div>
+        <p className="mt-1 text-xs text-[#525252] leading-relaxed">
+          {action.reasoning}
+        </p>
       )}
 
-      {/* Error Message */}
+      {/* Error */}
       {action.error && (
-        <div
-          className="mt-3 rounded-lg p-2.5 text-xs"
-          style={{
-            background: 'rgba(220, 38, 38, 0.08)',
-            border: '1px solid rgba(220, 38, 38, 0.25)',
-            color: '#DC2626',
-          }}
-        >
-          ❌ {action.error}
+        <div className="mt-1.5 flex items-start gap-1.5 text-xs text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded px-2.5 py-1.5">
+          <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+          <span>{action.error}</span>
         </div>
       )}
     </div>
@@ -255,21 +257,36 @@ function ActionCard({ action, language, onSymbolClick }: { action: DecisionActio
 }
 
 export function DecisionCard({ decision, language, onSymbolClick }: DecisionCardProps) {
-  const [showSystemPrompt, setShowSystemPrompt] = useState(false)
-  const [showInputPrompt, setShowInputPrompt] = useState(false)
   const [showCoT, setShowCoT] = useState(false)
+  const [showPrompts, setShowPrompts] = useState(false)
+  const [promptTab, setPromptTab] = useState<'user' | 'system'>(
+    decision.input_prompt ? 'user' : 'system'
+  )
+  const [showLogs, setShowLogs] = useState(!decision.success)
 
-  // Copy text to clipboard
   const copyToClipboard = async (text: string, label: string) => {
     try {
       await navigator.clipboard.writeText(text)
-      alert(`${label} copied!`)
-    } catch (err) {
-      console.error('Failed to copy:', err)
+      notify.success(
+        pickLang(language, {
+          zh: `已复制 ${label}`,
+          en: `${label} copied`,
+          ja: `${label} をコピーしました`,
+          ko: `${label} 복사됨`,
+        })
+      )
+    } catch {
+      notify.error(
+        pickLang(language, {
+          zh: '复制失败',
+          en: 'Failed to copy',
+          ja: 'コピーに失敗しました',
+          ko: '복사 실패',
+        })
+      )
     }
   }
 
-  // Download text as file
   const downloadAsFile = (text: string, filename: string) => {
     const blob = new Blob([text], { type: 'text/plain;charset=utf-8' })
     const url = URL.createObjectURL(blob)
@@ -282,231 +299,179 @@ export function DecisionCard({ decision, language, onSymbolClick }: DecisionCard
     URL.revokeObjectURL(url)
   }
 
+  const hasPrompts = Boolean(decision.system_prompt || decision.input_prompt)
+  const hasLogs = Boolean(decision.execution_log && decision.execution_log.length > 0)
+  const activePromptContent =
+    promptTab === 'system' ? decision.system_prompt : decision.input_prompt
+  const activePromptLabel = promptTab === 'system' ? 'System Prompt' : 'User Prompt'
+
   return (
-    <div
-      className="rounded-xl p-5 transition-all duration-200 bg-white"
-      style={{
-        border: '1px solid #E2E8F0',
-        boxShadow: 'var(--shadow-sm)',
-      }}
-    >
-      {/* Header */}
-      <div className="flex items-center justify-between mb-4">
-        <div>
-          <div className="font-bold text-base" style={{ color: '#0F172A' }}>
+    <div className="px-5 py-4 hover:bg-[#FAFAF9]/70 transition-colors">
+      {/* Header Row */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <span className="font-mono font-semibold text-xs text-[#111111] tabular-nums">
             {t('cycle', language)} #{decision.cycle_number}
-          </div>
-          <div className="text-xs" style={{ color: '#64748B' }}>
-            {new Date(decision.timestamp).toLocaleString()}
-          </div>
+          </span>
+          <span className="text-[11px] font-mono tabular-nums text-[#8A8A86]">
+            {formatCycleTimestamp(decision.timestamp, language)}
+          </span>
+          {decision.ai_model_used && (
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#F5F5F3] text-[#525252] border border-[#E5E5E2]">
+              {decision.ai_model_used}
+            </span>
+          )}
         </div>
-        <div
-          className="px-4 py-1.5 rounded-full text-xs font-bold tracking-wider"
-          style={
-            decision.success
-              ? { background: 'rgba(22, 163, 74, 0.08)', color: '#16A34A', border: '1px solid rgba(22, 163, 74, 0.25)' }
-              : { background: 'rgba(220, 38, 38, 0.08)', color: '#DC2626', border: '1px solid rgba(220, 38, 38, 0.25)' }
-          }
+        <span
+          className={`text-[11px] font-mono font-medium shrink-0 ${
+            decision.success ? 'text-[#15803D]' : 'text-[#B91C1C]'
+          }`}
         >
           {t(decision.success ? 'success' : 'failed', language)}
-        </div>
+        </span>
       </div>
 
-      {/* Decision Actions - Beautiful Grid */}
+      {/* Actions */}
       {decision.decisions && decision.decisions.length > 0 && (
-        <div className="space-y-3 mb-4">
+        <div className="space-y-2.5 mt-3">
           {decision.decisions.map((action, index) => (
-            <ActionCard key={`${action.symbol}-${index}`} action={action} language={language} onSymbolClick={onSymbolClick} />
+            <ActionCard
+              key={`${action.symbol}-${index}`}
+              action={action}
+              language={language}
+              onSymbolClick={onSymbolClick}
+            />
           ))}
         </div>
       )}
 
-      {/* Collapsible Sections */}
-      <div className="space-y-2">
-        {/* System Prompt */}
-        {decision.system_prompt && (
-          <div>
+      {/* Utility Toggle Bar */}
+      {(decision.cot_trace || hasPrompts || hasLogs) && (
+        <div className="mt-3 flex flex-wrap items-center gap-4 text-[11px] font-medium text-[#737373]">
+          {decision.cot_trace && (
             <button
-              onClick={() => setShowSystemPrompt(!showSystemPrompt)}
-              className="flex items-center gap-2 text-sm transition-colors w-full justify-between p-2 rounded-lg hover:bg-slate-50"
+              type="button"
+              onClick={() => setShowCoT((v) => !v)}
+              className={`inline-flex items-center gap-1 transition-colors hover:text-[#111111] ${
+                showCoT ? 'text-[#111111] font-semibold' : ''
+              }`}
             >
-              <div className="flex items-center gap-2">
-                <span className="font-semibold" style={{ color: '#7C3AED' }}>
-                  System Prompt
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    copyToClipboard(decision.system_prompt, 'System Prompt')
-                  }}
-                  className="text-xs px-2.5 py-1 rounded hover:opacity-80 transition-opacity flex items-center gap-1"
-                  style={{ background: 'rgba(124, 58, 237, 0.08)', color: '#7C3AED', border: '1px solid rgba(124, 58, 237, 0.2)' }}
-                  title="Copy to clipboard"
-                >
-                  <span>📋</span>
-                </button>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    downloadAsFile(decision.system_prompt, `system-prompt-cycle-${decision.cycle_number}.txt`)
-                  }}
-                  className="text-xs px-2.5 py-1 rounded hover:opacity-80 transition-opacity flex items-center gap-1"
-                  style={{ background: 'rgba(124, 58, 237, 0.08)', color: '#7C3AED', border: '1px solid rgba(124, 58, 237, 0.2)' }}
-                  title="Download as file"
-                >
-                  <span>💾</span>
-                </button>
-                <span
-                  className="text-xs px-2 py-0.5 rounded font-medium"
-                  style={{ background: 'rgba(124, 58, 237, 0.08)', color: '#7C3AED' }}
-                >
-                  {showSystemPrompt ? t('collapse', language) : t('expand', language)}
-                </span>
-              </div>
+              {showCoT ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+              <span>{t('aiThinking', language)}</span>
             </button>
-            {showSystemPrompt && (
-              <div
-                className="mt-2 rounded-lg p-4 text-xs font-mono whitespace-pre-wrap max-h-96 overflow-y-auto"
-                style={{
-                  background: '#F8FAFC',
-                  border: '1px solid #E2E8F0',
-                  color: '#1E293B',
-                }}
-              >
-                {decision.system_prompt}
-              </div>
-            )}
-          </div>
-        )}
+          )}
 
-        {/* User/Input Prompt */}
-        {decision.input_prompt && (
-          <div>
+          {hasPrompts && (
             <button
-              onClick={() => setShowInputPrompt(!showInputPrompt)}
-              className="flex items-center gap-2 text-sm transition-colors w-full justify-between p-2 rounded-lg hover:bg-slate-50"
+              type="button"
+              onClick={() => setShowPrompts((v) => !v)}
+              className={`inline-flex items-center gap-1 transition-colors hover:text-[#111111] ${
+                showPrompts ? 'text-[#111111] font-semibold' : ''
+              }`}
             >
-              <div className="flex items-center gap-2">
-                <span className="font-semibold" style={{ color: '#2563EB' }}>
-                  User Prompt
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    copyToClipboard(decision.input_prompt, 'User Prompt')
-                  }}
-                  className="text-xs px-2.5 py-1 rounded hover:opacity-80 transition-opacity flex items-center gap-1"
-                  style={{ background: 'rgba(37, 99, 235, 0.08)', color: '#2563EB', border: '1px solid rgba(37, 99, 235, 0.2)' }}
-                  title="Copy to clipboard"
-                >
-                  <span>📋</span>
-                </button>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    downloadAsFile(decision.input_prompt, `user-prompt-cycle-${decision.cycle_number}.txt`)
-                  }}
-                  className="text-xs px-2.5 py-1 rounded hover:opacity-80 transition-opacity flex items-center gap-1"
-                  style={{ background: 'rgba(37, 99, 235, 0.08)', color: '#2563EB', border: '1px solid rgba(37, 99, 235, 0.2)' }}
-                  title="Download as file"
-                >
-                  <span>💾</span>
-                </button>
-                <span
-                  className="text-xs px-2 py-0.5 rounded font-medium"
-                  style={{ background: 'rgba(37, 99, 235, 0.08)', color: '#2563EB' }}
-                >
-                  {showInputPrompt ? t('collapse', language) : t('expand', language)}
-                </span>
-              </div>
+              <FileText className="w-3 h-3" />
+              <span>Prompts</span>
             </button>
-            {showInputPrompt && (
-              <div
-                className="mt-2 rounded-lg p-4 text-xs font-mono whitespace-pre-wrap max-h-96 overflow-y-auto"
-                style={{
-                  background: '#F8FAFC',
-                  border: '1px solid #E2E8F0',
-                  color: '#1E293B',
-                }}
-              >
-                {decision.input_prompt}
-              </div>
-            )}
-          </div>
-        )}
+          )}
 
-        {/* AI Thinking */}
-        {decision.cot_trace && (
-          <div>
+          {hasLogs && (
             <button
-              onClick={() => setShowCoT(!showCoT)}
-              className="flex items-center gap-2 text-sm transition-colors w-full justify-between p-2 rounded-lg hover:bg-slate-50"
+              type="button"
+              onClick={() => setShowLogs((v) => !v)}
+              className={`inline-flex items-center gap-1 transition-colors hover:text-[#111111] ${
+                showLogs ? 'text-[#111111] font-semibold' : ''
+              }`}
             >
-              <div className="flex items-center gap-2">
-                <span className="font-semibold" style={{ color: '#D97706' }}>
-                  {t('aiThinking', language)}
-                </span>
-                {decision.ai_model_used && (
-                  <span
-                    className="text-xs px-2 py-0.5 rounded font-medium"
-                    style={{ background: '#F1F5F9', color: '#475569', border: '1px solid #E2E8F0' }}
-                  >
-                    {decision.ai_model_used}
-                  </span>
-                )}
-              </div>
-              <span
-                className="text-xs px-2 py-0.5 rounded font-medium"
-                style={{ background: 'rgba(217, 119, 6, 0.08)', color: '#D97706' }}
-              >
-                {showCoT ? t('collapse', language) : t('expand', language)}
-              </span>
+              <Terminal className="w-3 h-3" />
+              <span>Logs ({decision.execution_log.length})</span>
             </button>
-            {showCoT && (
-              <div
-                className="mt-2 rounded-lg p-4 text-xs font-mono whitespace-pre-wrap max-h-96 overflow-y-auto"
-                style={{
-                  background: '#F8FAFC',
-                  border: '1px solid #E2E8F0',
-                  color: '#1E293B',
-                }}
-              >
-                {decision.cot_trace}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      )}
 
-      {/* Execution Log */}
-      {decision.execution_log && decision.execution_log.length > 0 && (
-        <div
-          className="rounded-lg p-3 mt-4 text-xs font-mono space-y-1"
-          style={{ background: '#F8FAFC', border: '1px solid #E2E8F0' }}
-        >
-          {decision.execution_log.map((log, index) => (
-            <div key={`${log}-${index}`} style={{ color: '#334155' }}>
-              {log}
+      {/* CoT Viewer */}
+      {showCoT && decision.cot_trace && (
+        <div className="mt-2.5 rounded-md p-3 bg-[#FAFAF9] border border-[#E5E5E2] text-xs font-mono text-[#262626] whitespace-pre-wrap max-h-80 overflow-y-auto leading-relaxed">
+          {decision.cot_trace}
+        </div>
+      )}
+
+      {/* Prompts Mini-Viewer */}
+      {showPrompts && hasPrompts && (
+        <div className="mt-2.5 rounded-md border border-[#E5E5E2] bg-[#FAFAF9] overflow-hidden">
+          <div className="px-3 py-1.5 border-b border-[#E5E5E2] flex items-center justify-between bg-white">
+            <div className="flex items-center gap-3 text-[11px]">
+              {decision.input_prompt && (
+                <button
+                  type="button"
+                  onClick={() => setPromptTab('user')}
+                  className={`py-0.5 font-medium transition-colors ${
+                    promptTab === 'user' ? 'text-[#111111] underline underline-offset-4' : 'text-[#737373] hover:text-[#111111]'
+                  }`}
+                >
+                  User
+                </button>
+              )}
+              {decision.system_prompt && (
+                <button
+                  type="button"
+                  onClick={() => setPromptTab('system')}
+                  className={`py-0.5 font-medium transition-colors ${
+                    promptTab === 'system' ? 'text-[#111111] underline underline-offset-4' : 'text-[#737373] hover:text-[#111111]'
+                  }`}
+                >
+                  System
+                </button>
+              )}
             </div>
+            {activePromptContent && (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void copyToClipboard(activePromptContent, activePromptLabel)}
+                  className="p-1 rounded hover:bg-[#F5F5F3] text-[#525252] hover:text-[#111111] transition-colors"
+                  title="Copy"
+                >
+                  <Copy className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadAsFile(
+                      activePromptContent,
+                      `${promptTab}-prompt-cycle-${decision.cycle_number}.txt`
+                    )
+                  }
+                  className="p-1 rounded hover:bg-[#F5F5F3] text-[#525252] hover:text-[#111111] transition-colors"
+                  title="Download"
+                >
+                  <Download className="w-3 h-3" />
+                </button>
+              </div>
+            )}
+          </div>
+          {activePromptContent && (
+            <div className="p-3 text-[11px] font-mono text-[#262626] whitespace-pre-wrap max-h-80 overflow-y-auto">
+              {activePromptContent}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Execution Logs */}
+      {showLogs && hasLogs && (
+        <div className="mt-2.5 rounded-md p-3 bg-[#FAFAF9] border border-[#E5E5E2] text-[11px] font-mono space-y-1 text-[#404040]">
+          {decision.execution_log.map((log, index) => (
+            <div key={`${log}-${index}`}>{log}</div>
           ))}
         </div>
       )}
 
-      {/* Error Message */}
+      {/* Decision Error */}
       {decision.error_message && (
-        <div
-          className="rounded-lg p-3 mt-4 text-sm"
-          style={{
-            background: 'rgba(220, 38, 38, 0.08)',
-            border: '1px solid rgba(220, 38, 38, 0.25)',
-            color: '#DC2626',
-          }}
-        >
-          ❌ {decision.error_message}
+        <div className="mt-2.5 flex items-start gap-2 rounded-md p-2.5 bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#B91C1C]">
+          <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+          <span>{decision.error_message}</span>
         </div>
       )}
     </div>
