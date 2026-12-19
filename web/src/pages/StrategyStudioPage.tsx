@@ -515,7 +515,7 @@ export function StrategyStudioPage() {
       strategies: { zh: '策略', en: 'Strategies', ja: '戦略', ko: '전략' },
       newStrategy: { zh: '新建', en: 'New', ja: '新規', ko: '새로 만들기' },
       coinSource: { zh: '币种来源', en: 'Coin Source', ja: '銘柄ソース', ko: '코인 소스' },
-      indicators: { zh: '技术指标', en: 'Indicators', ja: 'テクニカル指標', ko: '기술적 지표' },
+      indicators: { zh: '市场及指标', en: 'Market & Indicators', ja: '市場・指標', ko: '시장 및 지표' },
       riskControl: { zh: '风控参数', en: 'Risk Control', ja: 'リスク管理パラメータ', ko: '리스크 관리 파라미터' },
       promptSections: { zh: 'Prompt 编辑', en: 'Prompt Editor', ja: 'プロンプト編集', ko: '프롬프트 편집' },
       customPrompt: { zh: '附加提示', en: 'Extra Prompt', ja: '追加プロンプト', ko: '추가 프롬프트' },
