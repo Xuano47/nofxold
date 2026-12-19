@@ -713,14 +713,14 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
             </div>
             <div>
               <div className="flex items-center gap-2.5">
-                <h1 className="text-base font-semibold text-[#111111] tracking-tight">
+                <h1 className="text-lg font-semibold text-[#111111] tracking-tight">
                   {t('aiTraders', language)}
                 </h1>
                 <span className="font-mono text-xs tabular-nums bg-[#F5F5F3] text-[#525252] border border-[#E5E5E2] px-2 py-0.5 rounded">
                   {traders?.length || 0}
                 </span>
               </div>
-              <p className="text-xs text-[#737373] mt-0.5 flex items-center gap-2 font-mono tabular-nums">
+              <p className="text-[13px] text-[#737373] mt-0.5 flex items-center gap-2 font-mono tabular-nums">
                 <span
                   className={`w-1.5 h-1.5 rounded-full ${
                     runningTradersCount > 0 ? 'bg-[#16A34A]' : 'bg-[#A3A3A0]'
@@ -745,7 +745,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                 setEditingModel(null)
                 setShowModelModal(true)
               }}
-              className="px-3 py-1.5 rounded-md text-xs font-medium border border-[#E5E5E2] bg-white text-[#111111] hover:bg-[#FAFAF9] hover:border-[#D4D4D0] transition-colors inline-flex items-center gap-1.5"
+              className="px-3.5 py-2 rounded-md text-[13px] font-medium border border-[#E5E5E2] bg-white text-[#111111] hover:bg-[#FAFAF9] hover:border-[#D4D4D0] transition-colors inline-flex items-center gap-1.5"
             >
               <Brain className="w-3.5 h-3.5 text-[#525252]" />
               <span>
@@ -764,7 +764,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                 setEditingExchange(null)
                 setShowExchangeModal(true)
               }}
-              className="px-3 py-1.5 rounded-md text-xs font-medium border border-[#E5E5E2] bg-white text-[#111111] hover:bg-[#FAFAF9] hover:border-[#D4D4D0] transition-colors inline-flex items-center gap-1.5"
+              className="px-3.5 py-2 rounded-md text-[13px] font-medium border border-[#E5E5E2] bg-white text-[#111111] hover:bg-[#FAFAF9] hover:border-[#D4D4D0] transition-colors inline-flex items-center gap-1.5"
             >
               <Landmark className="w-3.5 h-3.5 text-[#525252]" />
               <span>
@@ -786,7 +786,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                   ? t('configureModelsAndExchangesFirst', language)
                   : undefined
               }
-              className="px-3.5 py-1.5 rounded-md text-xs font-medium bg-[#111111] text-white hover:bg-[#262626] disabled:opacity-40 disabled:cursor-not-allowed transition-colors inline-flex items-center gap-1.5"
+              className="px-4 py-2 rounded-md text-[13px] font-medium bg-[#111111] text-white hover:bg-[#262626] disabled:opacity-40 disabled:cursor-not-allowed transition-colors inline-flex items-center gap-1.5"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{t('createTrader', language)}</span>
@@ -801,9 +801,9 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
             <div className="px-5 py-3 border-b border-[#E5E5E2] bg-[#FAFAF9]/60 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Brain className="w-4 h-4 text-[#525252]" />
-                <h2 className="text-sm font-semibold text-[#111111]">{t('aiModels', language)}</h2>
+                <h2 className="text-[15px] font-semibold text-[#111111]">{t('aiModels', language)}</h2>
               </div>
-              <span className="font-mono text-xs tabular-nums text-[#737373]">
+              <span className="font-mono text-[13px] tabular-nums text-[#737373]">
                 {configuredModels.length}
               </span>
             </div>
@@ -817,21 +817,21 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                     <div
                       key={model.id}
                       onClick={() => handleModelClick(model.id)}
-                      className={`px-5 py-3 flex items-center justify-between gap-3 transition-colors ${
+                      className={`px-5 py-3.5 flex items-center justify-between gap-3 transition-colors ${
                         inUse
                           ? 'bg-[#FAFAF9]/40 cursor-not-allowed'
                           : 'hover:bg-[#FAFAF9] cursor-pointer'
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-8 h-8 rounded-md bg-[#F5F5F3] border border-[#E5E5E2] flex items-center justify-center text-[#111111] shrink-0">
+                        <div className="w-9 h-9 rounded-md bg-[#F5F5F3] border border-[#E5E5E2] flex items-center justify-center text-[#111111] shrink-0">
                           <Bot className="w-4 h-4" />
                         </div>
                         <div className="min-w-0">
-                          <div className="text-xs font-semibold text-[#111111] truncate">
+                          <div className="text-sm font-semibold text-[#111111] truncate">
                             {model.name || model.provider}
                           </div>
-                          <div className="text-[11px] font-mono text-[#737373] truncate">
+                          <div className="text-xs font-mono text-[#737373] truncate">
                             {model.customModelName || AI_PROVIDER_CONFIG[model.provider]?.defaultModel || model.provider}
                           </div>
                         </div>
@@ -840,7 +840,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                       <div className="shrink-0">
                         {usageInfo.totalCount > 0 ? (
                           <span
-                            className={`px-2 py-0.5 rounded text-[11px] font-mono tabular-nums border ${
+                            className={`px-2 py-0.5 rounded text-xs font-mono tabular-nums border ${
                               usageInfo.runningCount > 0
                                 ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
                                 : 'bg-[#F5F5F3] text-[#525252] border-[#E5E5E2]'
@@ -849,7 +849,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                             {usageInfo.runningCount}/{usageInfo.totalCount} active
                           </span>
                         ) : (
-                          <span className="text-[11px] font-mono text-[#8A8A86]">
+                          <span className="text-xs font-mono text-[#8A8A86]">
                             {pickLang(language, { zh: '就绪', en: 'Standby', ja: '待機中', ko: '대기 중' })}
                           </span>
                         )}
@@ -861,7 +861,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
             ) : (
               <div className="py-10 px-6 text-center">
                 <Brain className="w-6 h-6 mx-auto mb-2 text-[#A3A3A0]" />
-                <div className="text-xs text-[#737373]">{t('noModelsConfigured', language)}</div>
+                <div className="text-[13px] text-[#737373]">{t('noModelsConfigured', language)}</div>
               </div>
             )}
           </section>
@@ -871,9 +871,9 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
             <div className="px-5 py-3 border-b border-[#E5E5E2] bg-[#FAFAF9]/60 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Landmark className="w-4 h-4 text-[#525252]" />
-                <h2 className="text-sm font-semibold text-[#111111]">{t('exchanges', language)}</h2>
+                <h2 className="text-[15px] font-semibold text-[#111111]">{t('exchanges', language)}</h2>
               </div>
-              <span className="font-mono text-xs tabular-nums text-[#737373]">
+              <span className="font-mono text-[13px] tabular-nums text-[#737373]">
                 {configuredExchanges.length}
               </span>
             </div>
@@ -890,24 +890,24 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                     <div
                       key={exchange.id}
                       onClick={() => handleExchangeClick(exchange.id)}
-                      className={`px-5 py-3 flex items-center justify-between gap-3 transition-colors ${
+                      className={`px-5 py-3.5 flex items-center justify-between gap-3 transition-colors ${
                         inUse
                           ? 'bg-[#FAFAF9]/40 cursor-not-allowed'
                           : 'hover:bg-[#FAFAF9] cursor-pointer'
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-8 h-8 rounded-md bg-white border border-[#E5E5E2] flex items-center justify-center shrink-0">
+                        <div className="w-9 h-9 rounded-md bg-white border border-[#E5E5E2] flex items-center justify-center shrink-0">
                           {getExchangeIcon(exchange.exchange_type || exchange.id, { width: 18, height: 18 })}
                         </div>
                         <div className="min-w-0">
-                          <div className="text-xs font-semibold text-[#111111] truncate flex items-center gap-2">
+                          <div className="text-sm font-semibold text-[#111111] truncate flex items-center gap-2">
                             <span>{exchange.exchange_type?.toUpperCase() || getShortName(exchange.name)}</span>
-                            <span className="font-mono text-[10px] font-normal text-[#525252] bg-[#F5F5F3] border border-[#E5E5E2] px-1.5 py-0.5 rounded">
+                            <span className="font-mono text-xs font-normal text-[#525252] bg-[#F5F5F3] border border-[#E5E5E2] px-1.5 py-0.5 rounded">
                               {exchange.account_name || 'DEFAULT'}
                             </span>
                           </div>
-                          <div className="text-[11px] font-mono text-[#737373]">
+                          <div className="text-xs font-mono text-[#737373]">
                             {exchange.type?.toUpperCase() || 'CEX'}
                           </div>
                         </div>
@@ -916,7 +916,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                       <div className="flex items-center gap-3 shrink-0">
                         {exchange.type === 'dex' && walletAddr && (
                           <div
-                            className="flex items-center gap-1 bg-[#FAFAF9] border border-[#E5E5E2] px-2 py-0.5 rounded text-[11px] font-mono text-[#525252]"
+                            className="flex items-center gap-1 bg-[#FAFAF9] border border-[#E5E5E2] px-2 py-0.5 rounded text-xs font-mono text-[#525252]"
                             onClick={(e) => e.stopPropagation()}
                           >
                             <span>{isVisible ? walletAddr : truncateAddress(walletAddr)}</span>
@@ -928,7 +928,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                               }}
                               className="p-0.5 text-[#737373] hover:text-[#111111]"
                             >
-                              {isVisible ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                              {isVisible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                             </button>
                             <button
                               type="button"
@@ -938,14 +938,14 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                               }}
                               className="p-0.5 text-[#737373] hover:text-[#111111]"
                             >
-                              {isCopied ? <Check className="w-3 h-3 text-[#15803D]" /> : <Copy className="w-3 h-3" />}
+                              {isCopied ? <Check className="w-3.5 h-3.5 text-[#15803D]" /> : <Copy className="w-3.5 h-3.5" />}
                             </button>
                           </div>
                         )}
 
                         {usageInfo.totalCount > 0 ? (
                           <span
-                            className={`px-2 py-0.5 rounded text-[11px] font-mono tabular-nums border ${
+                            className={`px-2 py-0.5 rounded text-xs font-mono tabular-nums border ${
                               usageInfo.runningCount > 0
                                 ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
                                 : 'bg-[#F5F5F3] text-[#525252] border-[#E5E5E2]'
@@ -954,7 +954,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                             {usageInfo.runningCount}/{usageInfo.totalCount} active
                           </span>
                         ) : (
-                          <span className="text-[11px] font-mono text-[#8A8A86]">
+                          <span className="text-xs font-mono text-[#8A8A86]">
                             {pickLang(language, { zh: '就绪', en: 'Standby', ja: '待機中', ko: '대기 중' })}
                           </span>
                         )}
@@ -966,7 +966,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
             ) : (
               <div className="py-10 px-6 text-center">
                 <Landmark className="w-6 h-6 mx-auto mb-2 text-[#A3A3A0]" />
-                <div className="text-xs text-[#737373]">{t('noExchangesConfigured', language)}</div>
+                <div className="text-[13px] text-[#737373]">{t('noExchangesConfigured', language)}</div>
               </div>
             )}
           </section>
@@ -977,9 +977,9 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
           <div className="px-5 py-3 border-b border-[#E5E5E2] bg-[#FAFAF9]/60 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Users className="w-4 h-4 text-[#525252]" />
-              <h2 className="text-sm font-semibold text-[#111111]">{t('currentTraders', language)}</h2>
+              <h2 className="text-[15px] font-semibold text-[#111111]">{t('currentTraders', language)}</h2>
             </div>
-            <span className="font-mono text-xs tabular-nums text-[#737373]">
+            <span className="font-mono text-[13px] tabular-nums text-[#737373]">
               {traders?.length || 0}
             </span>
           </div>
@@ -1018,11 +1018,11 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2.5 flex-wrap">
-                        <span className="text-sm font-semibold text-[#111111] truncate">
+                        <span className="text-[15px] font-semibold text-[#111111] truncate">
                           {trader.trader_name}
                         </span>
                         <span
-                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-mono border ${
+                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-mono border ${
                             trader.is_running
                               ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
                               : 'bg-[#F5F5F3] text-[#737373] border-[#E5E5E2]'
@@ -1037,7 +1037,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                         </span>
                       </div>
 
-                      <div className="text-xs font-mono text-[#737373] mt-1 flex items-center gap-2 flex-wrap">
+                      <div className="text-[13px] font-mono text-[#737373] mt-1 flex items-center gap-2 flex-wrap">
                         <span className="text-[#525252]">
                           {getModelDetailDisplayName(trader.ai_model, allModels)}
                         </span>
@@ -1054,7 +1054,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
 
                     <div className="flex items-center gap-2 flex-wrap">
                       {isPerpDex && walletAddr && (
-                        <div className="flex items-center gap-1 px-2 py-1 rounded bg-[#FAFAF9] border border-[#E5E5E2] text-[11px] font-mono text-[#525252]">
+                        <div className="flex items-center gap-1 px-2 py-1 rounded bg-[#FAFAF9] border border-[#E5E5E2] text-xs font-mono text-[#525252]">
                           <span>{isAddrVisible ? walletAddr : truncateAddress(walletAddr)}</span>
                           <button
                             type="button"
@@ -1095,7 +1095,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                             navigate(`/dashboard?trader=${encodeURIComponent(slug)}`)
                           }
                         }}
-                        className="px-2.5 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1 border border-[#E5E5E2] bg-white text-[#111111] hover:bg-[#FAFAF9] hover:border-[#111111] transition-colors"
+                        className="px-3 py-1.5 rounded-md text-[13px] font-medium inline-flex items-center gap-1.5 border border-[#E5E5E2] bg-white text-[#111111] hover:bg-[#FAFAF9] hover:border-[#111111] transition-colors"
                       >
                         <BarChart3 className="w-3.5 h-3.5" />
                         <span>{t('view', language)}</span>
@@ -1105,7 +1105,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                         type="button"
                         onClick={() => void handleToggleTrader(trader.trader_id, trader.is_running || false)}
                         disabled={isToggling}
-                        className={`px-2.5 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1 transition-colors disabled:opacity-50 ${
+                        className={`px-3 py-1.5 rounded-md text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 ${
                           trader.is_running
                             ? 'bg-white text-[#111111] border border-[#D4D4D0] hover:border-[#B91C1C] hover:text-[#B91C1C] hover:bg-[#FEF2F2]'
                             : 'bg-[#111111] text-white hover:bg-[#262626]'
@@ -1135,7 +1135,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                               })
                             : t('edit', language)
                         }
-                        className="px-2.5 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1 border border-[#E5E5E2] bg-white text-[#525252] hover:text-[#111111] hover:bg-[#FAFAF9] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                        className="px-3 py-1.5 rounded-md text-[13px] font-medium inline-flex items-center gap-1.5 border border-[#E5E5E2] bg-white text-[#525252] hover:text-[#111111] hover:bg-[#FAFAF9] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                       >
                         <Pencil className="w-3.5 h-3.5" />
                         <span>{t('edit', language)}</span>
@@ -1456,7 +1456,7 @@ function ModelConfigModal({
         <div className="p-6 overflow-y-auto space-y-5" style={{ maxHeight: 'calc(100vh - 11rem)' }}>
           {/* 8 Slots Selector */}
           <div>
-            <div className="text-[11px] font-mono font-medium text-[#737373] uppercase tracking-wider mb-2.5">
+            <div className="text-xs font-mono font-medium text-[#737373] uppercase tracking-wider mb-2.5">
               {pickLang(language, {
                 zh: '选择插槽进行配置 (点击切换)',
                 en: 'Select Slot to Configure (Click to switch)',
@@ -1505,10 +1505,10 @@ function ModelConfigModal({
                       <Bot className="w-3.5 h-3.5" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="text-xs font-medium text-[#111111] truncate" title={name}>
+                      <div className="text-[13px] font-medium text-[#111111] truncate" title={name}>
                         {name}
                       </div>
-                      <div className="text-[10px] text-[#737373] font-mono flex items-center gap-1">
+                      <div className="text-xs text-[#737373] font-mono flex items-center gap-1">
                         <span>
                           {pickLang(language, {
                             zh: `插槽 ${idx + 1}`,
@@ -1533,7 +1533,7 @@ function ModelConfigModal({
                 <div className="w-8 h-8 rounded flex items-center justify-center bg-[#111111] text-white">
                   <Bot className="w-4 h-4" />
                 </div>
-                <div className="text-xs font-semibold text-[#111111] flex items-center gap-2">
+                <div className="text-[13px] font-semibold text-[#111111] flex items-center gap-2">
                   <span>
                     {pickLang(language, {
                       zh: `插槽 ${selectedSlotIndex + 1}`,
@@ -1542,7 +1542,7 @@ function ModelConfigModal({
                       ko: `슬롯 ${selectedSlotIndex + 1}`,
                     })}
                   </span>
-                  <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-white text-[#525252] border border-[#E5E5E2] font-normal">
+                  <span className="text-xs font-mono px-2 py-0.5 rounded bg-white text-[#525252] border border-[#E5E5E2] font-normal">
                     {protocol === 'anthropic'
                       ? pickLang(language, { zh: 'Anthropic 协议', en: 'Anthropic Protocol', ja: 'Anthropic プロトコル', ko: 'Anthropic 프로토콜' })
                       : pickLang(language, { zh: 'OpenAI 兼容', en: 'OpenAI Compatible', ja: 'OpenAI 互換', ko: 'OpenAI 호환' })}
@@ -1560,7 +1560,7 @@ function ModelConfigModal({
 
             {/* Protocol */}
             <div className="space-y-1.5">
-              <label className="flex items-center gap-1.5 text-xs font-medium text-[#262626]">
+              <label className="flex items-center gap-1.5 text-[13px] font-medium text-[#262626]">
                 <Network className="w-3.5 h-3.5 text-[#525252]" />
                 {pickLang(language, { zh: '通信协议格式', en: 'API Protocol', ja: 'API プロトコル', ko: 'API 프로토콜' })}
               </label>
@@ -1568,7 +1568,7 @@ function ModelConfigModal({
                 <button
                   type="button"
                   onClick={() => setProtocol('openai')}
-                  className={`px-3 py-2 rounded-md text-xs font-medium border flex items-center justify-center gap-1.5 transition-colors ${
+                  className={`px-3 py-2 rounded-md text-[13px] font-medium border flex items-center justify-center gap-1.5 transition-colors ${
                     protocol === 'openai'
                       ? 'border-[#111111] bg-[#111111] text-white'
                       : 'border-[#E5E5E2] bg-white text-[#525252] hover:border-[#D4D4D0]'
@@ -1586,7 +1586,7 @@ function ModelConfigModal({
                 <button
                   type="button"
                   onClick={() => setProtocol('anthropic')}
-                  className={`px-3 py-2 rounded-md text-xs font-medium border flex items-center justify-center gap-1.5 transition-colors ${
+                  className={`px-3 py-2 rounded-md text-[13px] font-medium border flex items-center justify-center gap-1.5 transition-colors ${
                     protocol === 'anthropic'
                       ? 'border-[#111111] bg-[#111111] text-white'
                       : 'border-[#E5E5E2] bg-white text-[#525252] hover:border-[#D4D4D0]'
@@ -1602,7 +1602,7 @@ function ModelConfigModal({
                   </span>
                 </button>
               </div>
-              <div className="text-[11px] text-[#737373]">
+              <div className="text-xs text-[#737373]">
                 {protocol === 'anthropic'
                   ? pickLang(language, {
                       zh: '使用 Claude 原生 /messages 端点与 x-api-key 鉴权。支持 Anthropic 官方及各类 Claude 协议中转（如 Xiaomi MIMO token-plan /anthropic 等）。',
@@ -1621,7 +1621,7 @@ function ModelConfigModal({
 
             {/* Display Name */}
             <div className="space-y-1">
-              <label className="flex items-center gap-1.5 text-xs font-medium text-[#262626]">
+              <label className="flex items-center gap-1.5 text-[13px] font-medium text-[#262626]">
                 <Tag className="w-3.5 h-3.5 text-[#525252]" />
                 {t('modelDisplayName', language)}
               </label>
@@ -1630,14 +1630,14 @@ function ModelConfigModal({
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 placeholder={t('modelDisplayNamePlaceholder', language)}
-                className="w-full px-3 py-2 rounded-md bg-white border border-[#E5E5E2] text-[#111111] text-xs focus:border-[#111111] focus:outline-none"
+                className="w-full px-3 py-2 rounded-md bg-white border border-[#E5E5E2] text-[#111111] text-sm focus:border-[#111111] focus:outline-none"
               />
-              <div className="text-[11px] text-[#737373]">{t('modelDisplayNameDesc', language)}</div>
+              <div className="text-xs text-[#737373]">{t('modelDisplayNameDesc', language)}</div>
             </div>
 
             {/* API Key */}
             <div className="space-y-1">
-              <label className="flex items-center gap-1.5 text-xs font-medium text-[#262626]">
+              <label className="flex items-center gap-1.5 text-[13px] font-medium text-[#262626]">
                 <KeyRound className="w-3.5 h-3.5 text-[#525252]" />
                 API Key *
               </label>
@@ -1646,14 +1646,14 @@ function ModelConfigModal({
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
                 placeholder={t('enterAPIKey', language)}
-                className="w-full px-3 py-2 rounded-md bg-white border border-[#E5E5E2] text-[#111111] text-xs font-mono focus:border-[#111111] focus:outline-none"
+                className="w-full px-3 py-2 rounded-md bg-white border border-[#E5E5E2] text-[#111111] text-sm font-mono focus:border-[#111111] focus:outline-none"
                 required
               />
             </div>
 
             {/* Custom Base URL */}
             <div className="space-y-1">
-              <label className="flex items-center gap-1.5 text-xs font-medium text-[#262626]">
+              <label className="flex items-center gap-1.5 text-[13px] font-medium text-[#262626]">
                 <Link2 className="w-3.5 h-3.5 text-[#525252]" />
                 {t('customBaseURL', language)}
               </label>
@@ -1662,14 +1662,14 @@ function ModelConfigModal({
                 value={baseUrl}
                 onChange={(e) => setBaseUrl(e.target.value)}
                 placeholder={currentPreset.defaultBaseUrl}
-                className="w-full px-3 py-2 rounded-md bg-white border border-[#E5E5E2] text-[#111111] text-xs font-mono focus:border-[#111111] focus:outline-none"
+                className="w-full px-3 py-2 rounded-md bg-white border border-[#E5E5E2] text-[#111111] text-sm font-mono focus:border-[#111111] focus:outline-none"
               />
-              <div className="text-[11px] text-[#737373]">{t('leaveBlankForDefault', language)}</div>
+              <div className="text-xs text-[#737373]">{t('leaveBlankForDefault', language)}</div>
             </div>
 
             {/* Custom Model Name */}
             <div className="space-y-1">
-              <label className="flex items-center gap-1.5 text-xs font-medium text-[#262626]">
+              <label className="flex items-center gap-1.5 text-[13px] font-medium text-[#262626]">
                 <Bot className="w-3.5 h-3.5 text-[#525252]" />
                 {t('customModelName', language)}
               </label>
@@ -1678,18 +1678,18 @@ function ModelConfigModal({
                 value={modelName}
                 onChange={(e) => setModelName(e.target.value)}
                 placeholder={currentPreset.defaultModel}
-                className="w-full px-3 py-2 rounded-md bg-white border border-[#E5E5E2] text-[#111111] text-xs font-mono focus:border-[#111111] focus:outline-none"
+                className="w-full px-3 py-2 rounded-md bg-white border border-[#E5E5E2] text-[#111111] text-sm font-mono focus:border-[#111111] focus:outline-none"
               />
-              <div className="text-[11px] text-[#737373]">{t('leaveBlankForDefaultModel', language)}</div>
+              <div className="text-xs text-[#737373]">{t('leaveBlankForDefaultModel', language)}</div>
             </div>
 
             {/* Info Box */}
             <div className="p-3.5 rounded-md bg-[#FAFAF9] border border-[#E5E5E2]">
-              <div className="text-xs font-semibold mb-1 flex items-center gap-1.5 text-[#111111]">
+              <div className="text-[13px] font-semibold mb-1 flex items-center gap-1.5 text-[#111111]">
                 <Brain className="w-3.5 h-3.5 text-[#525252]" />
                 {t('information', language)}
               </div>
-              <div className="text-[11px] space-y-1 text-[#737373] leading-relaxed">
+              <div className="text-xs space-y-1 text-[#737373] leading-relaxed">
                 <div>• {t('modelConfigInfo1', language)}</div>
                 <div>• {t('modelConfigInfo2', language)}</div>
                 <div>• {t('modelConfigInfo3', language)}</div>
@@ -1701,13 +1701,13 @@ function ModelConfigModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-md border border-[#E5E5E2] bg-white text-[#525252] text-xs font-medium hover:text-[#111111] hover:bg-[#FAFAF9] transition-colors"
+                className="px-4 py-2 rounded-md border border-[#E5E5E2] bg-white text-[#525252] text-[13px] font-medium hover:text-[#111111] hover:bg-[#FAFAF9] transition-colors"
               >
                 {pickLang(language, { zh: '取消', en: 'Cancel', ja: 'キャンセル', ko: '취소' })}
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-md bg-[#111111] hover:bg-[#262626] text-white text-xs font-medium transition-colors"
+                className="px-4 py-2 rounded-md bg-[#111111] hover:bg-[#262626] text-white text-[13px] font-medium transition-colors"
               >
                 {pickLang(language, { zh: '保存此插槽配置', en: 'Save Slot Config', ja: 'このスロット設定を保存', ko: '이 슬롯 설정 저장' })}
               </button>

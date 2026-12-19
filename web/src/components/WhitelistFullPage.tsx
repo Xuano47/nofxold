@@ -86,7 +86,7 @@ export function WhitelistFullPage({ onBack }: WhitelistFullPageProps) {
             <div>
               <button
                 onClick={handleBackToLogin}
-                className="w-full flex items-center justify-center gap-2 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl transition-all text-sm font-semibold shadow-md group"
+                className="w-full flex items-center justify-center gap-2 py-3 bg-[#111111] hover:bg-[#262626] text-white rounded-md transition-colors text-sm font-medium group"
               >
                 <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
                 {pickLang(language, { zh: '返回登录页面', en: 'Back to Login', ja: 'ログイン画面に戻る', ko: '로그인 화면으로 돌아가기' })}

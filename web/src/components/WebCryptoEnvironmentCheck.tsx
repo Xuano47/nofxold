@@ -136,7 +136,7 @@ export function WebCryptoEnvironmentCheck({
       <div
         className="flex items-center gap-2 text-xs text-slate-600"
       >
-        <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+        <Loader2 className="w-4 h-4 animate-spin text-[#111111]" />
         <span>{t('environmentCheck.checking', language)}</span>
       </div>
     ),

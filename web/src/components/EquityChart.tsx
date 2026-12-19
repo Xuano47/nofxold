@@ -230,15 +230,15 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
       const data = payload[0].payload
       const pos = data.raw_pnl >= 0
       return (
-        <div className="bg-white border border-[#E5E5E2] rounded-md px-3 py-2 text-xs font-mono tabular-nums">
-          <div className="flex items-center justify-between gap-4 text-[11px] text-[#737373] mb-1">
+        <div className="bg-white border border-[#E5E5E2] rounded-md px-3 py-2 text-[13px] font-mono tabular-nums">
+          <div className="flex items-center justify-between gap-4 text-xs text-[#737373] mb-1">
             <span>{data.fullTime}</span>
             <span>Cycle #{data.cycle ?? '—'}</span>
           </div>
           <div className="text-sm font-semibold text-[#111111]">
             {data.raw_equity.toFixed(2)} USDT
           </div>
-          <div className={`text-[11px] font-medium mt-0.5 ${pos ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
+          <div className={`text-xs font-medium mt-0.5 ${pos ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
             {pos ? '+' : ''}{data.raw_pnl.toFixed(2)} USDT ({pos ? '+' : ''}{data.raw_pnl_pct.toFixed(2)}%)
           </div>
         </div>
@@ -258,7 +258,7 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
             </h3>
           )}
           {chartData.length > 0 && (
-            <div className="flex items-center gap-2 text-xs font-mono tabular-nums">
+            <div className="flex items-center gap-2 text-[13px] font-mono tabular-nums">
               <span className="text-[#737373]">
                 {timeRange === 'ALL'
                   ? pickLang(language, { zh: '区间净变化', en: 'Net Δ', ja: '純損益', ko: '순손익' })
@@ -279,7 +279,7 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
                 key={range}
                 type="button"
                 onClick={() => setTimeRange(range)}
-                className={`px-2.5 py-1 rounded text-[11px] font-mono font-medium transition-colors ${
+                className={`px-2.5 py-1 rounded text-xs font-mono font-medium transition-colors ${
                   timeRange === range
                     ? 'bg-[#111111] text-white'
                     : 'text-[#525252] hover:text-[#111111]'
@@ -295,7 +295,7 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
             <button
               type="button"
               onClick={() => setDisplayMode('dollar')}
-              className={`px-2.5 py-1 rounded text-[11px] font-mono font-medium transition-colors ${
+              className={`px-2.5 py-1 rounded text-xs font-mono font-medium transition-colors ${
                 displayMode === 'dollar'
                   ? 'bg-[#111111] text-white'
                   : 'text-[#525252] hover:text-[#111111]'
@@ -306,7 +306,7 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
             <button
               type="button"
               onClick={() => setDisplayMode('percent')}
-              className={`px-2.5 py-1 rounded text-[11px] font-mono font-medium transition-colors ${
+              className={`px-2.5 py-1 rounded text-xs font-mono font-medium transition-colors ${
                 displayMode === 'percent'
                   ? 'bg-[#111111] text-white'
                   : 'text-[#525252] hover:text-[#111111]'
@@ -398,7 +398,7 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
       )}
 
       {/* Compact Footer Strip */}
-      <div className="border-t border-[#ECECE8] pt-3 mt-3 flex flex-wrap items-center justify-between gap-4 text-xs font-mono tabular-nums text-[#737373]">
+      <div className="border-t border-[#ECECE8] pt-3 mt-3 flex flex-wrap items-center justify-between gap-4 text-[13px] font-mono tabular-nums text-[#737373]">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
           <span>
             {t('initialBalance', language)}:{' '}

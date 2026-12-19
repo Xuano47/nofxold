@@ -239,7 +239,7 @@ export function TwoStageKeyModal({
                   value={part1}
                   onChange={(e) => setPart1(e.target.value)}
                   placeholder="0x1234..."
-                  className="w-full bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg px-4 py-3 text-slate-900 font-mono text-sm focus:border-blue-500 focus:outline-none focus:bg-white"
+                  className="w-full bg-[#FAFAF9] border border-[#E5E5E2] rounded-md px-4 py-3 text-[#111111] font-mono text-sm focus:border-[#111111] focus:outline-none focus:bg-white"
                   maxLength={expectedPart1Length + 2} // +2 for optional 0x prefix
                   disabled={processing}
                 />
@@ -254,7 +254,7 @@ export function TwoStageKeyModal({
                     (part1.startsWith('0x') ? part1.slice(2) : part1).length <
                       expectedPart1Length || processing
                   }
-                  className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-medium py-3 px-4 rounded-lg transition-colors shadow-sm"
+                  className="flex-1 bg-[#111111] hover:bg-[#262626] disabled:opacity-50 text-white font-medium py-3 px-4 rounded-md transition-colors"
                 >
                   {processing
                     ? t('twoStageKey.processing', language)
@@ -273,13 +273,13 @@ export function TwoStageKeyModal({
 
           {/* Transition Message */}
           {stage === 2 && clipboardStatus !== 'idle' && (
-            <div className="mb-4 p-4 rounded-lg bg-blue-50 border border-blue-200">
+            <div className="mb-4 p-4 rounded-md bg-[#FAFAF9] border border-[#E5E5E2]">
               {clipboardStatus === 'copied' && (
-                <div className="text-blue-900">
+                <div className="text-[#111111]">
                   <div className="font-semibold">
                     {t('twoStageKey.obfuscationCopied', language)}
                   </div>
-                  <div className="text-sm mt-1 text-blue-700">
+                  <div className="text-sm mt-1 text-[#525252]">
                     {t('twoStageKey.obfuscationInstruction', language)}
                   </div>
                 </div>
@@ -314,7 +314,7 @@ export function TwoStageKeyModal({
                   value={part2}
                   onChange={(e) => setPart2(e.target.value)}
                   placeholder="...5678"
-                  className="w-full bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg px-4 py-3 text-slate-900 font-mono text-sm focus:border-blue-500 focus:outline-none focus:bg-white"
+                  className="w-full bg-[#FAFAF9] border border-[#E5E5E2] rounded-md px-4 py-3 text-[#111111] font-mono text-sm focus:border-[#111111] focus:outline-none focus:bg-white"
                   maxLength={expectedPart2Length + 2}
                 />
               </div>

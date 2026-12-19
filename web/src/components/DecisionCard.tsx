@@ -140,18 +140,18 @@ function ActionCard({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 flex-wrap">
           <span
-            className={`font-mono font-semibold text-xs text-[#111111] ${
+            className={`font-mono font-semibold text-[13px] text-[#111111] ${
               onSymbolClick ? 'cursor-pointer hover:underline' : ''
             }`}
             onClick={onSymbolClick ? () => onSymbolClick(action.symbol) : undefined}
           >
             {action.symbol.replace('USDT', '')}
           </span>
-          <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold uppercase border ${config.tagClass}`}>
+          <span className={`px-2 py-0.5 rounded text-xs font-mono font-semibold uppercase border ${config.tagClass}`}>
             {config.label}
           </span>
           {action.confidence !== undefined && action.confidence > 0 && (
-            <span className="text-[11px] font-mono tabular-nums text-[#737373]">
+            <span className="text-xs font-mono tabular-nums text-[#737373]">
               {action.confidence.toFixed(0)}%
             </span>
           )}
@@ -166,7 +166,7 @@ function ActionCard({
 
       {/* Inline Numeric Strip for Open / Add */}
       {isOpen && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-[11px] font-mono tabular-nums text-[#525252]">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-xs font-mono tabular-nums text-[#525252]">
           <span>
             <span className="text-[#8A8A86]">{t('entryPrice', language)}: </span>
             <span className="text-[#111111] font-medium">{formatPrice(action.price)}</span>
@@ -208,7 +208,7 @@ function ActionCard({
 
       {/* Inline Numeric Strip for Reduce / Trail SL */}
       {showReduceOrTrailDetails && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-[11px] font-mono tabular-nums text-[#525252]">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-xs font-mono tabular-nums text-[#525252]">
           {action.action.startsWith('reduce_') && action.price > 0 && (
             <span>
               <span className="text-[#8A8A86]">
@@ -240,7 +240,7 @@ function ActionCard({
 
       {/* Reasoning */}
       {action.reasoning && (
-        <p className="mt-1 text-xs text-[#525252] leading-relaxed">
+        <p className="mt-1.5 text-[13px] text-[#525252] leading-relaxed">
           {action.reasoning}
         </p>
       )}
@@ -310,20 +310,20 @@ export function DecisionCard({ decision, language, onSymbolClick }: DecisionCard
       {/* Header Row */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 flex-wrap">
-          <span className="font-mono font-semibold text-xs text-[#111111] tabular-nums">
+          <span className="font-mono font-semibold text-[13px] text-[#111111] tabular-nums">
             {t('cycle', language)} #{decision.cycle_number}
           </span>
-          <span className="text-[11px] font-mono tabular-nums text-[#8A8A86]">
+          <span className="text-xs font-mono tabular-nums text-[#8A8A86]">
             {formatCycleTimestamp(decision.timestamp, language)}
           </span>
           {decision.ai_model_used && (
-            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#F5F5F3] text-[#525252] border border-[#E5E5E2]">
+            <span className="text-xs font-mono px-1.5 py-0.5 rounded bg-[#F5F5F3] text-[#525252] border border-[#E5E5E2]">
               {decision.ai_model_used}
             </span>
           )}
         </div>
         <span
-          className={`text-[11px] font-mono font-medium shrink-0 ${
+          className={`text-xs font-mono font-medium shrink-0 ${
             decision.success ? 'text-[#15803D]' : 'text-[#B91C1C]'
           }`}
         >
@@ -347,7 +347,7 @@ export function DecisionCard({ decision, language, onSymbolClick }: DecisionCard
 
       {/* Utility Toggle Bar */}
       {(decision.cot_trace || hasPrompts || hasLogs) && (
-        <div className="mt-3 flex flex-wrap items-center gap-4 text-[11px] font-medium text-[#737373]">
+        <div className="mt-3 flex flex-wrap items-center gap-4 text-xs font-medium text-[#737373]">
           {decision.cot_trace && (
             <button
               type="button"
@@ -400,7 +400,7 @@ export function DecisionCard({ decision, language, onSymbolClick }: DecisionCard
       {showPrompts && hasPrompts && (
         <div className="mt-2.5 rounded-md border border-[#E5E5E2] bg-[#FAFAF9] overflow-hidden">
           <div className="px-3 py-1.5 border-b border-[#E5E5E2] flex items-center justify-between bg-white">
-            <div className="flex items-center gap-3 text-[11px]">
+            <div className="flex items-center gap-3 text-xs">
               {decision.input_prompt && (
                 <button
                   type="button"
@@ -451,7 +451,7 @@ export function DecisionCard({ decision, language, onSymbolClick }: DecisionCard
             )}
           </div>
           {activePromptContent && (
-            <div className="p-3 text-[11px] font-mono text-[#262626] whitespace-pre-wrap max-h-80 overflow-y-auto">
+            <div className="p-3 text-xs font-mono text-[#262626] whitespace-pre-wrap max-h-80 overflow-y-auto">
               {activePromptContent}
             </div>
           )}
@@ -460,7 +460,7 @@ export function DecisionCard({ decision, language, onSymbolClick }: DecisionCard
 
       {/* Execution Logs */}
       {showLogs && hasLogs && (
-        <div className="mt-2.5 rounded-md p-3 bg-[#FAFAF9] border border-[#E5E5E2] text-[11px] font-mono space-y-1 text-[#404040]">
+        <div className="mt-2.5 rounded-md p-3 bg-[#FAFAF9] border border-[#E5E5E2] text-xs font-mono space-y-1 text-[#404040]">
           {decision.execution_log.map((log, index) => (
             <div key={`${log}-${index}`}>{log}</div>
           ))}

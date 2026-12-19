@@ -364,7 +364,7 @@ export function TraderDashboardPage({
               </div>
 
               {/* Metadata Line */}
-              <div className="mt-1 flex items-center gap-x-2.5 gap-y-1 flex-wrap text-xs text-[#737373] font-mono tabular-nums">
+              <div className="mt-1.5 flex items-center gap-x-2.5 gap-y-1 flex-wrap text-[13px] text-[#737373] font-mono tabular-nums">
                 <span
                   className="text-[#111111] font-medium"
                   title={getModelDetailDisplayName(selectedTrader.ai_model, models)}
@@ -438,7 +438,7 @@ export function TraderDashboardPage({
                 <select
                   value={selectedTraderId}
                   onChange={(e) => onTraderSelect(e.target.value)}
-                  className="bg-[#FAFAF9] border border-[#E5E5E2] rounded-md px-2.5 py-1.5 text-xs font-medium text-[#111111] focus:outline-none focus:border-[#111111] cursor-pointer"
+                  className="bg-[#FAFAF9] border border-[#E5E5E2] rounded-md px-3 py-1.5 text-[13px] font-medium text-[#111111] focus:outline-none focus:border-[#111111] cursor-pointer"
                 >
                   {traders.map((trader) => (
                     <option key={trader.trader_id} value={trader.trader_id}>
@@ -452,7 +452,7 @@ export function TraderDashboardPage({
                 type="button"
                 onClick={() => void handleToggleRunning()}
                 disabled={togglingStatus}
-                className={`px-3 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 ${
+                className={`px-3.5 py-1.5 rounded-md text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 ${
                   isRunning
                     ? 'bg-white text-[#111111] border border-[#D4D4D0] hover:border-[#B91C1C] hover:text-[#B91C1C] hover:bg-[#FEF2F2]'
                     : 'bg-[#111111] text-white hover:bg-[#262626]'
@@ -475,56 +475,56 @@ export function TraderDashboardPage({
           {/* Horizontal Metric Strip */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-[#ECECE8]">
             {/* Total Equity */}
-            <div className="px-5 py-3.5">
-              <div className="text-[11px] font-medium text-[#737373] mb-1">
+            <div className="px-5 py-4">
+              <div className="text-xs font-medium text-[#737373] mb-1">
                 {t('totalEquity', language)}
               </div>
               <div className="flex items-baseline gap-1 font-mono tabular-nums">
-                <span className="text-xl font-semibold text-[#111111] tracking-tight">
+                <span className="text-2xl font-semibold text-[#111111] tracking-tight">
                   {account?.total_equity?.toFixed(2) || '0.00'}
                 </span>
-                <span className="text-[11px] text-[#8A8A86]">USDT</span>
+                <span className="text-xs text-[#8A8A86]">USDT</span>
               </div>
-              <div className="text-[11px] font-mono tabular-nums text-[#737373] mt-0.5">
+              <div className="text-xs font-mono tabular-nums text-[#737373] mt-0.5">
                 {pickLang(language, { zh: '初始', en: 'Init', ja: '初期', ko: '초기' })}{' '}
                 {account?.initial_balance?.toFixed(2) || '0.00'}
               </div>
             </div>
 
             {/* Available */}
-            <div className="px-5 py-3.5">
-              <div className="text-[11px] font-medium text-[#737373] mb-1">
+            <div className="px-5 py-4">
+              <div className="text-xs font-medium text-[#737373] mb-1">
                 {t('availableBalance', language)}
               </div>
               <div className="flex items-baseline gap-1 font-mono tabular-nums">
-                <span className="text-xl font-semibold text-[#111111] tracking-tight">
+                <span className="text-2xl font-semibold text-[#111111] tracking-tight">
                   {account?.available_balance?.toFixed(2) || '0.00'}
                 </span>
-                <span className="text-[11px] text-[#8A8A86]">USDT</span>
+                <span className="text-xs text-[#8A8A86]">USDT</span>
               </div>
-              <div className="text-[11px] font-mono tabular-nums text-[#737373] mt-0.5">
+              <div className="text-xs font-mono tabular-nums text-[#737373] mt-0.5">
                 {freePct}% {t('free', language)}
               </div>
             </div>
 
             {/* Total P&L */}
-            <div className="px-5 py-3.5">
-              <div className="text-[11px] font-medium text-[#737373] mb-1">
+            <div className="px-5 py-4">
+              <div className="text-xs font-medium text-[#737373] mb-1">
                 {t('totalPnL', language)}
               </div>
               <div className="flex items-baseline gap-1 font-mono tabular-nums">
                 <span
-                  className={`text-xl font-semibold tracking-tight ${
+                  className={`text-2xl font-semibold tracking-tight ${
                     totalPnl >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'
                   }`}
                 >
                   {totalPnl >= 0 ? '+' : ''}
                   {totalPnl.toFixed(2)}
                 </span>
-                <span className="text-[11px] text-[#8A8A86]">USDT</span>
+                <span className="text-xs text-[#8A8A86]">USDT</span>
               </div>
               <div
-                className={`text-[11px] font-mono tabular-nums font-medium mt-0.5 ${
+                className={`text-xs font-mono tabular-nums font-medium mt-0.5 ${
                   totalPnl >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'
                 }`}
               >
@@ -534,38 +534,38 @@ export function TraderDashboardPage({
             </div>
 
             {/* Unrealized P&L */}
-            <div className="px-5 py-3.5">
-              <div className="text-[11px] font-medium text-[#737373] mb-1">
+            <div className="px-5 py-4">
+              <div className="text-xs font-medium text-[#737373] mb-1">
                 {pickLang(language, { zh: '未实现盈亏', en: 'Unrealized P&L', ja: '含み損益', ko: '미실현 손익' })}
               </div>
               <div className="flex items-baseline gap-1 font-mono tabular-nums">
                 <span
-                  className={`text-xl font-semibold tracking-tight ${
+                  className={`text-2xl font-semibold tracking-tight ${
                     unrealizedPnl >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'
                   }`}
                 >
                   {unrealizedPnl >= 0 ? '+' : ''}
                   {unrealizedPnl.toFixed(2)}
                 </span>
-                <span className="text-[11px] text-[#8A8A86]">USDT</span>
+                <span className="text-xs text-[#8A8A86]">USDT</span>
               </div>
-              <div className="text-[11px] font-mono tabular-nums text-[#737373] mt-0.5">
+              <div className="text-xs font-mono tabular-nums text-[#737373] mt-0.5">
                 {pickLang(language, { zh: '敞口', en: 'Exp', ja: '建玉', ko: '노출' })}{' '}
                 {totalOpenNotional.toFixed(2)} USDT
               </div>
             </div>
 
             {/* Margin & Active */}
-            <div className="px-5 py-3.5 col-span-2 sm:col-span-1">
-              <div className="text-[11px] font-medium text-[#737373] mb-1">
+            <div className="px-5 py-4 col-span-2 sm:col-span-1">
+              <div className="text-xs font-medium text-[#737373] mb-1">
                 {t('margin', language)} / {t('positions', language)}
               </div>
               <div className="flex items-baseline gap-1 font-mono tabular-nums">
-                <span className="text-xl font-semibold text-[#111111] tracking-tight">
+                <span className="text-2xl font-semibold text-[#111111] tracking-tight">
                   {account?.margin_used_pct?.toFixed(1) || '0.0'}%
                 </span>
               </div>
-              <div className="text-[11px] font-mono tabular-nums text-[#737373] mt-0.5">
+              <div className="text-xs font-mono tabular-nums text-[#737373] mt-0.5">
                 {activeCount} {t('active', language)}
               </div>
             </div>
@@ -576,7 +576,7 @@ export function TraderDashboardPage({
         <section className="bg-white border border-[#E5E5E2] rounded-lg overflow-hidden">
           <div className="px-5 py-3 border-b border-[#E5E5E2] flex items-center justify-between flex-wrap gap-3">
             <div className="flex items-center gap-2.5">
-              <h2 className="text-sm font-semibold text-[#111111]">
+              <h2 className="text-[15px] font-semibold text-[#111111]">
                 {t('currentPositions', language)}
               </h2>
               <span className="font-mono text-xs tabular-nums bg-[#F5F5F3] text-[#525252] border border-[#E5E5E2] px-2 py-0.5 rounded">
@@ -585,7 +585,7 @@ export function TraderDashboardPage({
             </div>
 
             {positions && positions.length > 0 && (
-              <div className="font-mono tabular-nums text-xs text-[#737373] flex items-center gap-3">
+              <div className="font-mono tabular-nums text-[13px] text-[#737373] flex items-center gap-3">
                 <span>
                   {pickLang(language, { zh: '总敞口', en: 'Exposure', ja: '建玉合計', ko: '총 노출' })}:{' '}
                   <span className="text-[#111111] font-medium">{totalOpenNotional.toFixed(2)} USDT</span>
@@ -605,9 +605,9 @@ export function TraderDashboardPage({
           {positions && positions.length > 0 ? (
             <>
               <div className="overflow-x-auto">
-                <table className="w-full text-xs font-mono tabular-nums">
+                <table className="w-full text-[13px] font-mono tabular-nums">
                   <thead>
-                    <tr className="bg-[#FAFAF9] border-b border-[#E5E5E2] text-[11px] font-medium text-[#737373] uppercase tracking-wider">
+                    <tr className="bg-[#FAFAF9] border-b border-[#E5E5E2] text-xs font-medium text-[#737373] uppercase tracking-wider">
                       <th className="py-2.5 px-4 text-left whitespace-nowrap">{t('symbol', language)}</th>
                       <th className="py-2.5 px-3 text-left whitespace-nowrap">{t('side', language)}</th>
                       <th className="py-2.5 px-3 text-right whitespace-nowrap">{pickLang(language, { zh: '数量', en: 'Qty', ja: '数量', ko: '수량' })}</th>
@@ -637,7 +637,7 @@ export function TraderDashboardPage({
                           </td>
                           <td className="py-2.5 px-3 whitespace-nowrap">
                             <span
-                              className={`px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase border ${
+                              className={`px-2 py-0.5 rounded text-xs font-semibold uppercase border ${
                                 isLong
                                   ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
                                   : 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]'
@@ -665,7 +665,7 @@ export function TraderDashboardPage({
                             {formatPrice(pos.liquidation_price)}
                           </td>
                           <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                            <div className="flex flex-col items-end leading-tight text-[11px]">
+                            <div className="flex flex-col items-end leading-tight text-xs">
                               <span className={pos.take_profit_price && pos.take_profit_price > 0 ? 'text-[#15803D]' : 'text-[#A3A3A0]'}>
                                 TP {pos.take_profit_price && pos.take_profit_price > 0 ? formatPrice(pos.take_profit_price) : '-'}
                               </span>
@@ -679,7 +679,7 @@ export function TraderDashboardPage({
                               {pnlPositive ? '+' : ''}
                               {pos.unrealized_pnl.toFixed(2)}
                             </div>
-                            <div className={`text-[10px] ${roe >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
+                            <div className={`text-xs ${roe >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
                               {roe >= 0 ? '+' : ''}
                               {roe.toFixed(2)}%
                             </div>
@@ -692,7 +692,7 @@ export function TraderDashboardPage({
                                 handleClosePosition(pos.symbol, pos.side.toUpperCase())
                               }}
                               disabled={closingPosition === posKey}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-sans font-medium border border-[#E5E5E2] bg-white text-[#525252] hover:border-[#B91C1C] hover:text-[#B91C1C] hover:bg-[#FEF2F2] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-sans font-medium border border-[#E5E5E2] bg-white text-[#525252] hover:border-[#B91C1C] hover:text-[#B91C1C] hover:bg-[#FEF2F2] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                               title={pickLang(language, { zh: '平仓', en: 'Close Position', ja: 'ポジション決済', ko: '포지션 청산' })}
                             >
                               {closingPosition === posKey ? (
@@ -781,7 +781,7 @@ export function TraderDashboardPage({
               )}
             </>
           ) : (
-            <div className="px-5 py-4 flex items-center gap-2.5 text-xs text-[#737373]">
+            <div className="px-5 py-4 flex items-center gap-2.5 text-[13px] text-[#737373]">
               <Layers className="w-4 h-4 text-[#A3A3A0] shrink-0" />
               <span className="font-medium text-[#525252]">{t('noPositions', language)}</span>
               <span className="text-[#D4D4D0]">·</span>
@@ -794,7 +794,7 @@ export function TraderDashboardPage({
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
           {/* Left Workspace */}
           <section className="xl:col-span-7 bg-white border border-[#E5E5E2] rounded-lg overflow-hidden">
-            <div className="px-5 border-b border-[#E5E5E2] flex items-center gap-6 text-xs overflow-x-auto">
+            <div className="px-5 border-b border-[#E5E5E2] flex items-center gap-6 text-[13px] overflow-x-auto">
               {(
                 [
                   { id: 'equity', label: t('accountEquityCurve', language) },
@@ -843,7 +843,7 @@ export function TraderDashboardPage({
           <section className="xl:col-span-5 bg-white border border-[#E5E5E2] rounded-lg overflow-hidden flex flex-col xl:sticky xl:top-20">
             <div className="px-5 py-3 border-b border-[#E5E5E2] flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-2">
-                <h2 className="text-sm font-semibold text-[#111111]">
+                <h2 className="text-[15px] font-semibold text-[#111111]">
                   {t('recentDecisions', language)}
                 </h2>
                 {decisions && decisions.length > 0 && (

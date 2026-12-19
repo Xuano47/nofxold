@@ -613,10 +613,10 @@ export function StrategyStudioPage() {
   return (
     <div className="h-[calc(100vh-64px)] flex flex-col bg-[#F7F7F5] text-[#111111] overflow-hidden">
       {/* Studio Top Bar */}
-      <div className="flex-shrink-0 px-5 py-3 border-b border-[#E5E5E2] bg-white flex items-center justify-between gap-4">
+      <div className="flex-shrink-0 px-5 py-3.5 border-b border-[#E5E5E2] bg-white flex items-center justify-between gap-4">
         <div>
-          <h1 className="text-sm font-semibold text-[#111111]">{t('strategyStudio')}</h1>
-          <p className="text-xs text-[#737373]">{t('subtitle')}</p>
+          <h1 className="text-base font-semibold text-[#111111]">{t('strategyStudio')}</h1>
+          <p className="text-[13px] text-[#737373]">{t('subtitle')}</p>
         </div>
         {error && (
           <div className="flex items-center gap-2 px-3 py-1 rounded-md text-xs bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]">
@@ -634,7 +634,7 @@ export function StrategyStudioPage() {
         <aside className="w-56 flex-shrink-0 border-r border-[#E5E5E2] overflow-y-auto bg-white">
           <div className="p-3">
             <div className="flex items-center justify-between mb-2.5 px-1">
-              <span className="text-[11px] font-mono uppercase tracking-wider text-[#737373]">
+              <span className="text-xs font-mono uppercase tracking-wider text-[#737373]">
                 {t('strategies')}
               </span>
               <div className="flex items-center gap-1">
@@ -677,7 +677,7 @@ export function StrategyStudioPage() {
                   >
                     <div className="flex items-center justify-between gap-1">
                       <span
-                        className={`text-xs truncate ${
+                        className={`text-[13px] truncate ${
                           isSelected ? 'font-semibold text-[#111111]' : 'font-medium text-[#262626]'
                         }`}
                       >
@@ -731,12 +731,12 @@ export function StrategyStudioPage() {
                     {(strategy.is_default || strategy.is_public) && (
                       <div className="flex items-center gap-1 mt-1 flex-wrap">
                         {strategy.is_default && (
-                          <span className="px-1.5 py-0.5 text-[10px] font-mono rounded bg-white border border-[#E5E5E2] text-[#525252]">
+                          <span className="px-1.5 py-0.5 text-xs font-mono rounded bg-white border border-[#E5E5E2] text-[#525252]">
                             {t('default')}
                           </span>
                         )}
                         {strategy.is_public && (
-                          <span className="px-1.5 py-0.5 text-[10px] font-mono rounded inline-flex items-center gap-0.5 bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D]">
+                          <span className="px-1.5 py-0.5 text-xs font-mono rounded inline-flex items-center gap-0.5 bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D]">
                             <Globe className="w-2.5 h-2.5" />
                             {pickLang(language, { zh: '公开', en: 'Public', ja: '公開', ko: '공개' })}
                           </span>
@@ -765,7 +765,7 @@ export function StrategyStudioPage() {
                       setHasChanges(true)
                     }}
                     disabled={selectedStrategy.is_default}
-                    className="text-base font-semibold bg-transparent border-none outline-none w-full text-[#111111] placeholder-[#A3A3A0]"
+                    className="text-lg font-semibold bg-transparent border-none outline-none w-full text-[#111111] placeholder-[#A3A3A0]"
                   />
                   <input
                     type="text"
@@ -781,10 +781,10 @@ export function StrategyStudioPage() {
                       ja: '戦略の説明を追加...',
                       ko: '전략 설명 추가...',
                     })}
-                    className="text-xs bg-transparent border-none outline-none w-full text-[#737373] placeholder-[#A3A3A0] mt-1"
+                    className="text-[13px] bg-transparent border-none outline-none w-full text-[#737373] placeholder-[#A3A3A0] mt-1"
                   />
                   {hasChanges && (
-                    <div className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-mono text-[#A16207]">
+                    <div className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-mono text-[#A16207]">
                       <span className="w-1.5 h-1.5 rounded-full bg-[#A16207]" />
                       {pickLang(language, { zh: '未保存', en: 'Unsaved changes', ja: '未保存の変更', ko: '저장되지 않은 변경' })}
                     </div>
@@ -794,7 +794,7 @@ export function StrategyStudioPage() {
                   <button
                     type="button"
                     onClick={() => setIsDryRunOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border border-[#D4D4D0] bg-white text-[#111111] hover:bg-[#FAFAF9] transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-[13px] font-medium border border-[#D4D4D0] bg-white text-[#111111] hover:bg-[#FAFAF9] transition-colors"
                   >
                     <Play className="w-3.5 h-3.5" />
                     {t('dryRunBtn')}
@@ -804,7 +804,7 @@ export function StrategyStudioPage() {
                       type="button"
                       onClick={() => void handleSaveStrategy()}
                       disabled={isSaving || !hasChanges}
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                      className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-md text-[13px] font-medium transition-colors ${
                         hasChanges
                           ? 'bg-[#111111] text-white hover:bg-[#262626]'
                           : 'bg-[#F5F5F3] text-[#A3A3A0] cursor-not-allowed border border-[#E5E5E2]'
@@ -831,7 +831,7 @@ export function StrategyStudioPage() {
                     >
                       <div className="flex items-center gap-2.5">
                         <Icon className="w-4 h-4 text-[#525252]" />
-                        <span className="text-xs font-semibold text-[#111111]">{title}</span>
+                        <span className="text-sm font-semibold text-[#111111]">{title}</span>
                       </div>
                       {expandedSections[key] ? (
                         <ChevronDown className="w-4 h-4 text-[#737373]" />
@@ -995,7 +995,7 @@ export function StrategyStudioPage() {
                         </>
                       )}
                       {aiTestResult.safe_fallback && (
-                        <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-[#FEFCE8] text-[#A16207] border border-[#FEF08A]">
+                        <span className="px-2 py-0.5 rounded text-xs font-mono bg-[#FEFCE8] text-[#A16207] border border-[#FEF08A]">
                           SafeFallback (No JSON)
                         </span>
                       )}
@@ -1040,7 +1040,7 @@ export function StrategyStudioPage() {
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div className="flex items-center gap-2 font-mono tabular-nums">
                                 <span className="font-semibold text-[#111111]">{d.symbol || 'ALL'}</span>
-                                <span className="px-1.5 py-0.5 rounded text-[11px] font-semibold uppercase bg-[#F5F5F3] text-[#111111] border border-[#E5E5E2]">
+                                <span className="px-1.5 py-0.5 rounded text-xs font-semibold uppercase bg-[#F5F5F3] text-[#111111] border border-[#E5E5E2]">
                                   {d.action}
                                   {d.close_pct ? ` (${Math.round(d.close_pct > 1 ? d.close_pct : d.close_pct * 100)}%)` : ''}
                                 </span>
@@ -1049,7 +1049,7 @@ export function StrategyStudioPage() {
                                 {d.confidence ? <span className="text-[#15803D] font-semibold">{d.confidence}%</span> : null}
                               </div>
                               {(d.stop_loss || d.take_profit) && (
-                                <div className="flex items-center gap-2 font-mono tabular-nums text-[11px]">
+                                <div className="flex items-center gap-2 font-mono tabular-nums text-xs">
                                   {d.stop_loss ? <span className="text-[#B91C1C]">SL {d.stop_loss}</span> : null}
                                   {d.take_profit ? <span className="text-[#15803D]">TP {d.take_profit}</span> : null}
                                 </div>
@@ -1090,7 +1090,7 @@ export function StrategyStudioPage() {
                         {showRawUserPrompt ? <ChevronDown className="w-4 h-4 text-[#737373]" /> : <ChevronRight className="w-4 h-4 text-[#737373]" />}
                       </button>
                       {showRawUserPrompt && (
-                        <pre className="p-3 text-[11px] font-mono overflow-auto max-h-72 bg-white text-[#262626] whitespace-pre-wrap border-t border-[#ECECE8]">
+                        <pre className="p-3 text-xs font-mono overflow-auto max-h-72 bg-white text-[#262626] whitespace-pre-wrap border-t border-[#ECECE8]">
                           {aiTestResult.user_prompt}
                         </pre>
                       )}
@@ -1111,7 +1111,7 @@ export function StrategyStudioPage() {
                         {showRawSystemPrompt ? <ChevronDown className="w-4 h-4 text-[#737373]" /> : <ChevronRight className="w-4 h-4 text-[#737373]" />}
                       </button>
                       {showRawSystemPrompt && (
-                        <pre className="p-3 text-[11px] font-mono overflow-auto max-h-72 bg-white text-[#262626] whitespace-pre-wrap border-t border-[#ECECE8]">
+                        <pre className="p-3 text-xs font-mono overflow-auto max-h-72 bg-white text-[#262626] whitespace-pre-wrap border-t border-[#ECECE8]">
                           {aiTestResult.system_prompt}
                         </pre>
                       )}
@@ -1132,7 +1132,7 @@ export function StrategyStudioPage() {
                         {showRawOutput ? <ChevronDown className="w-4 h-4 text-[#737373]" /> : <ChevronRight className="w-4 h-4 text-[#737373]" />}
                       </button>
                       {showRawOutput && (
-                        <pre className="p-3 text-[11px] font-mono overflow-auto max-h-72 bg-white text-[#262626] whitespace-pre-wrap border-t border-[#ECECE8]">
+                        <pre className="p-3 text-xs font-mono overflow-auto max-h-72 bg-white text-[#262626] whitespace-pre-wrap border-t border-[#ECECE8]">
                           {aiTestResult.ai_response}
                         </pre>
                       )}
