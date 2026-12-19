@@ -150,7 +150,7 @@ export default function HeaderBar({
               <Coffee className="w-4 h-4 text-amber-600" />
               <span>
                 {pickLang(language, {
-                  zh: '请喝咖啡',
+                  zh: '请作者喝咖啡',
                   en: 'Coffee',
                   ja: 'コーヒー',
                   ko: '커피 후원',
@@ -312,7 +312,7 @@ export default function HeaderBar({
                 <Coffee className="w-4 h-4 text-amber-600" />
                 <span>
                   {pickLang(language, {
-                    zh: '请喝咖啡',
+                    zh: '请作者喝咖啡',
                     en: 'Buy Me a Coffee',
                     ja: 'コーヒーを一杯奢る',
                     ko: '커피 한 잔 후원하기',
