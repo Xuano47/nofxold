@@ -25,6 +25,7 @@ import (
 	"bunnytrade/trader/okx"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -33,12 +34,13 @@ import (
 
 // Server HTTP API server
 type Server struct {
-	router        *gin.Engine
-	traderManager *manager.TraderManager
-	store         *store.Store
-	cryptoHandler *CryptoHandler
-	httpServer    *http.Server
-	port          int
+	router          *gin.Engine
+	traderManager   *manager.TraderManager
+	store           *store.Store
+	cryptoHandler   *CryptoHandler
+	httpServer      *http.Server
+	port            int
+	postCloseSyncMu sync.Mutex
 }
 
 // NewServer Creates API server
@@ -1355,6 +1357,9 @@ func (s *Server) handleClosePosition(c *gin.Context) {
 }
 
 func (s *Server) syncExchangeOrdersOnce(tr trader.Trader, traderID, exchangeID, exchangeType string) error {
+	s.postCloseSyncMu.Lock()
+	defer s.postCloseSyncMu.Unlock()
+
 	switch t := tr.(type) {
 	case *binance.FuturesTrader:
 		return t.SyncOrdersFromBinance(traderID, exchangeID, exchangeType, s.store)
