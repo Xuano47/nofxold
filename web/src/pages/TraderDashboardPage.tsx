@@ -592,7 +592,7 @@ export function TraderDashboardPage({
                 </span>
                 <span className="text-[#D4D4D0]">·</span>
                 <span>
-                  uPnL:{' '}
+                  {pickLang(language, { zh: '未实现盈亏', en: 'uPnL', ja: '未実現損益', ko: '미실현 손익' })}:{' '}
                   <span className={`font-semibold ${unrealizedPnl >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
                     {unrealizedPnl >= 0 ? '+' : ''}
                     {unrealizedPnl.toFixed(2)} USDT
@@ -616,8 +616,12 @@ export function TraderDashboardPage({
                       <th className="py-2.5 px-3 text-right whitespace-nowrap">{pickLang(language, { zh: '标记价', en: 'Mark', ja: 'マーク', ko: '마크 가격' })}</th>
                       <th className="py-2.5 px-3 text-center whitespace-nowrap">{pickLang(language, { zh: '杠杆', en: 'Lev.', ja: 'レバ', ko: '레버리지' })}</th>
                       <th className="py-2.5 px-3 text-right whitespace-nowrap">{pickLang(language, { zh: '强平价', en: 'Liq.', ja: '清算価格', ko: '청산가' })}</th>
-                      <th className="py-2.5 px-3 text-right whitespace-nowrap">TP / SL</th>
-                      <th className="py-2.5 px-3 text-right whitespace-nowrap">uPnL (ROE)</th>
+                      <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                        {pickLang(language, { zh: '止盈 / 止损', en: 'TP / SL', ja: '利確 / 損切', ko: '익절 / 손절' })}
+                      </th>
+                      <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                        {pickLang(language, { zh: '未实现盈亏 (ROE)', en: 'uPnL (ROE)', ja: '未実現損益 (ROE)', ko: '미실현 손익 (ROE)' })}
+                      </th>
                       <th className="py-2.5 px-4 text-right whitespace-nowrap">{pickLang(language, { zh: '操作', en: 'Action', ja: '操作', ko: '작업' })}</th>
                     </tr>
                   </thead>
@@ -667,10 +671,12 @@ export function TraderDashboardPage({
                           <td className="py-2.5 px-3 text-right whitespace-nowrap">
                             <div className="flex flex-col items-end leading-tight text-xs">
                               <span className={pos.take_profit_price && pos.take_profit_price > 0 ? 'text-[#15803D]' : 'text-[#A3A3A0]'}>
-                                TP {pos.take_profit_price && pos.take_profit_price > 0 ? formatPrice(pos.take_profit_price) : '-'}
+                                {pickLang(language, { zh: '止盈', en: 'TP', ja: '利確', ko: '익절' })}{' '}
+                                {pos.take_profit_price && pos.take_profit_price > 0 ? formatPrice(pos.take_profit_price) : '-'}
                               </span>
                               <span className={pos.stop_loss_price && pos.stop_loss_price > 0 ? 'text-[#B91C1C]' : 'text-[#A3A3A0]'}>
-                                SL {pos.stop_loss_price && pos.stop_loss_price > 0 ? formatPrice(pos.stop_loss_price) : '-'}
+                                {pickLang(language, { zh: '止损', en: 'SL', ja: '損切', ko: '손절' })}{' '}
+                                {pos.stop_loss_price && pos.stop_loss_price > 0 ? formatPrice(pos.stop_loss_price) : '-'}
                               </span>
                             </div>
                           </td>
