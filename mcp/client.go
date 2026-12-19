@@ -28,14 +28,13 @@ var (
 	// failures. 180s leaves headroom while keeping the worst case bounded.
 	DefaultTimeout = 180 * time.Second
 
-	// Total attempts (1 initial + MaxRetryTimes-1 retries). Kept at 2 so the
-	// worst case (2 x 180s + backoff ~= 6 min) stays inside the 10-minute scan
-	// interval; sustained provider stalls are not helped by more retries anyway.
+	// Total attempts (1 initial + MaxRetryTimes-1 retries) for transient
+	// transport failures (EOF, connection reset, etc.). Timeouts are NOT retried
+	// because a 180s request has already consumed server-side tokens.
 	MaxRetryTimes = 2
 
 	retryableErrors = []string{
 		"EOF",
-		"timeout",
 		"connection reset",
 		"connection refused",
 		"temporary failure",
@@ -444,14 +443,9 @@ func (client *Client) String() string {
 		client.Provider, client.Model)
 }
 
-// isRetryableError determines if error is retryable (network errors, timeouts, etc.)
+// isRetryableError determines if error is retryable (transient transport errors, etc.)
 func (client *Client) isRetryableError(err error) bool {
-	// Match case-insensitively: the client timeout surfaces as
-	// "context deadline exceeded (Client.Timeout ...)" with a capital T, so a
-	// case-sensitive match against the "timeout" pattern would miss it and the
-	// call would never be retried.
 	errStr := strings.ToLower(err.Error())
-	// Network errors, timeouts, EOF, etc. can be retried
 	for _, retryable := range client.config.RetryableErrors {
 		if strings.Contains(errStr, strings.ToLower(retryable)) {
 			return true

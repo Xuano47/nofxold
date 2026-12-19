@@ -134,7 +134,7 @@ func TestConfig_RetryWaitBase_IsUsed(t *testing.T) {
 	mockHTTP.ResponseFunc = func(req *http.Request) (*http.Response, error) {
 		callCount++
 		if callCount <= 2 {
-			return nil, errors.New("timeout exceeded")
+			return nil, errors.New("connection reset by peer")
 		}
 		// 3rd time return success response
 		return &http.Response{
