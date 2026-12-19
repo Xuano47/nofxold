@@ -124,13 +124,11 @@ if [ ! -f ".env" ]; then
 # ===========================================
 # NOFX 自动生成配置 (请妥善保管，勿随意泄露)
 # ===========================================
-NOFX_BACKEND_PORT=8080
 NOFX_FRONTEND_PORT=3000
 TZ=Asia/Shanghai
 
 REGISTRATION_ENABLED=true
 MAX_USERS=10
-EXPERIENCE_IMPROVEMENT=true
 
 # 认证与加密密钥
 JWT_SECRET=${JWT_SECRET}
