@@ -592,7 +592,7 @@ export function TraderDashboardPage({
                 </span>
                 <span className="text-[#D4D4D0]">·</span>
                 <span>
-                  uPnL:{' '}
+                  {pickLang(language, { zh: '未实现盈亏', en: 'uPnL', ja: '未実現損益', ko: '미실현 손익' })}:{' '}
                   <span className={`font-semibold ${unrealizedPnl >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
                     {unrealizedPnl >= 0 ? '+' : ''}
                     {unrealizedPnl.toFixed(2)} USDT
@@ -607,18 +607,22 @@ export function TraderDashboardPage({
               <div className="overflow-x-auto">
                 <table className="w-full text-[13px] font-mono tabular-nums">
                   <thead>
-                    <tr className="bg-[#FAFAF9] border-b border-[#E5E5E2] text-xs font-medium text-[#737373] uppercase tracking-wider">
+                    <tr className="bg-[#FAFAF9] border-b border-[#E5E5E2] text-xs font-medium text-[#737373] uppercase">
                       <th className="py-2.5 px-4 text-left whitespace-nowrap">{t('symbol', language)}</th>
-                      <th className="py-2.5 px-3 text-left whitespace-nowrap">{t('side', language)}</th>
+                      <th className="py-2.5 px-3 text-center whitespace-nowrap">{t('side', language)}</th>
                       <th className="py-2.5 px-3 text-right whitespace-nowrap">{pickLang(language, { zh: '数量', en: 'Qty', ja: '数量', ko: '수량' })}</th>
                       <th className="py-2.5 px-3 text-right whitespace-nowrap">{pickLang(language, { zh: '价值', en: 'Value', ja: '価値', ko: '가치' })}</th>
                       <th className="py-2.5 px-3 text-right whitespace-nowrap">{pickLang(language, { zh: '入场价', en: 'Entry', ja: 'エントリー', ko: '진입가' })}</th>
                       <th className="py-2.5 px-3 text-right whitespace-nowrap">{pickLang(language, { zh: '标记价', en: 'Mark', ja: 'マーク', ko: '마크 가격' })}</th>
                       <th className="py-2.5 px-3 text-center whitespace-nowrap">{pickLang(language, { zh: '杠杆', en: 'Lev.', ja: 'レバ', ko: '레버리지' })}</th>
                       <th className="py-2.5 px-3 text-right whitespace-nowrap">{pickLang(language, { zh: '强平价', en: 'Liq.', ja: '清算価格', ko: '청산가' })}</th>
-                      <th className="py-2.5 px-3 text-right whitespace-nowrap">TP / SL</th>
-                      <th className="py-2.5 px-3 text-right whitespace-nowrap">uPnL (ROE)</th>
-                      <th className="py-2.5 px-4 text-right whitespace-nowrap">{pickLang(language, { zh: '操作', en: 'Action', ja: '操作', ko: '작업' })}</th>
+                      <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                        {pickLang(language, { zh: '止盈 / 止损', en: 'TP / SL', ja: '利確 / 損切', ko: '익절 / 손절' })}
+                      </th>
+                      <th className="py-2.5 px-3 text-center whitespace-nowrap">
+                        {pickLang(language, { zh: '未实现盈亏 (ROE)', en: 'uPnL (ROE)', ja: '未実現損益 (ROE)', ko: '미실현 손익 (ROE)' })}
+                      </th>
+                      <th className="py-2.5 px-4 text-center whitespace-nowrap">{pickLang(language, { zh: '操作', en: 'Action', ja: '操作', ko: '작업' })}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -635,9 +639,9 @@ export function TraderDashboardPage({
                           <td className="py-2.5 px-4 font-semibold text-[#111111] whitespace-nowrap">
                             {pos.symbol}
                           </td>
-                          <td className="py-2.5 px-3 whitespace-nowrap">
+                          <td className="py-2.5 px-3 text-center whitespace-nowrap">
                             <span
-                              className={`px-2 py-0.5 rounded text-xs font-semibold uppercase border ${
+                              className={`inline-block px-2 py-0.5 rounded text-xs font-semibold uppercase border ${
                                 isLong
                                   ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
                                   : 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]'
@@ -667,14 +671,16 @@ export function TraderDashboardPage({
                           <td className="py-2.5 px-3 text-right whitespace-nowrap">
                             <div className="flex flex-col items-end leading-tight text-xs">
                               <span className={pos.take_profit_price && pos.take_profit_price > 0 ? 'text-[#15803D]' : 'text-[#A3A3A0]'}>
-                                TP {pos.take_profit_price && pos.take_profit_price > 0 ? formatPrice(pos.take_profit_price) : '-'}
+                                {pickLang(language, { zh: '止盈', en: 'TP', ja: '利確', ko: '익절' })}{' '}
+                                {pos.take_profit_price && pos.take_profit_price > 0 ? formatPrice(pos.take_profit_price) : '-'}
                               </span>
                               <span className={pos.stop_loss_price && pos.stop_loss_price > 0 ? 'text-[#B91C1C]' : 'text-[#A3A3A0]'}>
-                                SL {pos.stop_loss_price && pos.stop_loss_price > 0 ? formatPrice(pos.stop_loss_price) : '-'}
+                                {pickLang(language, { zh: '止损', en: 'SL', ja: '損切', ko: '손절' })}{' '}
+                                {pos.stop_loss_price && pos.stop_loss_price > 0 ? formatPrice(pos.stop_loss_price) : '-'}
                               </span>
                             </div>
                           </td>
-                          <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                          <td className="py-2.5 px-3 text-center whitespace-nowrap">
                             <div className={`font-semibold ${pnlPositive ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
                               {pnlPositive ? '+' : ''}
                               {pos.unrealized_pnl.toFixed(2)}
@@ -684,7 +690,7 @@ export function TraderDashboardPage({
                               {roe.toFixed(2)}%
                             </div>
                           </td>
-                          <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                          <td className="py-2.5 px-4 text-center whitespace-nowrap">
                             <button
                               type="button"
                               onClick={(e) => {

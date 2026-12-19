@@ -227,7 +227,7 @@ export function RiskControlEditor({
                 <label className="block text-sm font-semibold text-[#111111]">
                   {t('maxPositionValueRatio')}
                 </label>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#F0FDF4] text-[#15803D] font-semibold border border-[#BBF7D0]">
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#F5F5F3] text-[#262626] font-semibold border border-[#D4D4D0]">
                   {pickLang(language, {
                     zh: '代码强制',
                     en: 'CODE ENFORCED',
@@ -236,7 +236,7 @@ export function RiskControlEditor({
                   })}
                 </span>
               </div>
-              <span className="font-mono font-bold text-[#15803D] text-sm">
+              <span className="font-mono font-bold text-[#111111] text-sm">
                 {Math.min(currentPosRatio, currentLeverage).toFixed(1)}×{' '}
                 {pickLang(language, { zh: '净值', en: 'Equity', ja: '純資産', ko: '순자산' })}
               </span>
