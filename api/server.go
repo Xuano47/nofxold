@@ -27,6 +27,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -35,12 +36,13 @@ import (
 
 // Server HTTP API server
 type Server struct {
-	router        *gin.Engine
-	traderManager *manager.TraderManager
-	store         *store.Store
-	cryptoHandler *CryptoHandler
-	httpServer    *http.Server
-	port          int
+	router          *gin.Engine
+	traderManager   *manager.TraderManager
+	store           *store.Store
+	cryptoHandler   *CryptoHandler
+	httpServer      *http.Server
+	port            int
+	postCloseSyncMu sync.Mutex
 }
 
 // NewServer Creates API server
@@ -1337,8 +1339,16 @@ func (s *Server) handleClosePosition(c *gin.Context) {
 
 	logger.Infof("✅ Position closed successfully: symbol=%s, side=%s, qty=%.6f, result=%v", req.Symbol, req.Side, posQty, result)
 
-	// Record order to database (for chart markers and history)
-	s.recordClosePositionOrder(traderID, exchangeCfg.ID, exchangeCfg.ExchangeType, req.Symbol, req.Side, posQty, entryPrice, result)
+	// Invalidate in-memory position & peak PnL caches if the trader is currently loaded
+	if activeTrader, err := s.traderManager.GetTrader(traderID); err == nil && activeTrader != nil {
+		activeTrader.ClearPeakPnLCache(req.Symbol, strings.ToLower(req.Side))
+		if invalidator, ok := activeTrader.GetUnderlyingTrader().(interface{ InvalidatePositionCache() }); ok {
+			invalidator.InvalidatePositionCache()
+		}
+	}
+
+	// Record order to database (for chart markers, trade history, and performance analytics)
+	s.recordClosePositionOrder(traderID, exchangeCfg.ID, exchangeCfg.ExchangeType, req.Symbol, req.Side, posQty, entryPrice, result, tempTrader)
 
 	c.JSON(http.StatusOK, gin.H{
 		"message": "Position closed successfully",
@@ -1348,18 +1358,48 @@ func (s *Server) handleClosePosition(c *gin.Context) {
 	})
 }
 
-func (s *Server) recordClosePositionOrder(traderID, exchangeID, exchangeType, symbol, side string, quantity, exitPrice float64, result map[string]interface{}) {
-	// Skip for exchanges with OrderSync - let the background sync handle it to avoid duplicates
-	switch exchangeType {
-	case "binance", "hyperliquid", "okx", "bitget", "gate":
-		logger.Infof("  📝 Close order will be synced by OrderSync, skipping immediate record")
-		return
-	}
+func (s *Server) syncExchangeOrdersOnce(tr trader.Trader, traderID, exchangeID, exchangeType string) error {
+	s.postCloseSyncMu.Lock()
+	defer s.postCloseSyncMu.Unlock()
 
+	switch t := tr.(type) {
+	case *binance.FuturesTrader:
+		return t.SyncOrdersFromBinance(traderID, exchangeID, exchangeType, s.store)
+	case *hyperliquidtrader.HyperliquidTrader:
+		return t.SyncOrdersFromHyperliquid(traderID, exchangeID, exchangeType, s.store)
+	case *okx.OKXTrader:
+		return t.SyncOrdersFromOKX(traderID, exchangeID, exchangeType, s.store)
+	case *bitget.BitgetTrader:
+		return t.SyncOrdersFromBitget(traderID, exchangeID, exchangeType, s.store)
+	case *gate.GateTrader:
+		return t.SyncOrdersFromGate(traderID, exchangeID, exchangeType, s.store)
+	default:
+		return nil
+	}
+}
+
+func (s *Server) recordClosePositionOrder(traderID, exchangeID, exchangeType, symbol, side string, quantity, exitPrice float64, result map[string]interface{}, closeTrader trader.Trader) {
 	// Check if order was placed (skip if NO_POSITION)
 	status, _ := result["status"].(string)
 	if status == "NO_POSITION" {
 		logger.Infof("  ⚠️ No position to close, skipping order record")
+		return
+	}
+
+	// For exchanges with OrderSync, trigger an immediate one-shot sync shortly after closing
+	// so trade history & performance analytics update even if the trader is stopped.
+	switch exchangeType {
+	case "binance", "hyperliquid", "okx", "bitget", "gate":
+		if closeTrader != nil {
+			go func() {
+				time.Sleep(2 * time.Second)
+				if err := s.syncExchangeOrdersOnce(closeTrader, traderID, exchangeID, exchangeType); err != nil {
+					logger.Warnf("  ⚠️ Post-close order sync failed for %s (%s): %v", traderID, exchangeType, err)
+				} else {
+					logger.Infof("  📝 Post-close order sync completed for %s (%s)", traderID, exchangeType)
+				}
+			}()
+		}
 		return
 	}
 
