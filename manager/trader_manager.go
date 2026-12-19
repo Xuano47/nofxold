@@ -394,11 +394,13 @@ func (tm *TraderManager) RemoveTrader(traderID string) {
 	defer tm.mu.Unlock()
 
 	if t, exists := tm.traders[traderID]; exists {
-		// Always signal stop and wait briefly for the Run() loop to exit so we don't leak
-		// an active loop racing with a replacement instance.
-		t.Stop()
-		if !t.WaitStopped(10 * time.Second) {
-			logger.Warnf("⚠️ Trader %s old Run() loop still finishing after 10s during removal", traderID)
+		if t != nil {
+			// Always signal stop and wait briefly for the Run() loop to exit so we don't leak
+			// an active loop racing with a replacement instance.
+			t.Stop()
+			if !t.WaitStopped(10 * time.Second) {
+				logger.Warnf("⚠️ Trader %s old Run() loop still finishing after 10s during removal", traderID)
+			}
 		}
 		syncctl.Stop(traderID)
 		delete(tm.traders, traderID)

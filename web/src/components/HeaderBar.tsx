@@ -145,9 +145,9 @@ export default function HeaderBar({
             <button
               type="button"
               onClick={() => setCoffeeModalOpen(true)}
-              className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-md text-[#525252] bg-[#FAFAF9] border border-[#E5E5E2] hover:border-[#111111] hover:text-[#111111] transition-colors"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-md text-amber-800 bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300/90 hover:from-amber-100 hover:to-orange-100 hover:border-amber-400 transition-colors"
             >
-              <Coffee className="w-3.5 h-3.5" />
+              <Coffee className="w-3.5 h-3.5 text-amber-600" />
               <span>
                 {pickLang(language, {
                   zh: '请喝咖啡',
@@ -307,9 +307,9 @@ export default function HeaderBar({
                   setMobileMenuOpen(false)
                   setCoffeeModalOpen(true)
                 }}
-                className="px-3 py-3 rounded-md text-base font-medium text-left flex items-center gap-2.5 text-[#525252] hover:bg-[#FAFAF9] hover:text-[#111111] transition-colors"
+                className="px-3 py-3 rounded-md text-base font-semibold text-left flex items-center gap-2.5 text-amber-700 bg-amber-50/70 border border-amber-200 hover:bg-amber-100 transition-colors"
               >
-                <Coffee className="w-4 h-4" />
+                <Coffee className="w-4 h-4 text-amber-600" />
                 <span>
                   {pickLang(language, {
                     zh: '请喝咖啡',

@@ -78,7 +78,7 @@ export function CoffeeModal({ isOpen, onClose, language }: CoffeeModalProps) {
         </button>
 
         <div className="flex items-center gap-3 mb-2">
-          <div className="w-9 h-9 rounded-md bg-[#FAFAF9] border border-[#E5E5E2] flex items-center justify-center text-[#111111]">
+          <div className="w-9 h-9 rounded-md bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600">
             <Coffee className="w-4 h-4" />
           </div>
           <div>
