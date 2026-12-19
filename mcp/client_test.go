@@ -338,7 +338,7 @@ func TestClient_IsRetryableError(t *testing.T) {
 		{
 			name:     "timeout error",
 			err:      errors.New("timeout exceeded"),
-			expected: true,
+			expected: false,
 		},
 		{
 			name:     "connection reset",

@@ -621,14 +621,6 @@ func (at *AutoTrader) WaitStopped(timeout time.Duration) bool {
 	}
 }
 
-// fastFailureThreshold separates the two failure modes that need different
-// handling. A call that dies within seconds (connection refused, 429, 5xx) is
-// usually a transient blip and worth one more try. A call that only fails after
-// the full timeout means the provider is degraded — retrying the same model
-// would burn another three minutes for the same answer, so the fallback model
-// gets the turn instead.
-const fastFailureThreshold = 30 * time.Second
-
 // usableDecision reports whether a call produced something we can act on.
 //
 // A provider can answer HTTP 200 with an empty body — seen with reasoning-style
@@ -661,25 +653,14 @@ func (at *AutoTrader) requestDecision(ctx *kernel.Context) (*kernel.FullDecision
 		return decision, at.primaryLabel, nil
 	}
 
-	fast := time.Since(start) < fastFailureThreshold
-	if fast {
-		logger.Infof("⚡ [%s] Primary model (%s) failed fast (%v), retrying once",
+	if at.fallbackClient == nil {
+		// Single-model trader: retry once since there is no fallback model to
+		// switch to.
+		logger.Infof("⚡ [%s] Primary model (%s) produced no usable decision (%v), retrying once",
 			at.name, at.primaryLabel, time.Since(start).Round(time.Second))
-		start = time.Now()
 		decision, err = kernel.GetFullDecisionWithStrategy(ctx, at.mcpClient, at.strategyEngine, "balanced")
 		if usableDecision(decision, err) {
 			return decision, at.primaryLabel, nil
-		}
-	}
-
-	if at.fallbackClient == nil {
-		// Single-model trader: a slow failure still gets one retry — there is
-		// nothing else to spend the remaining budget on.
-		if !fast {
-			logger.Infof("⏱️ [%s] Primary model (%s) timed out after %v, retrying once",
-				at.name, at.primaryLabel, time.Since(start).Round(time.Second))
-			start = time.Now()
-			decision, err = kernel.GetFullDecisionWithStrategy(ctx, at.mcpClient, at.strategyEngine, "balanced")
 		}
 		if err == nil && !usableDecision(decision, err) {
 			err = unusableDecisionError(decision, "primary model")
