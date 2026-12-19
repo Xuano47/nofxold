@@ -129,7 +129,7 @@ export default function HeaderBar({
                   key={tab.page}
                   type="button"
                   onClick={() => handleNavClick(tab)}
-                  className={`text-xs font-medium px-3 py-1.5 rounded-md transition-colors ${
+                  className={`text-sm font-medium px-3.5 py-1.5 rounded-md transition-colors ${
                     isActive
                       ? 'text-[#111111] bg-[#F3F3F1] font-semibold'
                       : 'text-[#737373] hover:text-[#111111] hover:bg-[#FAFAF9]'
@@ -145,9 +145,9 @@ export default function HeaderBar({
             <button
               type="button"
               onClick={() => setCoffeeModalOpen(true)}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-md text-amber-800 bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300/90 hover:from-amber-100 hover:to-orange-100 hover:border-amber-400 transition-colors"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold px-3.5 py-1.5 rounded-md text-amber-800 bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300/90 hover:from-amber-100 hover:to-orange-100 hover:border-amber-400 transition-colors"
             >
-              <Coffee className="w-3.5 h-3.5 text-amber-600" />
+              <Coffee className="w-4 h-4 text-amber-600" />
               <span>
                 {pickLang(language, {
                   zh: '请喝咖啡',
