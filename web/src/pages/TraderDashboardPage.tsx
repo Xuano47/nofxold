@@ -796,10 +796,10 @@ export function TraderDashboardPage({
           )}
         </section>
 
-        {/* Layer 3: Analytical Workspace (Left 6/12) + AI Decision Timeline (Right 6/12) */}
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+        {/* Layer 3: Analytical Workspace (7fr) + AI Decision Timeline (6fr) */}
+        <div className="grid grid-cols-1 xl:grid-cols-[7fr_6fr] gap-4 items-start">
           {/* Left Workspace */}
-          <section className="xl:col-span-6 bg-white border border-[#E5E5E2] rounded-lg overflow-hidden">
+          <section className="min-w-0 bg-white border border-[#E5E5E2] rounded-lg overflow-hidden">
             <div className="px-5 border-b border-[#E5E5E2] flex items-center gap-6 text-[13px] overflow-x-auto">
               {(
                 [
@@ -846,7 +846,7 @@ export function TraderDashboardPage({
           </section>
 
           {/* Right AI Decision Timeline */}
-          <section className="xl:col-span-6 bg-white border border-[#E5E5E2] rounded-lg overflow-hidden flex flex-col xl:sticky xl:top-20">
+          <section className="min-w-0 bg-white border border-[#E5E5E2] rounded-lg overflow-hidden flex flex-col xl:sticky xl:top-20">
             <div className="px-5 py-3 border-b border-[#E5E5E2] flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-2">
                 <h2 className="text-[15px] font-semibold text-[#111111]">
