@@ -619,7 +619,7 @@ export function TraderDashboardPage({
                       <th className="py-2.5 px-3 text-right whitespace-nowrap">
                         {pickLang(language, { zh: '止盈 / 止损', en: 'TP / SL', ja: '利確 / 損切', ko: '익절 / 손절' })}
                       </th>
-                      <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                      <th className="py-2.5 px-3 text-center whitespace-nowrap">
                         {pickLang(language, { zh: '未实现盈亏 (ROE)', en: 'uPnL (ROE)', ja: '未実現損益 (ROE)', ko: '미실현 손익 (ROE)' })}
                       </th>
                       <th className="py-2.5 px-4 text-center whitespace-nowrap">{pickLang(language, { zh: '操作', en: 'Action', ja: '操作', ko: '작업' })}</th>
@@ -680,7 +680,7 @@ export function TraderDashboardPage({
                               </span>
                             </div>
                           </td>
-                          <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                          <td className="py-2.5 px-3 text-center whitespace-nowrap">
                             <div className={`font-semibold ${pnlPositive ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
                               {pnlPositive ? '+' : ''}
                               {pos.unrealized_pnl.toFixed(2)}
