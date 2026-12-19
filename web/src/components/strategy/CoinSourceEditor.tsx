@@ -408,7 +408,7 @@ export function CoinSourceEditor({
                             className={`px-1.5 py-0.5 rounded font-mono ${
                               inTopN
                                 ? 'bg-emerald-500/15 text-emerald-400'
-                                : 'bg-slate-500/15 text-nofx-text-muted'
+                                : 'bg-[#F5F5F3] text-[#737373]'
                             }`}
                           >
                             {inTopN
