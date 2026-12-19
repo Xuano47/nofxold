@@ -260,8 +260,8 @@ export function CoinSourceEditor({
                   onClick={() => handleLimitChange(preset)}
                   className={`px-2.5 py-1 rounded text-xs font-mono border transition-colors ${
                     exposureLimit === preset
-                      ? 'bg-nofx-gold text-black border-nofx-gold font-semibold'
-                      : 'bg-nofx-bg-lighter text-nofx-text border-nofx-gold/20 hover:border-nofx-gold/50'
+                      ? 'bg-[#111111] text-white border-[#111111] font-semibold'
+                      : 'bg-white text-[#111111] border-[#E5E5E2] hover:border-[#111111]'
                   }`}
                 >
                   {preset}
@@ -499,7 +499,7 @@ export function CoinSourceEditor({
               <button
                 type="button"
                 onClick={handleAddCoin}
-                className="px-4 py-2 rounded-lg flex items-center gap-2 transition-colors bg-nofx-gold text-black hover:bg-yellow-500"
+                className="px-4 py-2 rounded-md flex items-center gap-2 text-sm font-medium transition-colors bg-[#111111] text-white hover:bg-[#262626]"
               >
                 <Plus className="w-4 h-4" />
                 {pickLang(language, {
@@ -546,7 +546,7 @@ export function CoinSourceEditor({
                 <button
                   type="button"
                   onClick={() => handleRemoveExcludedCoin(coin)}
-                  className="ml-1 hover:text-white transition-colors"
+                  className="ml-1 hover:text-[#111111] transition-colors"
                 >
                   <X className="w-3 h-3" />
                 </button>
