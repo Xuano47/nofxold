@@ -275,39 +275,29 @@ body {
   color: #525252 !important;
 }
 
-/* Success / Error / Warning tint — aligned with light minimal theme */
-.nofx-toast[data-type='success'] {
+/* Success / Error / Warning tint — uniform light minimal style without heavy left border */
+.nofx-toast[data-type='success'],
+.nofx-toast[data-type='warning'],
+.nofx-toast[data-type='info'] {
   background: #FFFFFF !important;
-  border-color: #E5E5E2 !important;
-  border-left: 3px solid #15803D !important;
+  border: 1px solid #E5E5E2 !important;
 }
 
-.nofx-toast[data-type='success'] [data-icon] {
-  color: #15803D !important;
+.nofx-toast[data-type='success'] [data-icon],
+.nofx-toast[data-type='warning'] [data-icon],
+.nofx-toast[data-type='info'] [data-icon] {
+  color: #111111 !important;
 }
 
 .nofx-toast[data-type='error'] {
   background: #FFFFFF !important;
-  border-color: #FECACA !important;
-  border-left: 3px solid #B91C1C !important;
+  border: 1px solid #FECACA !important;
 }
 
 .nofx-toast[data-type='error'] [data-icon],
 .nofx-toast[data-type='error'] .sonner-title,
 .nofx-toast[data-type='error'] [data-title] {
   color: #B91C1C !important;
-}
-
-.nofx-toast[data-type='warning'],
-.nofx-toast[data-type='info'] {
-  background: #FFFFFF !important;
-  border-color: #E5E5E2 !important;
-  border-left: 3px solid #A16207 !important;
-}
-
-.nofx-toast[data-type='warning'] [data-icon],
-.nofx-toast[data-type='info'] [data-icon] {
-  color: #A16207 !important;
 }
 
 .nofx-toast .sonner-close-button,

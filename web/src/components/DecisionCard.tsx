@@ -257,12 +257,14 @@ function ActionCard({
 }
 
 export function DecisionCard({ decision, language, onSymbolClick }: DecisionCardProps) {
-  const [showCoT, setShowCoT] = useState(false)
-  const [showPrompts, setShowPrompts] = useState(false)
+  const [activePanel, setActivePanel] = useState<'cot' | 'prompts' | 'logs' | null>(
+    !decision.success && (decision.execution_log?.length ?? 0) > 0 ? 'logs' : null
+  )
   const [promptTab, setPromptTab] = useState<'user' | 'system'>(
     decision.input_prompt ? 'user' : 'system'
   )
-  const [showLogs, setShowLogs] = useState(!decision.success)
+  const togglePanel = (panel: 'cot' | 'prompts' | 'logs') =>
+    setActivePanel((prev) => (prev === panel ? null : panel))
 
   const copyToClipboard = async (text: string, label: string) => {
     try {
@@ -351,12 +353,12 @@ export function DecisionCard({ decision, language, onSymbolClick }: DecisionCard
           {decision.cot_trace && (
             <button
               type="button"
-              onClick={() => setShowCoT((v) => !v)}
+              onClick={() => togglePanel('cot')}
               className={`inline-flex items-center gap-1 transition-colors hover:text-[#111111] ${
-                showCoT ? 'text-[#111111] font-semibold' : ''
+                activePanel === 'cot' ? 'text-[#111111] font-semibold' : ''
               }`}
             >
-              {showCoT ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+              {activePanel === 'cot' ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
               <span>{t('aiThinking', language)}</span>
             </button>
           )}
@@ -364,9 +366,9 @@ export function DecisionCard({ decision, language, onSymbolClick }: DecisionCard
           {hasPrompts && (
             <button
               type="button"
-              onClick={() => setShowPrompts((v) => !v)}
+              onClick={() => togglePanel('prompts')}
               className={`inline-flex items-center gap-1 transition-colors hover:text-[#111111] ${
-                showPrompts ? 'text-[#111111] font-semibold' : ''
+                activePanel === 'prompts' ? 'text-[#111111] font-semibold' : ''
               }`}
             >
               <FileText className="w-3 h-3" />
@@ -377,9 +379,9 @@ export function DecisionCard({ decision, language, onSymbolClick }: DecisionCard
           {hasLogs && (
             <button
               type="button"
-              onClick={() => setShowLogs((v) => !v)}
+              onClick={() => togglePanel('logs')}
               className={`inline-flex items-center gap-1 transition-colors hover:text-[#111111] ${
-                showLogs ? 'text-[#111111] font-semibold' : ''
+                activePanel === 'logs' ? 'text-[#111111] font-semibold' : ''
               }`}
             >
               <Terminal className="w-3 h-3" />
@@ -390,14 +392,14 @@ export function DecisionCard({ decision, language, onSymbolClick }: DecisionCard
       )}
 
       {/* CoT Viewer */}
-      {showCoT && decision.cot_trace && (
+      {activePanel === 'cot' && decision.cot_trace && (
         <div className="mt-2.5 rounded-md p-3 bg-[#FAFAF9] border border-[#E5E5E2] text-[13px] font-mono text-[#262626] whitespace-pre-wrap max-h-80 overflow-y-auto leading-relaxed">
           {decision.cot_trace}
         </div>
       )}
 
       {/* Prompts Mini-Viewer */}
-      {showPrompts && hasPrompts && (
+      {activePanel === 'prompts' && hasPrompts && (
         <div className="mt-2.5 rounded-md border border-[#E5E5E2] bg-[#FAFAF9] overflow-hidden">
           <div className="px-3 py-1.5 border-b border-[#E5E5E2] flex items-center justify-between bg-white">
             <div className="flex items-center gap-3 text-xs">
@@ -459,7 +461,7 @@ export function DecisionCard({ decision, language, onSymbolClick }: DecisionCard
       )}
 
       {/* Execution Logs */}
-      {showLogs && hasLogs && (
+      {activePanel === 'logs' && hasLogs && (
         <div className="mt-2.5 rounded-md p-3 bg-[#FAFAF9] border border-[#E5E5E2] text-[13px] font-mono space-y-1 text-[#404040]">
           {decision.execution_log.map((log, index) => (
             <div key={`${log}-${index}`}>{log}</div>
