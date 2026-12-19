@@ -607,9 +607,9 @@ export function TraderDashboardPage({
               <div className="overflow-x-auto">
                 <table className="w-full text-[13px] font-mono tabular-nums">
                   <thead>
-                    <tr className="bg-[#FAFAF9] border-b border-[#E5E5E2] text-xs font-medium text-[#737373] uppercase tracking-wider">
+                    <tr className="bg-[#FAFAF9] border-b border-[#E5E5E2] text-xs font-medium text-[#737373] uppercase">
                       <th className="py-2.5 px-4 text-left whitespace-nowrap">{t('symbol', language)}</th>
-                      <th className="py-2.5 px-3 text-left whitespace-nowrap">{t('side', language)}</th>
+                      <th className="py-2.5 px-3 text-center whitespace-nowrap">{t('side', language)}</th>
                       <th className="py-2.5 px-3 text-right whitespace-nowrap">{pickLang(language, { zh: '数量', en: 'Qty', ja: '数量', ko: '수량' })}</th>
                       <th className="py-2.5 px-3 text-right whitespace-nowrap">{pickLang(language, { zh: '价值', en: 'Value', ja: '価値', ko: '가치' })}</th>
                       <th className="py-2.5 px-3 text-right whitespace-nowrap">{pickLang(language, { zh: '入场价', en: 'Entry', ja: 'エントリー', ko: '진입가' })}</th>
@@ -622,7 +622,7 @@ export function TraderDashboardPage({
                       <th className="py-2.5 px-3 text-right whitespace-nowrap">
                         {pickLang(language, { zh: '未实现盈亏 (ROE)', en: 'uPnL (ROE)', ja: '未実現損益 (ROE)', ko: '미실현 손익 (ROE)' })}
                       </th>
-                      <th className="py-2.5 px-4 text-right whitespace-nowrap">{pickLang(language, { zh: '操作', en: 'Action', ja: '操作', ko: '작업' })}</th>
+                      <th className="py-2.5 px-4 text-center whitespace-nowrap">{pickLang(language, { zh: '操作', en: 'Action', ja: '操作', ko: '작업' })}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -639,9 +639,9 @@ export function TraderDashboardPage({
                           <td className="py-2.5 px-4 font-semibold text-[#111111] whitespace-nowrap">
                             {pos.symbol}
                           </td>
-                          <td className="py-2.5 px-3 whitespace-nowrap">
+                          <td className="py-2.5 px-3 text-center whitespace-nowrap">
                             <span
-                              className={`px-2 py-0.5 rounded text-xs font-semibold uppercase border ${
+                              className={`inline-block px-2 py-0.5 rounded text-xs font-semibold uppercase border ${
                                 isLong
                                   ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
                                   : 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]'
@@ -690,7 +690,7 @@ export function TraderDashboardPage({
                               {roe.toFixed(2)}%
                             </div>
                           </td>
-                          <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                          <td className="py-2.5 px-4 text-center whitespace-nowrap">
                             <button
                               type="button"
                               onClick={(e) => {
