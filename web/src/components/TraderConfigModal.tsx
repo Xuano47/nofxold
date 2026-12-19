@@ -101,6 +101,7 @@ export function TraderConfigModal({
         ...traderData,
         strategy_id: traderData.strategy_id || '',
         fallback_ai_model: traderData.fallback_ai_model || '',
+        show_in_competition: traderData.show_in_competition ?? true,
       })
     } else if (!isEditMode) {
       setFormData({
