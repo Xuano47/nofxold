@@ -32,7 +32,9 @@ jobs:
       - name: 统一镜像名称为小写
         run: |
           REPO_NAME="${GITHUB_REPOSITORY,,}"
+          PKG_NAME="${GITHUB_REPOSITORY##*/}"
           echo "IMAGE=ghcr.io/${REPO_NAME}" >> $GITHUB_ENV
+          echo "PACKAGE_NAME=${PKG_NAME,,}" >> $GITHUB_ENV
 
       - name: 构建并推送单容器镜像（后端 + 前端）
         uses: docker/build-push-action@v5
@@ -45,3 +47,11 @@ jobs:
             ${{ env.IMAGE }}:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: 清理 GHCR 旧镜像（仅保留最近 3 个版本）
+        uses: actions/delete-package-versions@v5
+        with:
+          package-name: ${{ env.PACKAGE_NAME }}
+          package-type: container
+          min-versions-to-keep: 3
+          delete-only-untagged-versions: false
