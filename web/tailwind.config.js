@@ -8,24 +8,24 @@ export default {
     extend: {
       colors: {
         'nofx-gold': {
-          DEFAULT: '#2563EB', // Traditional Financial Royal Blue
-          dim: 'rgba(37, 99, 235, 0.08)',
-          glow: 'rgba(37, 99, 235, 0.2)',
-          highlight: '#3B82F6',
+          DEFAULT: '#111111',
+          dim: 'rgba(17, 17, 17, 0.06)',
+          glow: 'rgba(17, 17, 17, 0.12)',
+          highlight: '#262626',
         },
         'nofx-bg': {
-          DEFAULT: '#F1F3F6', // Traditional Financial Silver Gray Canvas
-          deeper: '#E2E8F0',  // Slate 200
-          lighter: '#FFFFFF', // Crisp White Card / Surface
+          DEFAULT: '#F7F7F5',
+          deeper: '#ECECE8',
+          lighter: '#FFFFFF',
         },
-        'nofx-accent': '#1D4ED8', // Institutional Deep Blue
+        'nofx-accent': '#111111',
         'nofx-text': {
-          DEFAULT: '#0F172A', // Slate 900
-          main: '#0F172A',
-          muted: '#64748B',  // Slate 500
+          DEFAULT: '#111111',
+          main: '#111111',
+          muted: '#737373',
         },
-        'nofx-success': '#16A34A',
-        'nofx-danger': '#DC2626',
+        'nofx-success': '#15803D',
+        'nofx-danger': '#B91C1C',
       },
       fontFamily: {
         sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],

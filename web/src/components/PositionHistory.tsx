@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import useSWR from 'swr'
+import { History } from 'lucide-react'
 import { api } from '../lib/api'
 import { useLanguage } from '../contexts/LanguageContext'
 import { t, pickLang, getDateLocale, type Language } from '../i18n/translations'
@@ -14,9 +15,10 @@ import type {
 
 interface PositionHistoryProps {
   traderId: string
+  view?: 'all' | 'trades' | 'analytics'
+  embedded?: boolean
 }
 
-// Format number with proper decimals (for large numbers)
 function formatNumber(value: number, decimals: number = 2): string {
   if (Math.abs(value) >= 1000000) {
     return (value / 1000000).toFixed(2) + 'M'
@@ -27,7 +29,6 @@ function formatNumber(value: number, decimals: number = 2): string {
   return value.toFixed(decimals)
 }
 
-// Format duration from minutes
 function formatDuration(minutes: number): string {
   if (!minutes || minutes <= 0) return '-'
   if (minutes < 60) return `${minutes.toFixed(0)}m`
@@ -35,7 +36,6 @@ function formatDuration(minutes: number): string {
   return `${(minutes / 1440).toFixed(1)}d`
 }
 
-// Format date
 function formatDate(dateStr: string, language: Language | string): string {
   if (!dateStr) return '-'
   const date = new Date(dateStr)
@@ -45,15 +45,15 @@ function formatDate(dateStr: string, language: Language | string): string {
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
+    hour12: false,
   })
 }
 
-// Stats Card Component with formula tooltip
-function StatCard({
+function MetricCell({
   title,
   value,
   suffix,
-  color,
+  colorClass = 'text-[#111111]',
   subtitle,
   metricKey,
   language = 'en',
@@ -61,42 +61,23 @@ function StatCard({
   title: string
   value: string | number
   suffix?: string
-  color?: string
+  colorClass?: string
   subtitle?: string
   metricKey?: string
   language?: string
 }) {
   return (
-    <div
-      className="rounded-lg p-4 transition-all duration-200 bg-white"
-      style={{
-        border: '1px solid #E2E8F0',
-        boxShadow: 'var(--shadow-sm)',
-      }}
-    >
-      <div className="flex items-center gap-1.5 mb-2">
-        <span className="text-xs font-medium" style={{ color: '#64748B' }}>
-          {title}
-        </span>
-        {metricKey && (
-          <MetricTooltip metricKey={metricKey} language={language} size={12} />
-        )}
+    <div className="p-3.5 border-r border-b border-[#ECECE8] bg-white">
+      <div className="flex items-center gap-1.5 mb-1.5">
+        <span className="text-xs font-medium text-[#737373] truncate">{title}</span>
+        {metricKey && <MetricTooltip metricKey={metricKey} language={language} size={13} />}
       </div>
-      <div className="flex items-baseline gap-1">
-        <span
-          className="text-xl font-bold font-mono"
-          style={{ color: color || '#0F172A' }}
-        >
-          {value}
-        </span>
-        {suffix && (
-          <span className="text-sm" style={{ color: '#64748B' }}>
-            {suffix}
-          </span>
-        )}
+      <div className="flex items-baseline gap-1 font-mono tabular-nums">
+        <span className={`text-xl font-semibold ${colorClass}`}>{value}</span>
+        {suffix && <span className="text-xs text-[#737373]">{suffix}</span>}
       </div>
       {subtitle && (
-        <div className="text-xs mt-1" style={{ color: '#64748B' }}>
+        <div className="text-xs text-[#737373] mt-1 font-mono tabular-nums truncate">
           {subtitle}
         </div>
       )}
@@ -104,117 +85,80 @@ function StatCard({
   )
 }
 
-// Symbol Stats Row
 function SymbolStatsRow({ stat }: { stat: SymbolStats }) {
-  const totalPnl = stat.total_pnl || 0
+  const netPnl = stat.net_pnl !== undefined ? stat.net_pnl : (stat.total_pnl || 0) - (stat.total_fee || 0)
   const winRate = stat.win_rate || 0
-  const pnlColor = totalPnl >= 0 ? '#16A34A' : '#DC2626'
-  const winRateColor =
-    winRate >= 60 ? '#16A34A' : winRate >= 40 ? '#2563EB' : '#DC2626'
+  const pnlColorClass = netPnl >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'
+  const winRateColorClass =
+    winRate >= 60 ? 'text-[#15803D]' : winRate >= 40 ? 'text-[#111111]' : 'text-[#B91C1C]'
 
   return (
-    <div
-      className="flex items-center justify-between p-3 rounded-lg transition-all duration-200 hover:bg-slate-50"
-      style={{ borderBottom: '1px solid #E2E8F0' }}
-    >
+    <div className="flex items-center justify-between px-4 py-2.5 border-b border-[#ECECE8] last:border-b-0 hover:bg-[#FAFAF9] transition-colors">
       <div className="flex items-center gap-3">
-        <span className="font-mono font-semibold" style={{ color: '#0F172A' }}>
+        <span className="font-mono font-semibold text-[13px] text-[#111111]">
           {(stat.symbol || '').replace('USDT', '')}
         </span>
-        <span className="text-xs" style={{ color: '#64748B' }}>
+        <span className="text-xs font-mono tabular-nums text-[#737373]">
           {stat.total_trades || 0} trades
         </span>
       </div>
-      <div className="flex items-center gap-6">
+      <div className="flex items-center gap-6 font-mono tabular-nums text-[13px]">
         <div className="text-right">
-          <div className="text-xs" style={{ color: '#64748B' }}>
-            Win Rate
-          </div>
-          <div className="font-mono font-semibold" style={{ color: winRateColor }}>
-            {winRate.toFixed(1)}%
-          </div>
+          <span className="text-xs text-[#8A8A86] mr-2 uppercase">WR</span>
+          <span className={`font-semibold ${winRateColorClass}`}>{winRate.toFixed(1)}%</span>
         </div>
-        <div className="text-right min-w-[80px]">
-          <div className="text-xs" style={{ color: '#64748B' }}>
-            P&L
-          </div>
-          <div className="font-mono font-semibold" style={{ color: pnlColor }}>
-            {totalPnl >= 0 ? '+' : ''}
-            {formatNumber(totalPnl)}
-          </div>
+        <div className="text-right min-w-[78px]">
+          <span className={`font-semibold ${pnlColorClass}`}>
+            {netPnl >= 0 ? '+' : ''}
+            {formatNumber(netPnl)}
+          </span>
         </div>
       </div>
     </div>
   )
 }
 
-// Direction Stats Card
 function DirectionStatsCard({ stat, language }: { stat: DirectionStats; language: Language }) {
   const isLong = (stat.side || '').toLowerCase() === 'long'
-  const iconColor = isLong ? '#16A34A' : '#DC2626'
-  const totalPnl = stat.total_pnl || 0
+  const sideBadgeClass = isLong
+    ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
+    : 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]'
+  const netPnl = stat.net_pnl !== undefined ? stat.net_pnl : (stat.total_pnl || 0) - (stat.total_fee || 0)
   const winRate = stat.win_rate || 0
   const tradeCount = stat.trade_count || 0
   const avgPnl = stat.avg_pnl || 0
-  const pnlColor = totalPnl >= 0 ? '#16A34A' : '#DC2626'
 
   return (
-    <div
-      className="rounded-lg p-4 bg-white"
-      style={{
-        border: '1px solid #E2E8F0',
-        boxShadow: 'var(--shadow-sm)',
-      }}
-    >
-      <div className="flex items-center gap-2 mb-3">
-        <span
-          className="font-bold uppercase text-sm"
-          style={{ color: iconColor }}
-        >
+    <div className="rounded-md border border-[#E5E5E2] bg-[#FAFAF9]/60 p-4">
+      <div className="flex items-center justify-between mb-3">
+        <span className={`px-2 py-0.5 rounded text-xs font-mono font-semibold uppercase border ${sideBadgeClass}`}>
           {stat.side || 'Unknown'}
         </span>
+        <span className="text-xs font-mono tabular-nums text-[#737373]">
+          {tradeCount} {t('positionHistory.trades', language)}
+        </span>
       </div>
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-3 gap-4 font-mono tabular-nums">
         <div>
-          <div className="text-xs mb-1 font-medium" style={{ color: '#64748B' }}>
-            {t('positionHistory.trades', language)}
-          </div>
-          <div className="font-mono font-semibold" style={{ color: '#0F172A' }}>
-            {tradeCount}
-          </div>
-        </div>
-        <div>
-          <div className="text-xs mb-1 font-medium" style={{ color: '#64748B' }}>
-            {t('positionHistory.winRate', language)}
-          </div>
+          <div className="text-xs text-[#737373] mb-0.5">{t('positionHistory.winRate', language)}</div>
           <div
-            className="font-mono font-semibold"
-            style={{
-              color:
-                winRate >= 60
-                  ? '#16A34A'
-                  : winRate >= 40
-                    ? '#2563EB'
-                    : '#DC2626',
-            }}
+            className={`text-[15px] font-semibold ${
+              winRate >= 60 ? 'text-[#15803D]' : winRate >= 40 ? 'text-[#111111]' : 'text-[#B91C1C]'
+            }`}
           >
             {winRate.toFixed(1)}%
           </div>
         </div>
         <div>
-          <div className="text-xs mb-1 font-medium" style={{ color: '#64748B' }}>
-            {t('positionHistory.totalPnL', language)}
-          </div>
-          <div className="font-mono font-semibold" style={{ color: pnlColor }}>
-            {totalPnl >= 0 ? '+' : ''}
-            {formatNumber(totalPnl)}
+          <div className="text-xs text-[#737373] mb-0.5">{t('positionHistory.netPnL', language)}</div>
+          <div className={`text-[15px] font-semibold ${netPnl >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
+            {netPnl >= 0 ? '+' : ''}
+            {formatNumber(netPnl)}
           </div>
         </div>
         <div>
-          <div className="text-xs mb-1 font-medium" style={{ color: '#64748B' }}>
-            {t('positionHistory.avgPnL', language)}
-          </div>
-          <div className="font-mono font-semibold" style={{ color: avgPnl >= 0 ? '#16A34A' : '#DC2626' }}>
+          <div className="text-xs text-[#737373] mb-0.5">{t('positionHistory.avgPnL', language)}</div>
+          <div className={`text-[15px] font-semibold ${avgPnl >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
             {avgPnl >= 0 ? '+' : ''}
             {formatNumber(avgPnl)}
           </div>
@@ -224,124 +168,100 @@ function DirectionStatsCard({ stat, language }: { stat: DirectionStats; language
   )
 }
 
-// Position Row Component
-function PositionRow({ position }: { position: HistoricalPosition }) {
-  const { language } = useLanguage()
+function PositionRow({ position, language }: { position: HistoricalPosition; language: Language }) {
   const side = position.side || ''
   const isLong = side.toUpperCase() === 'LONG'
   const realizedPnl = position.realized_pnl || 0
-  const isProfitable = realizedPnl >= 0
-  const sideColor = isLong ? '#16A34A' : '#DC2626'
-  const pnlColor = isProfitable ? '#16A34A' : '#DC2626'
+  const fee = position.fee || 0
+  const netPnl = realizedPnl - fee
+  const isNetProfitable = netPnl >= 0
 
-  // Calculate holding time
+  const sideBadgeClass = isLong
+    ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
+    : 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]'
+
   const entryTime = position.entry_time ? new Date(position.entry_time).getTime() : 0
   const exitTime = position.exit_time ? new Date(position.exit_time).getTime() : 0
   const holdingMinutes = entryTime && exitTime && exitTime > entryTime ? (exitTime - entryTime) / 60000 : 0
 
-  // Calculate PnL percentage based on entry price
   const entryPrice = position.entry_price || 0
   const exitPrice = position.exit_price || 0
   let pnlPct = 0
   if (entryPrice > 0) {
-    if (isLong) {
-      pnlPct = ((exitPrice - entryPrice) / entryPrice) * 100
-    } else {
-      pnlPct = ((entryPrice - exitPrice) / entryPrice) * 100
-    }
+    pnlPct = isLong
+      ? ((exitPrice - entryPrice) / entryPrice) * 100
+      : ((entryPrice - exitPrice) / entryPrice) * 100
   }
 
-  // Use entry_quantity for display (original position size)
   const displayQty = position.entry_quantity || position.quantity || 0
 
   return (
-    <tr
-      className="transition-all duration-200 hover:bg-slate-50"
-      style={{ borderBottom: '1px solid #E2E8F0' }}
-    >
-      {/* Symbol */}
-      <td className="py-3 px-4">
+    <tr className="border-b border-[#ECECE8] last:border-b-0 hover:bg-[#FAFAF9] transition-colors font-mono tabular-nums text-[13px]">
+      <td className="py-2.5 px-4 whitespace-nowrap">
         <div className="flex items-center gap-2">
-          <span className="font-mono font-semibold" style={{ color: '#0F172A' }}>
+          <span className="font-semibold text-[#111111]">
             {(position.symbol || '').replace('USDT', '')}
           </span>
-          <span
-            className="px-2 py-0.5 rounded text-xs font-semibold uppercase"
-            style={{
-              background: `${sideColor}15`,
-              color: sideColor,
-              border: `1px solid ${sideColor}30`,
-            }}
-          >
+          <span className={`px-1.5 py-0.5 rounded text-xs font-semibold uppercase border ${sideBadgeClass}`}>
             {side}
           </span>
         </div>
       </td>
-
-      {/* Entry Price */}
-      <td className="py-3 px-4 text-right font-mono" style={{ color: '#0F172A' }}>
+      <td className="py-2.5 px-3 text-right text-[#262626] whitespace-nowrap">
         {formatPrice(entryPrice)}
       </td>
-
-      {/* Exit Price */}
-      <td className="py-3 px-4 text-right font-mono" style={{ color: '#0F172A' }}>
+      <td className="py-2.5 px-3 text-right text-[#262626] whitespace-nowrap">
         {formatPrice(exitPrice)}
       </td>
-
-      {/* Quantity */}
-      <td className="py-3 px-4 text-right font-mono" style={{ color: '#64748B' }}>
+      <td className="py-2.5 px-3 text-right text-[#737373] whitespace-nowrap">
         {formatQuantity(displayQty)}
       </td>
-
-      {/* Position Value (Entry Price * Quantity) */}
-      <td className="py-3 px-4 text-right font-mono" style={{ color: '#0F172A' }}>
+      <td className="py-2.5 px-3 text-right text-[#262626] whitespace-nowrap">
         {formatNumber(entryPrice * displayQty)}
       </td>
-
-      {/* P&L */}
-      <td className="py-3 px-4 text-right">
-        <div className="font-mono font-semibold" style={{ color: pnlColor }}>
-          {isProfitable ? '+' : ''}
-          {formatNumber(realizedPnl)}
+      <td className="py-2.5 px-3 text-right whitespace-nowrap">
+        <div className={`font-semibold ${isNetProfitable ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
+          {isNetProfitable ? '+' : ''}
+          {formatNumber(netPnl)}
         </div>
-        <div className="text-xs" style={{ color: pnlColor }}>
+        <div className="text-xs text-[#737373]">
           {pnlPct >= 0 ? '+' : ''}
-          {pnlPct.toFixed(2)}%
+          {pnlPct.toFixed(2)}% ({t('positionHistory.gross', language)} {realizedPnl >= 0 ? '+' : ''}
+          {formatNumber(realizedPnl)})
         </div>
       </td>
-
-      {/* Fee - show more precision for small fees */}
-      <td className="py-3 px-4 text-right font-mono text-xs" style={{ color: '#64748B' }}>
-        -{((position.fee || 0) < 0.01 && (position.fee || 0) > 0)
-          ? (position.fee || 0).toFixed(4)
-          : (position.fee || 0).toFixed(2)}
+      <td className="py-2.5 px-3 text-right text-[#737373] whitespace-nowrap">
+        -{(fee < 0.01 && fee > 0) ? fee.toFixed(4) : fee.toFixed(2)}
       </td>
-
-      {/* Duration */}
-      <td className="py-3 px-4 text-center text-sm" style={{ color: '#64748B' }}>
+      <td className="py-2.5 px-3 text-center text-[#737373] whitespace-nowrap">
         {formatDuration(holdingMinutes)}
       </td>
-
-      {/* Exit Time */}
-      <td className="py-3 px-4 text-right text-xs" style={{ color: '#64748B' }}>
+      <td className="py-2.5 px-4 text-right text-xs text-[#737373] whitespace-nowrap">
         {formatDate(position.exit_time, language)}
       </td>
     </tr>
   )
 }
 
-export function PositionHistory({ traderId }: PositionHistoryProps) {
+export function PositionHistory({
+  traderId,
+  view = 'all',
+  embedded = false,
+}: PositionHistoryProps) {
   const { language } = useLanguage()
 
-  // Pagination state
   const [pageSize, setPageSize] = useState<number>(20)
   const [currentPage, setCurrentPage] = useState<number>(1)
-
-  // Filter state
   const [filterSymbol, setFilterSymbol] = useState<string>('all')
   const [filterSide, setFilterSide] = useState<string>('all')
   const [sortBy, setSortBy] = useState<'time' | 'pnl' | 'pnl_pct'>('time')
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
+
+  useEffect(() => {
+    setCurrentPage(1)
+    setFilterSymbol('all')
+    setFilterSide('all')
+  }, [traderId])
 
   const { data, error: swrError, isLoading } = useSWR<PositionHistoryResponse>(
     traderId ? ['position-history', traderId, pageSize] : null,
@@ -364,17 +284,14 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
       : 'Failed to load history'
     : null
 
-  // Get unique symbols for filter
   const uniqueSymbols = useMemo(() => {
     const symbols = new Set(positions.map((p) => p.symbol))
     return Array.from(symbols).sort()
   }, [positions])
 
-  // Filtered and sorted positions (before pagination)
   const filteredAndSortedPositions = useMemo(() => {
     let result = [...positions]
 
-    // Apply filters
     if (filterSymbol !== 'all') {
       result = result.filter((p) => p.symbol === filterSymbol)
     }
@@ -384,7 +301,6 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
       )
     }
 
-    // Apply sorting
     result.sort((a, b) => {
       let comparison = 0
       switch (sortBy) {
@@ -392,9 +308,12 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
           comparison =
             new Date(a.exit_time || 0).getTime() - new Date(b.exit_time || 0).getTime()
           break
-        case 'pnl':
-          comparison = (a.realized_pnl || 0) - (b.realized_pnl || 0)
+        case 'pnl': {
+          const aNet = (a.realized_pnl || 0) - (a.fee || 0)
+          const bNet = (b.realized_pnl || 0) - (b.fee || 0)
+          comparison = aNet - bNet
           break
+        }
         case 'pnl_pct': {
           const calcPct = (p: HistoricalPosition) => {
             const entry = p.entry_price || 0
@@ -414,25 +333,18 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
     return result
   }, [positions, filterSymbol, filterSide, sortBy, sortOrder])
 
-  // Pagination calculations
   const totalFilteredCount = filteredAndSortedPositions.length
   const totalPages = Math.ceil(totalFilteredCount / pageSize)
 
-  // Reset to page 1 when filters change
   useEffect(() => {
     setCurrentPage(1)
   }, [filterSymbol, filterSide, sortBy, sortOrder, pageSize])
 
-  // Paginated positions (for display)
   const paginatedPositions = useMemo(() => {
     const startIndex = (currentPage - 1) * pageSize
     return filteredAndSortedPositions.slice(startIndex, startIndex + pageSize)
   }, [filteredAndSortedPositions, currentPage, pageSize])
 
-  // For backwards compatibility, keep filteredPositions as the paginated result
-  const filteredPositions = paginatedPositions
-
-  // Calculate profit/loss ratio (avg win / avg loss)
   const profitLossRatio = useMemo(() => {
     if (!stats) return 0
     const avgWin = stats.avg_win || 0
@@ -443,462 +355,379 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
 
   if (loading) {
     return (
-      <div
-        className="flex items-center justify-center p-12"
-        style={{ color: '#64748B' }}
-      >
-        <div className="animate-spin mr-3">
-          <svg className="w-6 h-6 text-blue-600" fill="none" viewBox="0 0 24 24">
-            <circle
-              className="opacity-25"
-              cx="12"
-              cy="12"
-              r="10"
-              stroke="currentColor"
-              strokeWidth="4"
-            />
-            <path
-              className="opacity-75"
-              fill="currentColor"
-              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-            />
-          </svg>
-        </div>
-        {t('positionHistory.loading', language)}
+      <div className="p-8 space-y-3 animate-pulse">
+        <div className="h-4 w-40 bg-[#ECECE8] rounded" />
+        <div className="h-24 w-full bg-[#F5F5F3] rounded" />
+        <div className="h-40 w-full bg-[#F5F5F3] rounded" />
       </div>
     )
   }
 
   if (error) {
     return (
-      <div
-        className="rounded-lg p-6 text-center"
-        style={{
-          background: 'rgba(220, 38, 38, 0.08)',
-          border: '1px solid rgba(220, 38, 38, 0.25)',
-          color: '#DC2626',
-        }}
-      >
-        {error}
+      <div className="p-5">
+        <div className="rounded-md p-4 bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#B91C1C] text-center">
+          {error}
+        </div>
       </div>
     )
   }
 
   if (positions.length === 0) {
     return (
-      <div
-        className="rounded-xl p-12 text-center bg-white"
-        style={{
-          border: '1px solid #E2E8F0',
-          boxShadow: 'var(--shadow-sm)',
-        }}
-      >
-        <div className="text-4xl mb-4">📊</div>
-        <div className="text-lg font-semibold mb-2" style={{ color: '#0F172A' }}>
+      <div className={embedded ? 'py-16 px-6 text-center' : 'rounded-lg border border-[#E5E5E2] bg-white p-12 text-center'}>
+        <History className="w-6 h-6 text-[#A3A3A0] mx-auto mb-2.5" />
+        <div className="text-sm font-medium text-[#111111]">
           {t('positionHistory.noHistory', language)}
         </div>
-        <div style={{ color: '#64748B' }}>
+        <div className="text-xs text-[#737373] mt-1">
           {t('positionHistory.noHistoryDesc', language)}
         </div>
       </div>
     )
   }
 
+  const netPnlTotal = stats
+    ? (stats.net_pnl !== undefined ? stats.net_pnl : (stats.total_pnl || 0) - (stats.total_fee || 0))
+    : 0
+
+  const filteredNet = filteredAndSortedPositions.reduce(
+    (sum, p) => sum + ((p.realized_pnl || 0) - (p.fee || 0)),
+    0
+  )
+  const filteredGross = filteredAndSortedPositions.reduce(
+    (sum, p) => sum + (p.realized_pnl || 0),
+    0
+  )
+  const filteredFee = filteredAndSortedPositions.reduce(
+    (sum, p) => sum + (p.fee || 0),
+    0
+  )
+
+  const showAnalytics = view === 'all' || view === 'analytics'
+  const showTrades = view === 'all' || view === 'trades'
+
   return (
-    <div className="space-y-6">
-      {/* Overall Stats - Row 1: Core Metrics */}
-      {stats && (
-        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4">
-          <StatCard
-            title={t('positionHistory.totalTrades', language)}
-            value={stats.total_trades || 0}
-            subtitle={t('positionHistory.winLoss', language, { win: stats.win_trades || 0, loss: stats.loss_trades || 0 })}
-            language={language}
-          />
-          <StatCard
-            title={t('positionHistory.winRate', language)}
-            value={(stats.win_rate || 0).toFixed(1)}
-            suffix="%"
-            color={
-              (stats.win_rate || 0) >= 60
-                ? '#16A34A'
-                : (stats.win_rate || 0) >= 40
-                  ? '#2563EB'
-                  : '#DC2626'
-            }
-            metricKey="win_rate"
-            language={language}
-          />
-          <StatCard
-            title={t('positionHistory.totalPnL', language)}
-            value={((stats.total_pnl || 0) >= 0 ? '+' : '') + formatNumber(stats.total_pnl || 0)}
-            color={(stats.total_pnl || 0) >= 0 ? '#16A34A' : '#DC2626'}
-            subtitle={`${t('positionHistory.fee', language)}: -${formatNumber(stats.total_fee || 0)}`}
-            metricKey="total_return"
-            language={language}
-          />
-          <StatCard
-            title={t('positionHistory.profitFactor', language)}
-            value={(stats.profit_factor || 0).toFixed(2)}
-            color={(stats.profit_factor || 0) >= 1.5 ? '#16A34A' : (stats.profit_factor || 0) >= 1 ? '#2563EB' : '#DC2626'}
-            subtitle={t('positionHistory.profitFactorDesc', language)}
-            metricKey="profit_factor"
-            language={language}
-          />
-          <StatCard
-            title={t('positionHistory.plRatio', language)}
-            value={profitLossRatio === Infinity ? '∞' : profitLossRatio.toFixed(2)}
-            color={profitLossRatio >= 1.5 ? '#16A34A' : profitLossRatio >= 1 ? '#2563EB' : '#DC2626'}
-            subtitle={t('positionHistory.plRatioDesc', language)}
-            metricKey="expectancy"
-            language={language}
-          />
-        </div>
-      )}
+    <div className={embedded ? '' : 'space-y-5'}>
+      {/* Analytics Section */}
+      {showAnalytics && (
+        <div className={embedded ? 'p-5 space-y-5' : 'space-y-5'}>
+          {stats && (
+            <div className="border border-[#E5E5E2] rounded-md overflow-hidden bg-white">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 -mr-px -mb-px">
+                <MetricCell
+                  title={t('positionHistory.totalTrades', language)}
+                  value={stats.total_trades || 0}
+                  subtitle={t('positionHistory.winLoss', language, {
+                    win: stats.win_trades || 0,
+                    loss: stats.loss_trades || 0,
+                  })}
+                  language={language}
+                />
+                <MetricCell
+                  title={t('positionHistory.winRate', language)}
+                  value={(stats.win_rate || 0).toFixed(1)}
+                  suffix="%"
+                  colorClass={
+                    (stats.win_rate || 0) >= 60
+                      ? 'text-[#15803D]'
+                      : (stats.win_rate || 0) >= 40
+                        ? 'text-[#111111]'
+                        : 'text-[#B91C1C]'
+                  }
+                  subtitle={t('positionHistory.winRateDesc', language)}
+                  metricKey="win_rate"
+                  language={language}
+                />
+                <MetricCell
+                  title={t('positionHistory.netPnL', language)}
+                  value={(netPnlTotal >= 0 ? '+' : '') + formatNumber(netPnlTotal)}
+                  colorClass={netPnlTotal >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'}
+                  subtitle={`${t('positionHistory.gross', language)}: ${(stats.total_pnl || 0) >= 0 ? '+' : ''}${formatNumber(stats.total_pnl || 0)} | ${t('positionHistory.fee', language)}: -${formatNumber(stats.total_fee || 0)}`}
+                  metricKey="total_return"
+                  language={language}
+                />
+                <MetricCell
+                  title={t('positionHistory.profitFactor', language)}
+                  value={(stats.profit_factor || 0).toFixed(2)}
+                  colorClass={
+                    (stats.profit_factor || 0) >= 1.5
+                      ? 'text-[#15803D]'
+                      : (stats.profit_factor || 0) >= 1
+                        ? 'text-[#111111]'
+                        : 'text-[#B91C1C]'
+                  }
+                  subtitle={t('positionHistory.profitFactorDesc', language)}
+                  metricKey="profit_factor"
+                  language={language}
+                />
+                <MetricCell
+                  title={t('positionHistory.plRatio', language)}
+                  value={profitLossRatio === Infinity ? '∞' : profitLossRatio.toFixed(2)}
+                  colorClass={
+                    profitLossRatio >= 1.5
+                      ? 'text-[#15803D]'
+                      : profitLossRatio >= 1
+                        ? 'text-[#111111]'
+                        : 'text-[#B91C1C]'
+                  }
+                  subtitle={t('positionHistory.plRatioDesc', language)}
+                  metricKey="expectancy"
+                  language={language}
+                />
+                <MetricCell
+                  title={t('positionHistory.sharpeRatio', language)}
+                  value={(stats.sharpe_ratio || 0).toFixed(2)}
+                  colorClass={
+                    (stats.sharpe_ratio || 0) >= 1
+                      ? 'text-[#15803D]'
+                      : (stats.sharpe_ratio || 0) >= 0
+                        ? 'text-[#111111]'
+                        : 'text-[#B91C1C]'
+                  }
+                  subtitle={t('positionHistory.sharpeRatioDesc', language)}
+                  metricKey="sharpe_ratio"
+                  language={language}
+                />
+                <MetricCell
+                  title={t('positionHistory.maxDrawdown', language)}
+                  value={(stats.max_drawdown_pct || 0).toFixed(1)}
+                  suffix="%"
+                  colorClass={
+                    (stats.max_drawdown_pct || 0) <= 10
+                      ? 'text-[#15803D]'
+                      : (stats.max_drawdown_pct || 0) <= 20
+                        ? 'text-[#111111]'
+                        : 'text-[#B91C1C]'
+                  }
+                  metricKey="max_drawdown"
+                  language={language}
+                />
+                <MetricCell
+                  title={t('positionHistory.avgWin', language)}
+                  value={'+' + formatNumber(stats.avg_win || 0)}
+                  colorClass="text-[#15803D]"
+                  metricKey="avg_trade_pnl"
+                  language={language}
+                />
+                <MetricCell
+                  title={t('positionHistory.avgLoss', language)}
+                  value={'-' + formatNumber(stats.avg_loss || 0)}
+                  colorClass="text-[#B91C1C]"
+                  language={language}
+                />
+                <MetricCell
+                  title={t('positionHistory.grossPnL', language)}
+                  value={((stats.total_pnl || 0) >= 0 ? '+' : '') + formatNumber(stats.total_pnl || 0)}
+                  colorClass={(stats.total_pnl || 0) >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'}
+                  subtitle={`${t('positionHistory.fee', language)}: -${formatNumber(stats.total_fee || 0)}`}
+                  language={language}
+                />
+              </div>
+            </div>
+          )}
 
-      {/* Overall Stats - Row 2: Advanced Metrics */}
-      {stats && (
-        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4">
-          <StatCard
-            title={t('positionHistory.sharpeRatio', language)}
-            value={(stats.sharpe_ratio || 0).toFixed(2)}
-            color={(stats.sharpe_ratio || 0) >= 1 ? '#16A34A' : (stats.sharpe_ratio || 0) >= 0 ? '#2563EB' : '#DC2626'}
-            subtitle={t('positionHistory.sharpeRatioDesc', language)}
-            metricKey="sharpe_ratio"
-            language={language}
-          />
-          <StatCard
-            title={t('positionHistory.maxDrawdown', language)}
-            value={(stats.max_drawdown_pct || 0).toFixed(1)}
-            suffix="%"
-            color={(stats.max_drawdown_pct || 0) <= 10 ? '#16A34A' : (stats.max_drawdown_pct || 0) <= 20 ? '#2563EB' : '#DC2626'}
-            metricKey="max_drawdown"
-            language={language}
-          />
-          <StatCard
-            title={t('positionHistory.avgWin', language)}
-            value={'+' + formatNumber(stats.avg_win || 0)}
-            color="#16A34A"
-            metricKey="avg_trade_pnl"
-            language={language}
-          />
-          <StatCard
-            title={t('positionHistory.avgLoss', language)}
-            value={'-' + formatNumber(stats.avg_loss || 0)}
-            color="#DC2626"
-            language={language}
-          />
-          <StatCard
-            title={t('positionHistory.netPnL', language)}
-            value={((stats.total_pnl || 0) - (stats.total_fee || 0) >= 0 ? '+' : '') + formatNumber((stats.total_pnl || 0) - (stats.total_fee || 0))}
-            color={(stats.total_pnl || 0) - (stats.total_fee || 0) >= 0 ? '#16A34A' : '#DC2626'}
-            subtitle={t('positionHistory.netPnLDesc', language)}
-            language={language}
-          />
-        </div>
-      )}
-
-      {/* Direction Stats */}
-      {directionStats.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {directionStats.map((stat) => (
-            <DirectionStatsCard key={stat.side} stat={stat} language={language} />
-          ))}
-        </div>
-      )}
-
-      {/* Symbol Performance */}
-      {symbolStats.length > 0 && (
-        <div
-          className="rounded-xl p-5 bg-white"
-          style={{
-            border: '1px solid #E2E8F0',
-            boxShadow: 'var(--shadow-sm)',
-          }}
-        >
-          <div className="flex items-center gap-2 mb-4">
-            <span className="font-semibold text-base" style={{ color: '#0F172A' }}>
-              {t('positionHistory.symbolPerformance', language)}
-            </span>
-          </div>
-          <div className="space-y-1">
-            {symbolStats.slice(0, 10).map((stat) => (
-              <SymbolStatsRow key={stat.symbol} stat={stat} />
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Position List */}
-      <div
-        className="rounded-xl overflow-hidden bg-white"
-        style={{
-          border: '1px solid #E2E8F0',
-          boxShadow: 'var(--shadow-sm)',
-        }}
-      >
-        {/* Filters */}
-        <div
-          className="flex flex-wrap items-center gap-4 p-4"
-          style={{ borderBottom: '1px solid #E2E8F0' }}
-        >
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-medium" style={{ color: '#64748B' }}>
-              {t('positionHistory.symbol', language)}:
-            </span>
-            <select
-              value={filterSymbol}
-              onChange={(e) => setFilterSymbol(e.target.value)}
-              className="rounded-lg px-3 py-1.5 text-sm"
-              style={{
-                background: '#F8FAFC',
-                border: '1px solid #E2E8F0',
-                color: '#0F172A',
-              }}
-            >
-              <option value="all">{t('positionHistory.allSymbols', language)}</option>
-              {uniqueSymbols.map((symbol) => (
-                <option key={symbol} value={symbol}>
-                  {(symbol || '').replace('USDT', '')}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-medium" style={{ color: '#64748B' }}>
-              {t('positionHistory.side', language)}:
-            </span>
-            <div className="flex rounded-lg overflow-hidden" style={{ border: '1px solid #E2E8F0' }}>
-              {['all', 'LONG', 'SHORT'].map((side) => (
-                <button
-                  key={side}
-                  onClick={() => setFilterSide(side)}
-                  className="px-3 py-1.5 text-sm capitalize transition-colors"
-                  style={{
-                    background: filterSide === side ? '#2563EB' : '#FFFFFF',
-                    color: filterSide === side ? '#FFFFFF' : '#64748B',
-                  }}
-                >
-                  {side === 'all' ? t('positionHistory.all', language) : side}
-                </button>
+          {directionStats.length > 0 && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {directionStats.map((stat) => (
+                <DirectionStatsCard key={stat.side} stat={stat} language={language} />
               ))}
             </div>
-          </div>
+          )}
 
-          <div className="flex items-center gap-2 ml-auto">
-            <span className="text-sm font-medium" style={{ color: '#64748B' }}>
-              {t('positionHistory.sort', language)}:
-            </span>
-            <select
-              value={`${sortBy}-${sortOrder}`}
-              onChange={(e) => {
-                const [by, order] = e.target.value.split('-') as [
-                  'time' | 'pnl' | 'pnl_pct',
-                  'asc' | 'desc',
-                ]
-                setSortBy(by)
-                setSortOrder(order)
-              }}
-              className="rounded-lg px-3 py-1.5 text-sm"
-              style={{
-                background: '#F8FAFC',
-                border: '1px solid #E2E8F0',
-                color: '#0F172A',
-              }}
-            >
-              <option value="time-desc">{t('positionHistory.latestFirst', language)}</option>
-              <option value="time-asc">{t('positionHistory.oldestFirst', language)}</option>
-              <option value="pnl-desc">{t('positionHistory.highestPnL', language)}</option>
-              <option value="pnl-asc">{t('positionHistory.lowestPnL', language)}</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Table */}
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>
-                <th
-                  className="py-3 px-4 text-left text-xs font-semibold uppercase tracking-wider"
-                  style={{ color: '#64748B' }}
-                >
-                  {t('positionHistory.symbol', language)}
-                </th>
-                <th
-                  className="py-3 px-4 text-right text-xs font-semibold uppercase tracking-wider"
-                  style={{ color: '#64748B' }}
-                >
-                  {t('positionHistory.entry', language)}
-                </th>
-                <th
-                  className="py-3 px-4 text-right text-xs font-semibold uppercase tracking-wider"
-                  style={{ color: '#64748B' }}
-                >
-                  {t('positionHistory.exit', language)}
-                </th>
-                <th
-                  className="py-3 px-4 text-right text-xs font-semibold uppercase tracking-wider"
-                  style={{ color: '#64748B' }}
-                >
-                  {t('positionHistory.qty', language)}
-                </th>
-                <th
-                  className="py-3 px-4 text-right text-xs font-semibold uppercase tracking-wider"
-                  style={{ color: '#64748B' }}
-                >
-                  {t('positionHistory.value', language)}
-                </th>
-                <th
-                  className="py-3 px-4 text-right text-xs font-semibold uppercase tracking-wider"
-                  style={{ color: '#64748B' }}
-                >
-                  {t('positionHistory.pnl', language)}
-                </th>
-                <th
-                  className="py-3 px-4 text-right text-xs font-semibold uppercase tracking-wider"
-                  style={{ color: '#64748B' }}
-                >
-                  {t('positionHistory.fee', language)}
-                </th>
-                <th
-                  className="py-3 px-4 text-center text-xs font-semibold uppercase tracking-wider"
-                  style={{ color: '#64748B' }}
-                >
-                  {t('positionHistory.duration', language)}
-                </th>
-                <th
-                  className="py-3 px-4 text-right text-xs font-semibold uppercase tracking-wider"
-                  style={{ color: '#64748B' }}
-                >
-                  {t('positionHistory.closedAt', language)}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredPositions.map((position) => (
-                <PositionRow key={position.id} position={position} />
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Footer with Pagination */}
-        <div
-          className="flex flex-wrap items-center justify-between gap-4 p-4 text-sm"
-          style={{ borderTop: '1px solid #E2E8F0', color: '#64748B' }}
-        >
-          {/* Left: Count info */}
-          <div className="flex items-center gap-4">
-            <span>
-              {t('positionHistory.showingPositions', language, { count: totalFilteredCount, total: positions.length })}
-            </span>
-            {totalFilteredCount > 0 && (
-              <span>
-                {t('positionHistory.totalPnL', language)}:{' '}
-                <span
-                  className="font-mono font-semibold"
-                  style={{
-                    color:
-                      filteredAndSortedPositions.reduce((sum, p) => sum + (p.realized_pnl || 0), 0) >= 0
-                        ? '#16A34A'
-                        : '#DC2626',
-                  }}
-                >
-                  {filteredAndSortedPositions.reduce((sum, p) => sum + (p.realized_pnl || 0), 0) >= 0
-                    ? '+'
-                    : ''}
-                  {formatNumber(
-                    filteredAndSortedPositions.reduce((sum, p) => sum + (p.realized_pnl || 0), 0)
-                  )}
+          {symbolStats.length > 0 && (
+            <div className="rounded-md border border-[#E5E5E2] bg-white overflow-hidden">
+              <div className="px-4 py-2.5 border-b border-[#E5E5E2] bg-[#FAFAF9]">
+                <span className="font-semibold text-xs text-[#111111]">
+                  {t('positionHistory.symbolPerformance', language)}
                 </span>
-              </span>
-            )}
-          </div>
+              </div>
+              <div>
+                {symbolStats.slice(0, 10).map((stat) => (
+                  <SymbolStatsRow key={stat.symbol} stat={stat} />
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
-          {/* Right: Pagination controls */}
-          <div className="flex items-center gap-3">
-            {/* Page size selector */}
+      {/* Trades Table Section */}
+      {showTrades && (
+        <div className={embedded ? 'bg-white overflow-hidden' : 'rounded-lg border border-[#E5E5E2] bg-white overflow-hidden'}>
+          {/* Filter Bar */}
+          <div className="flex flex-wrap items-center gap-3 px-5 py-3 border-b border-[#E5E5E2] bg-[#FAFAF9]/60">
             <div className="flex items-center gap-2">
-              <span className="text-xs" style={{ color: '#64748B' }}>
-                {pickLang(language, { zh: '每页', en: 'Per page', ja: '表示件数', ko: '페이지당' })}:
-              </span>
+              <span className="text-xs text-[#737373]">{t('positionHistory.symbol', language)}</span>
               <select
-                value={pageSize}
-                onChange={(e) => setPageSize(Number(e.target.value))}
-                className="rounded-lg px-2 py-1 text-sm"
-                style={{
-                  background: '#F8FAFC',
-                  border: '1px solid #E2E8F0',
-                  color: '#0F172A',
-                }}
+                value={filterSymbol}
+                onChange={(e) => setFilterSymbol(e.target.value)}
+                className="rounded-md px-2.5 py-1 text-xs font-mono bg-white border border-[#E5E5E2] text-[#111111] focus:outline-none focus:border-[#111111]"
               >
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
+                <option value="all">{t('positionHistory.allSymbols', language)}</option>
+                {uniqueSymbols.map((symbol) => (
+                  <option key={symbol} value={symbol}>
+                    {(symbol || '').replace('USDT', '')}
+                  </option>
+                ))}
               </select>
             </div>
 
-            {/* Page navigation */}
-            {totalPages > 1 && (
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => setCurrentPage(1)}
-                  disabled={currentPage === 1}
-                  className="px-2.5 py-1 rounded-lg text-xs transition-colors disabled:opacity-30"
-                  style={{
-                    background: currentPage === 1 ? 'transparent' : '#F1F5F9',
-                    border: '1px solid #E2E8F0',
-                    color: '#0F172A',
-                  }}
-                >
-                  «
-                </button>
-                <button
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  disabled={currentPage === 1}
-                  className="px-2.5 py-1 rounded-lg text-xs transition-colors disabled:opacity-30"
-                  style={{
-                    background: currentPage === 1 ? 'transparent' : '#F1F5F9',
-                    border: '1px solid #E2E8F0',
-                    color: '#0F172A',
-                  }}
-                >
-                  ‹
-                </button>
-                <span className="px-3 text-xs font-medium" style={{ color: '#0F172A' }}>
-                  {currentPage} / {totalPages}
-                </span>
-                <button
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                  disabled={currentPage === totalPages}
-                  className="px-2.5 py-1 rounded-lg text-xs transition-colors disabled:opacity-30"
-                  style={{
-                    background: currentPage === totalPages ? 'transparent' : '#F1F5F9',
-                    border: '1px solid #E2E8F0',
-                    color: '#0F172A',
-                  }}
-                >
-                  ›
-                </button>
-                <button
-                  onClick={() => setCurrentPage(totalPages)}
-                  disabled={currentPage === totalPages}
-                  className="px-2.5 py-1 rounded-lg text-xs transition-colors disabled:opacity-30"
-                  style={{
-                    background: currentPage === totalPages ? 'transparent' : '#F1F5F9',
-                    border: '1px solid #E2E8F0',
-                    color: '#0F172A',
-                  }}
-                >
-                  »
-                </button>
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-[#737373]">{t('positionHistory.side', language)}</span>
+              <div className="inline-flex rounded-md border border-[#E5E5E2] bg-[#F3F3F1] p-0.5">
+                {['all', 'LONG', 'SHORT'].map((side) => (
+                  <button
+                    key={side}
+                    type="button"
+                    onClick={() => setFilterSide(side)}
+                    className={`px-2.5 py-0.5 rounded text-xs font-mono font-medium transition-colors ${
+                      filterSide === side
+                        ? 'bg-[#111111] text-white'
+                        : 'text-[#525252] hover:text-[#111111]'
+                    }`}
+                  >
+                    {side === 'all' ? t('positionHistory.all', language) : side}
+                  </button>
+                ))}
               </div>
-            )}
+            </div>
+
+            <div className="flex items-center gap-2 ml-auto">
+              <span className="text-xs text-[#737373]">{t('positionHistory.sort', language)}</span>
+              <select
+                value={`${sortBy}-${sortOrder}`}
+                onChange={(e) => {
+                  const [by, order] = e.target.value.split('-') as [
+                    'time' | 'pnl' | 'pnl_pct',
+                    'asc' | 'desc',
+                  ]
+                  setSortBy(by)
+                  setSortOrder(order)
+                }}
+                className="rounded-md px-2.5 py-1 text-xs bg-white border border-[#E5E5E2] text-[#111111] focus:outline-none focus:border-[#111111]"
+              >
+                <option value="time-desc">{t('positionHistory.latestFirst', language)}</option>
+                <option value="time-asc">{t('positionHistory.oldestFirst', language)}</option>
+                <option value="pnl-desc">{t('positionHistory.highestPnL', language)}</option>
+                <option value="pnl-asc">{t('positionHistory.lowestPnL', language)}</option>
+                <option value="pnl_pct-desc">
+                  {pickLang(language, { zh: '收益率最高', en: 'Highest ROI %', ja: '最高利益率', ko: '최고 수익률' })}
+                </option>
+                <option value="pnl_pct-asc">
+                  {pickLang(language, { zh: '收益率最低', en: 'Lowest ROI %', ja: '最低利益率', ko: '최저 수익률' })}
+                </option>
+              </select>
+            </div>
+          </div>
+
+          {/* Table */}
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr className="bg-[#FAFAF9] border-b border-[#E5E5E2] text-xs font-medium text-[#737373] uppercase tracking-wider">
+                  <th className="py-2.5 px-4 text-left whitespace-nowrap">{t('positionHistory.symbol', language)}</th>
+                  <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('positionHistory.entry', language)}</th>
+                  <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('positionHistory.exit', language)}</th>
+                  <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('positionHistory.qty', language)}</th>
+                  <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('positionHistory.value', language)}</th>
+                  <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('positionHistory.netPnL', language)}</th>
+                  <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('positionHistory.fee', language)}</th>
+                  <th className="py-2.5 px-3 text-center whitespace-nowrap">{t('positionHistory.duration', language)}</th>
+                  <th className="py-2.5 px-4 text-right whitespace-nowrap">{t('positionHistory.closedAt', language)}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {paginatedPositions.map((position) => (
+                  <PositionRow key={position.id} position={position} language={language} />
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Footer */}
+          <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-3 border-t border-[#E5E5E2] bg-[#FAFAF9]/60 text-xs text-[#737373]">
+            <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums">
+              <span>
+                {t('positionHistory.showingPositions', language, {
+                  count: totalFilteredCount,
+                  total: positions.length,
+                })}
+              </span>
+              {totalFilteredCount > 0 && (
+                <span className="flex items-center gap-2">
+                  <span>
+                    {t('positionHistory.netPnL', language)}:{' '}
+                    <span className={`font-semibold ${filteredNet >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
+                      {filteredNet >= 0 ? '+' : ''}
+                      {formatNumber(filteredNet)}
+                    </span>
+                  </span>
+                  <span className="text-xs text-[#8A8A86]">
+                    ({t('positionHistory.gross', language)} {filteredGross >= 0 ? '+' : ''}
+                    {formatNumber(filteredGross)} | {t('positionHistory.fee', language)} -{formatNumber(filteredFee)})
+                  </span>
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-1.5">
+                <span>{pickLang(language, { zh: '每页', en: 'Per page', ja: '表示件数', ko: '페이지당' })}:</span>
+                <select
+                  value={pageSize}
+                  onChange={(e) => setPageSize(Number(e.target.value))}
+                  className="rounded px-2 py-1 text-xs font-mono bg-white border border-[#E5E5E2] text-[#111111] focus:outline-none focus:border-[#111111]"
+                >
+                  <option value={20}>20</option>
+                  <option value={50}>50</option>
+                  <option value={100}>100</option>
+                </select>
+              </div>
+
+              {totalPages > 1 && (
+                <div className="flex items-center gap-1 font-mono tabular-nums">
+                  <button
+                    type="button"
+                    onClick={() => setCurrentPage(1)}
+                    disabled={currentPage === 1}
+                    className="px-2 py-1 rounded text-xs border border-[#E5E5E2] bg-white text-[#111111] hover:bg-[#F5F5F3] disabled:opacity-35 disabled:cursor-not-allowed"
+                  >
+                    «
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    disabled={currentPage === 1}
+                    className="px-2 py-1 rounded text-xs border border-[#E5E5E2] bg-white text-[#111111] hover:bg-[#F5F5F3] disabled:opacity-35 disabled:cursor-not-allowed"
+                  >
+                    ‹
+                  </button>
+                  <span className="px-2.5 text-xs font-medium text-[#111111]">
+                    {currentPage} / {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                    disabled={currentPage === totalPages}
+                    className="px-2 py-1 rounded text-xs border border-[#E5E5E2] bg-white text-[#111111] hover:bg-[#F5F5F3] disabled:opacity-35 disabled:cursor-not-allowed"
+                  >
+                    ›
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCurrentPage(totalPages)}
+                    disabled={currentPage === totalPages}
+                    className="px-2 py-1 rounded text-xs border border-[#E5E5E2] bg-white text-[#111111] hover:bg-[#F5F5F3] disabled:opacity-35 disabled:cursor-not-allowed"
+                  >
+                    »
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   )
 }

@@ -67,6 +67,9 @@ func NewServer(traderManager *manager.TraderManager, st *store.Store, cryptoServ
 	// Setup routes
 	s.setupRoutes()
 
+	// Serve built frontend on the same port (single-container deployment)
+	s.setupStatic()
+
 	return s
 }
 

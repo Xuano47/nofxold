@@ -153,17 +153,17 @@ fi
 mkdir -p data
 chmod 700 data 2>/dev/null || true
 
-# 6. 生成生产级 docker-compose.yml（免克隆、直接拉取预构建镜像）
+# 6. 生成生产级 docker-compose.yml（免克隆、单容器直接拉取预构建镜像）
 cat <<'EOF' > docker-compose.yml
 services:
   nofx:
-    container_name: nofxold-backend
+    container_name: nofxold
     platform: linux/amd64
-    image: ghcr.io/xuano47/nofx-backend:latest
+    image: ghcr.io/xuano47/nofxold:latest
     restart: unless-stopped
     stop_grace_period: 30s
     ports:
-      - "${NOFX_BACKEND_PORT:-8080}:8080"
+      - "${NOFX_FRONTEND_PORT:-3000}:8080"
     volumes:
       - ./data:/app/data
     env_file:
@@ -171,36 +171,12 @@ services:
     environment:
       - TZ=${TZ:-Asia/Shanghai}
       - AI_MAX_TOKENS=8000
-    networks:
-      - nofx-network
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/api/health"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 60s
-
-  nofx-frontend:
-    container_name: nofxold-frontend
-    platform: linux/amd64
-    image: ghcr.io/xuano47/nofx-frontend:latest
-    restart: unless-stopped
-    ports:
-      - "${NOFX_FRONTEND_PORT:-3000}:80"
-    networks:
-      - nofx-network
-    depends_on:
-      - nofx
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 5s
-
-networks:
-  nofx-network:
-    driver: bridge
 EOF
 
 # 7. 生成快捷管理脚本 nofxold.sh
@@ -237,7 +213,7 @@ case "${1:-status}" in
         echo "正在拉取最新镜像..."
         $COMPOSE_CMD pull
         echo "正在重启服务..."
-        $COMPOSE_CMD up -d
+        $COMPOSE_CMD up -d --remove-orphans
         echo "正在清理过期无用镜像..."
         docker image prune -f >/dev/null 2>&1 || true
         echo "升级完成！"
@@ -260,18 +236,16 @@ fi
 print_info "正在拉取云端预构建镜像 (ghcr.io)..."
 $COMPOSE_CMD pull
 
-# 清理历史可能残留的冲突容器（如更名前旧容器 nofx-frontend 或占用了端口的旧容器）
-if docker ps -a --format '{{.Names}}' 2>/dev/null | grep -q '^nofx-frontend$'; then
-    print_info "清理历史遗留容器 nofx-frontend..."
-    docker rm -f nofx-frontend 2>/dev/null || true
-fi
-if docker ps -a --format '{{.Names}}' 2>/dev/null | grep -q '^nofx-nofx-1$'; then
-    print_info "清理历史旧项目容器 nofx-nofx-1..."
-    docker rm -f nofx-nofx-1 2>/dev/null || true
-fi
+# 清理历史可能残留的冲突容器（如双容器时代的前后端容器或旧工程容器）
+for legacy_name in nofxold-frontend nofxold-backend nofx-frontend nofx-nofx-1; do
+    if docker ps -a --format '{{.Names}}' 2>/dev/null | grep -q "^${legacy_name}$"; then
+        print_info "清理历史遗留容器 ${legacy_name}..."
+        docker rm -f "$legacy_name" 2>/dev/null || true
+    fi
+done
 
 print_info "正在启动容器服务..."
-$COMPOSE_CMD up -d --no-build
+$COMPOSE_CMD up -d --no-build --remove-orphans
 
 # 自动清理旧版本虚悬镜像，避免浪费磁盘空间
 print_info "正在自动清理过期历史镜像..."

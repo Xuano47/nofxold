@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import {
-  LineChart,
-  Line,
+  AreaChart,
+  Area,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -13,15 +13,8 @@ import useSWR from 'swr'
 import { api } from '../lib/api'
 import { useLanguage } from '../contexts/LanguageContext'
 import { useAuth } from '../contexts/AuthContext'
-import { t, getDateLocale } from '../i18n/translations'
-import {
-  AlertTriangle,
-  BarChart3,
-  DollarSign,
-  Percent,
-  TrendingUp as ArrowUp,
-  TrendingDown as ArrowDown,
-} from 'lucide-react'
+import { t, pickLang, getDateLocale } from '../i18n/translations'
+import { AlertTriangle, TrendingUp } from 'lucide-react'
 
 interface EquityPoint {
   timestamp: string
@@ -33,19 +26,28 @@ interface EquityPoint {
 
 interface EquityChartProps {
   traderId?: string
-  embedded?: boolean // 嵌入模式（不显示外层卡片）
+  embedded?: boolean
+}
+
+type TimeRange = '24H' | '7D' | '30D' | 'ALL'
+
+const RANGE_MS: Record<Exclude<TimeRange, 'ALL'>, number> = {
+  '24H': 24 * 60 * 60 * 1000,
+  '7D': 7 * 24 * 60 * 60 * 1000,
+  '30D': 30 * 24 * 60 * 60 * 1000,
 }
 
 export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
   const { language } = useLanguage()
   const { user, token } = useAuth()
   const [displayMode, setDisplayMode] = useState<'dollar' | 'percent'>('dollar')
+  const [timeRange, setTimeRange] = useState<TimeRange>('ALL')
 
   const { data: history, error, isLoading } = useSWR<EquityPoint[]>(
     user && token && traderId ? `equity-history-${traderId}` : null,
     () => api.getEquityHistory(traderId),
     {
-      refreshInterval: 30000, // 30秒刷新（历史数据更新频率较低）
+      refreshInterval: 30000,
       revalidateOnFocus: false,
       dedupingInterval: 20000,
     }
@@ -55,85 +57,26 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
     user && token && traderId ? `account-${traderId}` : null,
     () => api.getAccount(traderId),
     {
-      refreshInterval: 15000, // 15秒刷新（配合后端缓存）
+      refreshInterval: 15000,
       revalidateOnFocus: false,
       dedupingInterval: 10000,
     }
   )
 
-  // Loading state - show skeleton
-  if (isLoading) {
-    return (
-      <div className={embedded ? 'p-6' : 'binance-card p-6'}>
-        {!embedded && (
-          <h3 className="text-lg font-semibold mb-6" style={{ color: '#0F172A' }}>
-            {t('accountEquityCurve', language)}
-          </h3>
-        )}
-        <div className="animate-pulse">
-          <div className="skeleton h-64 w-full rounded"></div>
-        </div>
-      </div>
-    )
-  }
+  const validHistory = useMemo(
+    () => (history?.filter((point) => point.total_equity > 1) || []),
+    [history]
+  )
 
-  if (error) {
-    return (
-      <div className={embedded ? 'p-6' : 'binance-card p-6'}>
-        <div
-          className="flex items-center gap-3 p-4 rounded"
-          style={{
-            background: 'rgba(220, 38, 38, 0.08)',
-            border: '1px solid rgba(220, 38, 38, 0.2)',
-          }}
-        >
-          <AlertTriangle className="w-6 h-6" style={{ color: '#DC2626' }} />
-          <div>
-            <div className="font-semibold" style={{ color: '#DC2626' }}>
-              {t('loadingError', language)}
-            </div>
-            <div className="text-sm" style={{ color: '#64748B' }}>
-              {error.message}
-            </div>
-          </div>
-        </div>
-      </div>
-    )
-  }
+  const filteredHistory = useMemo(() => {
+    if (timeRange === 'ALL') return validHistory
+    const cutoff = Date.now() - RANGE_MS[timeRange]
+    return validHistory.filter((point) => {
+      const ts = new Date(point.timestamp).getTime()
+      return Number.isFinite(ts) && ts >= cutoff
+    })
+  }, [validHistory, timeRange])
 
-  // 过滤掉无效数据：total_equity为0或小于1的数据点（API失败导致）
-  const validHistory = history?.filter((point) => point.total_equity > 1) || []
-
-  if (!validHistory || validHistory.length === 0) {
-    return (
-      <div className={embedded ? 'p-6' : 'binance-card p-6'}>
-        {!embedded && (
-          <h3 className="text-lg font-semibold mb-6" style={{ color: '#0F172A' }}>
-            {t('accountEquityCurve', language)}
-          </h3>
-        )}
-        <div className="text-center py-16" style={{ color: '#64748B' }}>
-          <div className="mb-4 flex justify-center opacity-50">
-            <BarChart3 className="w-16 h-16" />
-          </div>
-          <div className="text-lg font-semibold mb-2" style={{ color: '#0F172A' }}>
-            {t('noHistoricalData', language)}
-          </div>
-          <div className="text-sm">{t('dataWillAppear', language)}</div>
-        </div>
-      </div>
-    )
-  }
-
-  // 限制显示最近的数据点（性能优化）
-  // 如果数据超过2000个点，只显示最近2000个
-  const MAX_DISPLAY_POINTS = 2000
-  const displayHistory =
-    validHistory.length > MAX_DISPLAY_POINTS
-      ? validHistory.slice(-MAX_DISPLAY_POINTS)
-      : validHistory
-
-  // 计算初始余额（优先从 account 获取配置的初始余额，备选从历史数据反推；0 余额测试号不回退到 1000）
   const initialBalance =
     account?.initial_balance !== undefined && account?.initial_balance !== null
       ? account.initial_balance
@@ -141,70 +84,162 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
         ? validHistory[0].total_equity - validHistory[0].pnl
         : 1000
 
-  // 转换数据格式
-  const chartData = displayHistory.map((point, index) => {
-    const pnl = point.total_equity - initialBalance
-    const pnlPct =
-      initialBalance > 0 ? ((pnl / initialBalance) * 100).toFixed(2) : '0.00'
-    return {
-      time: new Date(point.timestamp).toLocaleTimeString(getDateLocale(language), {
+  const MAX_DISPLAY_POINTS = 2000
+  const displayHistory =
+    filteredHistory.length > MAX_DISPLAY_POINTS
+      ? filteredHistory.slice(-MAX_DISPLAY_POINTS)
+      : filteredHistory
+
+  const dateLocale = getDateLocale(language)
+
+  const chartData = useMemo(() => {
+    if (displayHistory.length === 0) return []
+    const firstTs = new Date(displayHistory[0].timestamp)
+    const lastTs = new Date(displayHistory[displayHistory.length - 1].timestamp)
+    const spanMs = lastTs.getTime() - firstTs.getTime()
+    const spansMultipleDays =
+      spanMs > 24 * 60 * 60 * 1000 ||
+      firstTs.toDateString() !== lastTs.toDateString()
+
+    return displayHistory.map((point, index) => {
+      const date = new Date(point.timestamp)
+      const timeOnly = date.toLocaleTimeString(dateLocale, {
         hour: '2-digit',
         minute: '2-digit',
-      }),
-      value: displayMode === 'dollar' ? point.total_equity : parseFloat(pnlPct),
-      cycle: point.cycle_number ?? index + 1,
-      raw_equity: point.total_equity,
-      raw_pnl: pnl,
-      raw_pnl_pct: parseFloat(pnlPct),
-    }
-  })
+        hour12: false,
+      })
+      const datePart = date.toLocaleDateString(dateLocale, {
+        month: '2-digit',
+        day: '2-digit',
+      })
+      const fullTime = `${datePart} ${timeOnly}`
+      const pnl = point.total_equity - initialBalance
+      const pnlPct =
+        initialBalance > 0 ? Number(((pnl / initialBalance) * 100).toFixed(2)) : 0
 
-  const currentValue = chartData[chartData.length - 1]
-  const isProfit = currentValue.raw_pnl >= 0
+      return {
+        time: spansMultipleDays ? fullTime : timeOnly,
+        fullTime,
+        value: displayMode === 'dollar' ? point.total_equity : pnlPct,
+        cycle: point.cycle_number ?? index + 1,
+        raw_equity: point.total_equity,
+        raw_pnl: pnl,
+        raw_pnl_pct: pnlPct,
+      }
+    })
+  }, [displayHistory, dateLocale, displayMode, initialBalance])
 
-  // 计算Y轴范围
-  const calculateYDomain = () => {
-    if (displayMode === 'percent') {
-      // 百分比模式：找到最大最小值，留20%余量
-      const values = chartData.map((d) => d.value)
-      const minVal = Math.min(...values)
-      const maxVal = Math.max(...values)
-      const range = Math.max(Math.abs(maxVal), Math.abs(minVal))
-      const padding = Math.max(range * 0.2, 1) // 至少留1%余量
-      return [Math.floor(minVal - padding), Math.ceil(maxVal + padding)]
-    } else {
-      // 美元模式：以初始余额为基准，上下留10%余量
-      const values = chartData.map((d) => d.value)
-      const minVal = Math.min(...values, initialBalance)
-      const maxVal = Math.max(...values, initialBalance)
-      const range = maxVal - minVal
-      const padding = Math.max(range * 0.15, initialBalance > 0 ? initialBalance * 0.01 : 1) // 至少留1%余量
-      return [Math.floor(minVal - padding), Math.ceil(maxVal + padding)]
-    }
+  const wrapperClass = embedded
+    ? 'p-5'
+    : 'bg-white border border-[#E5E5E2] rounded-lg p-5'
+
+  if (isLoading) {
+    return (
+      <div className={wrapperClass}>
+        <div className="animate-pulse space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="h-4 w-36 bg-[#ECECE8] rounded" />
+            <div className="h-7 w-48 bg-[#ECECE8] rounded" />
+          </div>
+          <div className="h-[300px] w-full bg-[#F5F5F3] rounded" />
+        </div>
+      </div>
+    )
   }
 
-  // 自定义Tooltip - Clean Financial Style
+  if (error) {
+    return (
+      <div className={wrapperClass}>
+        <div className="flex items-center gap-3 p-4 rounded-md bg-[#FEF2F2] border border-[#FECACA]">
+          <AlertTriangle className="w-4 h-4 text-[#B91C1C] shrink-0" />
+          <div className="text-xs">
+            <div className="font-semibold text-[#B91C1C]">
+              {t('loadingError', language)}
+            </div>
+            <div className="text-[#737373] mt-0.5">{error.message}</div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (validHistory.length === 0) {
+    return (
+      <div className={wrapperClass}>
+        {!embedded && (
+          <h3 className="text-sm font-semibold text-[#111111] mb-4">
+            {t('accountEquityCurve', language)}
+          </h3>
+        )}
+        <div className="py-20 text-center">
+          <TrendingUp className="w-6 h-6 text-[#A3A3A0] mx-auto mb-2.5" />
+          <div className="text-sm font-medium text-[#111111]">
+            {t('noHistoricalData', language)}
+          </div>
+          <div className="text-xs text-[#737373] mt-1">
+            {t('dataWillAppear', language)}
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  const firstPoint = chartData[0]
+  const lastPoint = chartData[chartData.length - 1]
+  const rangeDelta =
+    chartData.length > 0
+      ? timeRange === 'ALL'
+        ? lastPoint.raw_pnl
+        : lastPoint.raw_equity - firstPoint.raw_equity
+      : 0
+  const rangeBase =
+    chartData.length > 0
+      ? timeRange === 'ALL'
+        ? initialBalance
+        : firstPoint.raw_equity
+      : 0
+  const rangeDeltaPct =
+    rangeBase > 0 ? (rangeDelta / rangeBase) * 100 : 0
+  const isDeltaPositive = rangeDelta >= 0
+
+  const equities = displayHistory.map((p) => p.total_equity)
+  const highEquity = equities.length > 0 ? Math.max(...equities) : 0
+  const lowEquity = equities.length > 0 ? Math.min(...equities) : 0
+
+  const calculateYDomain = (): [number, number] => {
+    if (chartData.length === 0) return [0, 100]
+    const values = chartData.map((d) => d.value)
+    if (displayMode === 'percent') {
+      const minVal = Math.min(...values, 0)
+      const maxVal = Math.max(...values, 0)
+      const range = maxVal - minVal
+      const padding = Math.max(range * 0.18, 0.5)
+      return [Number((minVal - padding).toFixed(2)), Number((maxVal + padding).toFixed(2))]
+    }
+    const minVal =
+      timeRange === 'ALL' ? Math.min(...values, initialBalance) : Math.min(...values)
+    const maxVal =
+      timeRange === 'ALL' ? Math.max(...values, initialBalance) : Math.max(...values)
+    const range = maxVal - minVal
+    const padding = Math.max(range * 0.15, minVal > 0 ? minVal * 0.005 : 1)
+    return [Math.floor(minVal - padding), Math.ceil(maxVal + padding)]
+  }
+
   const CustomTooltip = ({ active, payload }: any) => {
     if (active && payload && payload.length) {
       const data = payload[0].payload
+      const pos = data.raw_pnl >= 0
       return (
-        <div
-          className="rounded-lg p-3 shadow-lg"
-          style={{ background: '#FFFFFF', border: '1px solid #E2E8F0' }}
-        >
-          <div className="text-xs mb-1" style={{ color: '#64748B' }}>
-            Cycle #{data.cycle != null ? data.cycle : '—'}
+        <div className="bg-white border border-[#E5E5E2] rounded-md px-3 py-2 text-[13px] font-mono tabular-nums">
+          <div className="flex items-center justify-between gap-4 text-xs text-[#737373] mb-1">
+            <span>{data.fullTime}</span>
+            <span>Cycle #{data.cycle ?? '—'}</span>
           </div>
-          <div className="font-bold mono text-base" style={{ color: '#0F172A' }}>
+          <div className="text-sm font-semibold text-[#111111]">
             {data.raw_equity.toFixed(2)} USDT
           </div>
-          <div
-            className="text-sm mono font-bold"
-            style={{ color: data.raw_pnl >= 0 ? '#16A34A' : '#DC2626' }}
-          >
-            {data.raw_pnl >= 0 ? '+' : ''}
-            {data.raw_pnl.toFixed(2)} USDT ({data.raw_pnl_pct >= 0 ? '+' : ''}
-            {data.raw_pnl_pct}%)
+          <div className={`text-xs font-medium mt-0.5 ${pos ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
+            {pos ? '+' : ''}{data.raw_pnl.toFixed(2)} USDT ({pos ? '+' : ''}{data.raw_pnl_pct.toFixed(2)}%)
           </div>
         </div>
       )
@@ -213,265 +248,177 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
   }
 
   return (
-    <div className={embedded ? 'p-3 sm:p-5' : 'binance-card p-3 sm:p-5 animate-fade-in'}>
-      {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
-        <div className="flex-1">
+    <div className={wrapperClass}>
+      {/* Control Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div className="flex items-center gap-3 flex-wrap">
           {!embedded && (
-            <h3
-              className="text-base sm:text-lg font-bold mb-2"
-              style={{ color: '#0F172A' }}
-            >
+            <h3 className="text-sm font-semibold text-[#111111]">
               {t('accountEquityCurve', language)}
             </h3>
           )}
-          <div className="flex flex-col sm:flex-row sm:items-baseline gap-2 sm:gap-4">
-            <span
-              className="text-2xl sm:text-3xl font-bold mono"
-              style={{ color: '#0F172A' }}
-            >
-              {account?.total_equity.toFixed(2) || '0.00'}
-              <span
-                className="text-base sm:text-lg ml-1 font-normal"
-                style={{ color: '#64748B' }}
-              >
-                USDT
+          {chartData.length > 0 && (
+            <div className="flex items-center gap-2 text-[13px] font-mono tabular-nums">
+              <span className="text-[#737373]">
+                {timeRange === 'ALL'
+                  ? pickLang(language, { zh: '区间净变化', en: 'Net Δ', ja: '純損益', ko: '순손익' })
+                  : `${timeRange} Δ`}
               </span>
-            </span>
-            <div className="flex items-center gap-2 flex-wrap">
-              <span
-                className="text-sm sm:text-lg font-bold mono px-2 sm:px-3 py-1 rounded flex items-center gap-1"
-                style={{
-                  color: isProfit ? '#16A34A' : '#DC2626',
-                  background: isProfit
-                    ? 'rgba(22, 163, 74, 0.08)'
-                    : 'rgba(220, 38, 38, 0.08)',
-                  border: `1px solid ${
-                    isProfit
-                      ? 'rgba(22, 163, 74, 0.25)'
-                      : 'rgba(220, 38, 38, 0.25)'
-                  }`,
-                }}
-              >
-                {isProfit ? (
-                  <ArrowUp className="w-4 h-4" />
-                ) : (
-                  <ArrowDown className="w-4 h-4" />
-                )}
-                {isProfit ? '+' : ''}
-                {currentValue.raw_pnl_pct}%
-              </span>
-              <span
-                className="text-xs sm:text-sm mono"
-                style={{ color: '#64748B' }}
-              >
-                ({isProfit ? '+' : ''}
-                {currentValue.raw_pnl.toFixed(2)} USDT)
+              <span className={`font-semibold ${isDeltaPositive ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
+                {isDeltaPositive ? '+' : ''}{rangeDelta.toFixed(2)} USDT ({isDeltaPositive ? '+' : ''}{rangeDeltaPct.toFixed(2)}%)
               </span>
             </div>
-          </div>
+          )}
         </div>
 
-        {/* Display Mode Toggle */}
-        <div
-          className="flex gap-0.5 sm:gap-1 rounded-lg p-0.5 sm:p-1 self-start sm:self-auto"
-          style={{ background: '#F1F5F9', border: '1px solid #E2E8F0' }}
-        >
-          <button
-            onClick={() => setDisplayMode('dollar')}
-            className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-md text-xs sm:text-sm font-bold transition-all flex items-center gap-1"
-            style={
-              displayMode === 'dollar'
-                ? {
-                    background: '#2563EB',
-                    color: '#FFFFFF',
-                    boxShadow: '0 1px 3px rgba(37, 99, 235, 0.25)',
-                  }
-                : { background: 'transparent', color: '#64748B' }
-            }
-          >
-            <DollarSign className="w-4 h-4" /> USDT
-          </button>
-          <button
-            onClick={() => setDisplayMode('percent')}
-            className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-md text-xs sm:text-sm font-bold transition-all flex items-center gap-1"
-            style={
-              displayMode === 'percent'
-                ? {
-                    background: '#2563EB',
-                    color: '#FFFFFF',
-                    boxShadow: '0 1px 3px rgba(37, 99, 235, 0.25)',
-                  }
-                : { background: 'transparent', color: '#64748B' }
-            }
-          >
-            <Percent className="w-4 h-4" />
-          </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Time Range */}
+          <div className="inline-flex items-center bg-[#F3F3F1] border border-[#E5E5E2] rounded-md p-0.5">
+            {(['24H', '7D', '30D', 'ALL'] as TimeRange[]).map((range) => (
+              <button
+                key={range}
+                type="button"
+                onClick={() => setTimeRange(range)}
+                className={`px-2.5 py-1 rounded text-xs font-mono font-medium transition-colors ${
+                  timeRange === range
+                    ? 'bg-[#111111] text-white'
+                    : 'text-[#525252] hover:text-[#111111]'
+                }`}
+              >
+                {range}
+              </button>
+            ))}
+          </div>
+
+          {/* Unit Toggle */}
+          <div className="inline-flex items-center bg-[#F3F3F1] border border-[#E5E5E2] rounded-md p-0.5">
+            <button
+              type="button"
+              onClick={() => setDisplayMode('dollar')}
+              className={`px-2.5 py-1 rounded text-xs font-mono font-medium transition-colors ${
+                displayMode === 'dollar'
+                  ? 'bg-[#111111] text-white'
+                  : 'text-[#525252] hover:text-[#111111]'
+              }`}
+            >
+              USDT
+            </button>
+            <button
+              type="button"
+              onClick={() => setDisplayMode('percent')}
+              className={`px-2.5 py-1 rounded text-xs font-mono font-medium transition-colors ${
+                displayMode === 'percent'
+                  ? 'bg-[#111111] text-white'
+                  : 'text-[#525252] hover:text-[#111111]'
+              }`}
+            >
+              %
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Chart */}
-      <div
-        className="my-2"
-        style={{
-          borderRadius: '8px',
-          overflow: 'hidden',
-          position: 'relative',
-        }}
-      >
-        {/* BUNNY TRADE Watermark */}
-        <div
-          style={{
-            position: 'absolute',
-            top: '15px',
-            right: '15px',
-            fontSize: '16px',
-            fontWeight: 'bold',
-            color: 'rgba(100, 116, 139, 0.12)',
-            zIndex: 10,
-            pointerEvents: 'none',
-            letterSpacing: '0.05em',
-          }}
-        >
-          BUNNY TRADE
-        </div>
-        <ResponsiveContainer width="100%" height={280}>
-          <LineChart
-            data={chartData}
-            margin={{ top: 10, right: 20, left: 5, bottom: 30 }}
+      {/* Empty Range Notice */}
+      {chartData.length === 0 ? (
+        <div className="h-[300px] flex flex-col items-center justify-center text-center border border-dashed border-[#E5E5E2] rounded-md bg-[#FAFAF9]/60">
+          <p className="text-xs text-[#737373]">
+            {pickLang(language, {
+              zh: `最近 ${timeRange} 暂无净值采样点`,
+              en: `No equity samples in the last ${timeRange}`,
+              ja: `直近 ${timeRange} のデータがありません`,
+              ko: `최근 ${timeRange} 데이터가 없습니다`,
+            })}
+          </p>
+          <button
+            type="button"
+            onClick={() => setTimeRange('ALL')}
+            className="mt-2.5 px-3 py-1 rounded-md text-xs font-medium bg-[#111111] text-white hover:bg-[#262626] transition-colors"
           >
-            <defs>
-              <linearGradient id="colorGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#2563EB" stopOpacity={0.8} />
-                <stop offset="95%" stopColor="#3B82F6" stopOpacity={0.2} />
-              </linearGradient>
-            </defs>
-            <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
-            <XAxis
-              dataKey="time"
-              stroke="#CBD5E1"
-              tick={{ fill: '#64748B', fontSize: 11 }}
-              tickLine={{ stroke: '#E2E8F0' }}
-              interval={Math.floor(chartData.length / 10)}
-              angle={-15}
-              textAnchor="end"
-              height={60}
-            />
-            <YAxis
-              stroke="#CBD5E1"
-              tick={{ fill: '#64748B', fontSize: 12 }}
-              tickLine={{ stroke: '#E2E8F0' }}
-              domain={calculateYDomain()}
-              tickFormatter={(value) =>
-                displayMode === 'dollar' ? `$${value.toFixed(0)}` : `${value}%`
-              }
-            />
-            <Tooltip content={<CustomTooltip />} />
-            <ReferenceLine
-              y={displayMode === 'dollar' ? initialBalance : 0}
-              stroke="#94A3B8"
-              strokeDasharray="3 3"
-              label={{
-                value:
-                  displayMode === 'dollar'
-                    ? t('initialBalance', language).split(' ')[0]
-                    : '0%',
-                fill: '#64748B',
-                fontSize: 12,
-              }}
-            />
-            <Line
-              type="natural"
-              dataKey="value"
-              stroke="#2563EB"
-              strokeWidth={2.5}
-              dot={chartData.length > 50 ? false : { fill: '#2563EB', r: 3 }}
-              activeDot={{
-                r: 6,
-                fill: '#1D4ED8',
-                stroke: '#FFFFFF',
-                strokeWidth: 2,
-              }}
-              connectNulls={true}
-            />
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
+            {pickLang(language, { zh: '查看全部', en: 'Show ALL', ja: 'すべて表示', ko: '전체 보기' })}
+          </button>
+        </div>
+      ) : (
+        <div className="w-full">
+          <ResponsiveContainer width="100%" height={300}>
+            <AreaChart
+              data={chartData}
+              margin={{ top: 8, right: 12, left: 0, bottom: 8 }}
+            >
+              <defs>
+                <linearGradient id="swissEquityFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#111111" stopOpacity={0.08} />
+                  <stop offset="100%" stopColor="#111111" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid vertical={false} stroke="#EFEFED" />
+              <XAxis
+                dataKey="time"
+                stroke="#E5E5E2"
+                tick={{ fill: '#737373', fontSize: 11, fontFamily: 'IBM Plex Mono, monospace' }}
+                tickLine={false}
+                minTickGap={36}
+              />
+              <YAxis
+                stroke="#E5E5E2"
+                tick={{ fill: '#737373', fontSize: 11, fontFamily: 'IBM Plex Mono, monospace' }}
+                tickLine={false}
+                axisLine={false}
+                width={56}
+                domain={calculateYDomain()}
+                tickFormatter={(value) =>
+                  displayMode === 'dollar' ? `${Math.round(value)}` : `${value}%`
+                }
+              />
+              <Tooltip content={<CustomTooltip />} />
+              {(timeRange === 'ALL' || displayMode === 'percent') && (
+                <ReferenceLine
+                  y={displayMode === 'dollar' ? initialBalance : 0}
+                  stroke="#A3A3A0"
+                  strokeDasharray="3 3"
+                />
+              )}
+              <Area
+                type="monotone"
+                dataKey="value"
+                stroke="#111111"
+                strokeWidth={1.75}
+                fill="url(#swissEquityFill)"
+                dot={false}
+                activeDot={{
+                  r: 4,
+                  fill: '#111111',
+                  stroke: '#FFFFFF',
+                  strokeWidth: 1.5,
+                }}
+                connectNulls={true}
+              />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      )}
 
-      {/* Footer Stats */}
-      <div
-        className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 pt-3"
-        style={{ borderTop: '1px solid #E2E8F0' }}
-      >
-        <div
-          className="p-2.5 rounded-lg transition-all"
-          style={{ background: '#F8FAFC', border: '1px solid #E2E8F0' }}
-        >
-          <div
-            className="text-xs mb-1 uppercase tracking-wider font-medium"
-            style={{ color: '#64748B' }}
-          >
-            {t('initialBalance', language)}
-          </div>
-          <div
-            className="text-xs sm:text-sm font-bold mono"
-            style={{ color: '#0F172A' }}
-          >
-            {initialBalance.toFixed(2)} USDT
-          </div>
+      {/* Compact Footer Strip */}
+      <div className="border-t border-[#ECECE8] pt-3 mt-3 flex flex-wrap items-center justify-between gap-4 text-[13px] font-mono tabular-nums text-[#737373]">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+          <span>
+            {t('initialBalance', language)}:{' '}
+            <span className="text-[#111111] font-medium">{initialBalance.toFixed(2)} USDT</span>
+          </span>
+          {displayHistory.length > 0 && (
+            <span>
+              {pickLang(language, { zh: '高 / 低', en: 'High / Low', ja: '高値 / 安値', ko: '최고 / 최저' })}:{' '}
+              <span className="text-[#111111] font-medium">
+                {highEquity.toFixed(2)} / {lowEquity.toFixed(2)}
+              </span>
+            </span>
+          )}
         </div>
-        <div
-          className="p-2.5 rounded-lg transition-all"
-          style={{ background: '#F8FAFC', border: '1px solid #E2E8F0' }}
-        >
-          <div
-            className="text-xs mb-1 uppercase tracking-wider font-medium"
-            style={{ color: '#64748B' }}
-          >
-            {t('currentEquity', language)}
-          </div>
-          <div
-            className="text-xs sm:text-sm font-bold mono"
-            style={{ color: '#0F172A' }}
-          >
-            {currentValue.raw_equity.toFixed(2)} USDT
-          </div>
-        </div>
-        <div
-          className="p-2.5 rounded-lg transition-all"
-          style={{ background: '#F8FAFC', border: '1px solid #E2E8F0' }}
-        >
-          <div
-            className="text-xs mb-1 uppercase tracking-wider font-medium"
-            style={{ color: '#64748B' }}
-          >
-            {t('historicalCycles', language)}
-          </div>
-          <div
-            className="text-xs sm:text-sm font-bold mono"
-            style={{ color: '#0F172A' }}
-          >
-            {validHistory.length} {t('cycles', language)}
-          </div>
-        </div>
-        <div
-          className="p-2.5 rounded-lg transition-all"
-          style={{ background: '#F8FAFC', border: '1px solid #E2E8F0' }}
-        >
-          <div
-            className="text-xs mb-1 uppercase tracking-wider font-medium"
-            style={{ color: '#64748B' }}
-          >
-            {t('displayRange', language)}
-          </div>
-          <div
-            className="text-xs sm:text-sm font-bold mono"
-            style={{ color: '#0F172A' }}
-          >
-            {validHistory.length > MAX_DISPLAY_POINTS
-              ? `${t('recent', language)} ${MAX_DISPLAY_POINTS}`
-              : t('allData', language)}
-          </div>
+        <div>
+          {pickLang(language, { zh: '样本', en: 'Samples', ja: 'サンプル', ko: '샘플' })}:{' '}
+          <span className="text-[#111111] font-medium">{displayHistory.length}</span>
+          {validHistory.length > MAX_DISPLAY_POINTS && (
+            <span className="ml-1 text-[#8A8A86]">({t('recent', language)} {MAX_DISPLAY_POINTS})</span>
+          )}
         </div>
       </div>
     </div>

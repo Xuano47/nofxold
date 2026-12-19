@@ -109,6 +109,7 @@ export interface AIModel {
   id: string
   name: string
   provider: string
+  protocol?: 'openai' | 'anthropic'
   enabled: boolean
   apiKey?: string
   customApiUrl?: string
@@ -164,6 +165,7 @@ export interface UpdateModelConfigRequest {
   models: {
     [key: string]: {
       name?: string
+      protocol?: 'openai' | 'anthropic'
       enabled: boolean
       api_key: string
       custom_api_url?: string
@@ -430,6 +432,7 @@ export interface TraderStats {
   sharpe_ratio: number;
   total_pnl: number;
   total_fee: number;
+  net_pnl?: number;
   avg_win: number;
   avg_loss: number;
   max_drawdown_pct: number;
@@ -442,6 +445,8 @@ export interface SymbolStats {
   win_trades: number;
   win_rate: number;
   total_pnl: number;
+  total_fee?: number;
+  net_pnl?: number;
   avg_pnl: number;
   avg_hold_mins: number;
 }
@@ -452,6 +457,8 @@ export interface DirectionStats {
   trade_count: number;
   win_rate: number;
   total_pnl: number;
+  total_fee?: number;
+  net_pnl?: number;
   avg_pnl: number;
 }
 

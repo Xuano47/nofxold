@@ -24,6 +24,7 @@ import type {
   DecisionRecord,
   TraderInfo,
   Exchange,
+  AIModel,
 } from './types'
 
 type Page =
@@ -183,12 +184,32 @@ function App() {
     }
   )
 
+  // 获取models列表（用于显示AI模型名称）
+  const { data: models } = useSWR<AIModel[]>(
+    user && token ? 'models' : null,
+    api.getModelConfigs,
+    {
+      refreshInterval: 60000, // 1分钟刷新一次
+      shouldRetryOnError: false,
+    }
+  )
+
   // 当获取到traders后，根据 URL 中的 trader slug 设置选中的 trader；若当前选中项被删除则自动回退
   useEffect(() => {
     if (!traders) return
     if (traders.length === 0) {
       if (selectedTraderId) {
         setSelectedTraderId(undefined)
+      }
+      if (selectedTraderSlug) {
+        setSelectedTraderSlug(undefined)
+      }
+      if (window.location.pathname === '/dashboard') {
+        const url = new URL(window.location.href)
+        if (url.searchParams.has('trader')) {
+          url.searchParams.delete('trader')
+          window.history.replaceState({}, '', url.pathname + url.search)
+        }
       }
       return
     }
@@ -202,7 +223,15 @@ function App() {
           return
         }
       }
-      setSelectedTraderId(traders[0].trader_id)
+      const fallback = traders[0]
+      const fallbackSlug = getTraderSlug(fallback)
+      setSelectedTraderId(fallback.trader_id)
+      setSelectedTraderSlug(fallbackSlug)
+      if (window.location.pathname === '/dashboard') {
+        const url = new URL(window.location.href)
+        url.searchParams.set('trader', fallbackSlug)
+        window.history.replaceState({}, '', url.pathname + url.search)
+      }
     }
   }, [traders, selectedTraderId, selectedTraderSlug])
 
@@ -287,10 +316,10 @@ function App() {
   // Show loading spinner while checking auth or config
   if (isLoading || configLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-nofx-bg text-nofx-text">
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F7F5] text-[#111111]">
         <div className="text-center">
-          <div className="w-10 h-10 border-4 border-blue-600/20 border-t-blue-600 rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-sm font-medium text-nofx-text-muted">{t('loading', language)}</p>
+          <div className="w-8 h-8 border-2 border-[#E5E5E2] border-t-[#111111] rounded-full animate-spin mx-auto mb-3" />
+          <p className="text-xs font-medium text-[#737373]">{t('loading', language)}</p>
         </div>
       </div>
     )
@@ -370,12 +399,14 @@ function App() {
                 tradersError={tradersError}
                 selectedTraderId={selectedTraderId}
                 onTraderSelect={(traderId) => {
+                  const trader = traders?.find((t) => t.trader_id === traderId)
+                  const slug = trader ? getTraderSlug(trader) : undefined
+                  setSelectedTraderSlug(slug)
                   setSelectedTraderId(traderId)
                   // 更新 URL 参数（使用 slug: name-id前4位）
-                  const trader = traders?.find(t => t.trader_id === traderId)
-                  if (trader) {
+                  if (slug) {
                     const url = new URL(window.location.href)
-                    url.searchParams.set('trader', getTraderSlug(trader))
+                    url.searchParams.set('trader', slug)
                     window.history.replaceState({}, '', url.toString())
                   }
                 }}
@@ -385,6 +416,7 @@ function App() {
                   setCurrentPage('traders')
                 }}
                 exchanges={exchanges}
+                models={models}
               />
             )}
           </motion.div>
@@ -392,10 +424,10 @@ function App() {
       </main>
 
       {/* Footer */}
-      <footer className="mt-16 bg-nofx-bg-lighter border-t border-slate-200/80">
-        <div className="max-w-[1920px] mx-auto px-6 py-6 text-center text-sm">
-          <p className="font-semibold text-nofx-text">{t('footerTitle', language)}</p>
-          <p className="mt-1 text-xs text-slate-400 max-w-xl mx-auto">{t('footerWarning', language)}</p>
+      <footer className="mt-16 bg-white border-t border-[#E5E5E2]">
+        <div className="max-w-[1600px] mx-auto px-6 py-6 text-center text-xs">
+          <p className="font-semibold text-[#111111]">{t('footerTitle', language)}</p>
+          <p className="mt-1 text-xs text-[#737373] max-w-xl mx-auto">{t('footerWarning', language)}</p>
         </div>
       </footer>
 

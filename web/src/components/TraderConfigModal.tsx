@@ -5,6 +5,7 @@ import { t, pickLang } from '../i18n/translations'
 import { toast } from 'sonner'
 import { Pencil, Plus, X as IconX, Sparkles, ExternalLink, UserPlus } from 'lucide-react'
 import { httpClient } from '../lib/httpClient'
+import { getModelDetailDisplayName } from './traders/utils'
 
 // 提取下划线后面的名称部分
 function getShortName(fullName: string): string {
@@ -80,14 +81,9 @@ export function TraderConfigModal({
         if (result.success && result.data?.strategies) {
           const strategyList = result.data.strategies
           setStrategies(strategyList)
-          // 如果没有选择策略，默认选中激活的策略
-          if (!formData.strategy_id && !isEditMode) {
-            const activeStrategy = strategyList.find(s => s.is_active)
-            if (activeStrategy) {
-              setFormData(prev => ({ ...prev, strategy_id: activeStrategy.id }))
-            } else if (strategyList.length > 0) {
-              setFormData(prev => ({ ...prev, strategy_id: strategyList[0].id }))
-            }
+          // 如果没有选择策略，默认选中第一个策略
+          if (!formData.strategy_id && !isEditMode && strategyList.length > 0) {
+            setFormData(prev => ({ ...prev, strategy_id: strategyList[0].id }))
           }
         }
       } catch (error) {
@@ -203,7 +199,7 @@ export function TraderConfigModal({
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-slate-200 bg-slate-50/50 sticky top-0 z-10 rounded-t-2xl">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100">
+            <div className="w-10 h-10 rounded-lg bg-[#F5F5F3] text-[#111111] flex items-center justify-center border border-[#E5E5E2]">
               {isEditMode ? (
                 <Pencil className="w-5 h-5" />
               ) : (
@@ -234,8 +230,8 @@ export function TraderConfigModal({
         >
           {/* Basic Info */}
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-5">
-            <h3 className="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
-              <span className="text-blue-600">1</span> {t('basicConfig', language)}
+            <h3 className="text-base font-semibold text-[#111111] mb-4 flex items-center gap-2">
+              <span className="flex items-center justify-center w-6 h-6 rounded-full bg-[#111111] text-white text-xs font-mono">1</span> {t('basicConfig', language)}
             </h3>
             <div className="space-y-4">
               <div>
@@ -248,7 +244,7 @@ export function TraderConfigModal({
                   onChange={(e) =>
                     handleInputChange('trader_name', e.target.value)
                   }
-                  className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none transition-all shadow-sm"
+                  className="w-full px-3.5 py-2 bg-white border border-[#E5E5E2] rounded-md text-[#111111] focus:border-[#111111] focus:outline-none transition-colors"
                   placeholder={t('enterTraderNamePlaceholder', language)}
                 />
               </div>
@@ -262,11 +258,11 @@ export function TraderConfigModal({
                     onChange={(e) =>
                       handleInputChange('ai_model', e.target.value)
                     }
-                    className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none transition-all shadow-sm"
+                    className="w-full px-3.5 py-2 bg-white border border-[#E5E5E2] rounded-md text-[#111111] focus:border-[#111111] focus:outline-none transition-colors"
                   >
                     {availableModels.map((model) => (
                       <option key={model.id} value={model.id}>
-                        {model.name || model.id}{model.customModelName ? ` (${model.customModelName})` : ''}
+                        {getModelDetailDisplayName(model.id, availableModels)}
                       </option>
                     ))}
                   </select>
@@ -285,7 +281,7 @@ export function TraderConfigModal({
                     onChange={(e) =>
                       handleInputChange('fallback_ai_model', e.target.value)
                     }
-                    className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none transition-all shadow-sm"
+                    className="w-full px-3.5 py-2 bg-white border border-[#E5E5E2] rounded-md text-[#111111] focus:border-[#111111] focus:outline-none transition-colors"
                   >
                     <option value="">
                       {pickLang(language, { zh: '不启用', en: 'Disabled', ja: '無効', ko: '사용 안 함' })}
@@ -294,7 +290,7 @@ export function TraderConfigModal({
                       .filter((model) => model.id !== formData.ai_model)
                       .map((model) => (
                         <option key={model.id} value={model.id}>
-                          {model.name || model.id}{model.customModelName ? ` (${model.customModelName})` : ''}
+                          {getModelDetailDisplayName(model.id, availableModels)}
                         </option>
                       ))}
                   </select>
@@ -316,7 +312,7 @@ export function TraderConfigModal({
                     onChange={(e) =>
                       handleInputChange('exchange_id', e.target.value)
                     }
-                    className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none transition-all shadow-sm"
+                    className="w-full px-3.5 py-2 bg-white border border-[#E5E5E2] rounded-md text-[#111111] focus:border-[#111111] focus:outline-none transition-colors"
                   >
                     {availableExchanges.map((exchange) => (
                       <option key={exchange.id} value={exchange.id}>
@@ -337,7 +333,7 @@ export function TraderConfigModal({
                         href={regLink.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="mt-2 inline-flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-800 transition-colors"
+                        className="mt-2 inline-flex items-center gap-1.5 text-xs text-[#111111] font-medium hover:underline transition-colors"
                       >
                         <UserPlus className="w-3.5 h-3.5" />
                         <span>{t('noExchangeAccount', language)}</span>
@@ -352,9 +348,9 @@ export function TraderConfigModal({
 
           {/* Strategy Selection */}
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-5">
-            <h3 className="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
-              <span className="text-blue-600">2</span> {t('selectTradingStrategy', language)}
-              <Sparkles className="w-4 h-4 text-blue-600" />
+            <h3 className="text-base font-semibold text-[#111111] mb-4 flex items-center gap-2">
+              <span className="flex items-center justify-center w-6 h-6 rounded-full bg-[#111111] text-white text-xs font-mono">2</span> {t('selectTradingStrategy', language)}
+              <Sparkles className="w-4 h-4 text-[#525252]" />
             </h3>
             <div className="space-y-4">
               <div>
@@ -366,13 +362,12 @@ export function TraderConfigModal({
                   onChange={(e) =>
                     handleInputChange('strategy_id', e.target.value)
                   }
-                  className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none transition-all shadow-sm"
+                  className="w-full px-3.5 py-2 bg-white border border-[#E5E5E2] rounded-md text-[#111111] focus:border-[#111111] focus:outline-none transition-colors"
                 >
                   <option value="">{t('noStrategyManual', language)}</option>
                   {strategies.map((strategy) => (
                     <option key={strategy.id} value={strategy.id}>
                       {strategy.name}
-                      {strategy.is_active ? t('activeTag', language) : ''}
                       {strategy.is_default ? t('default', language) : ''}
                     </option>
                   ))}
@@ -388,14 +383,9 @@ export function TraderConfigModal({
               {selectedStrategy && (
                 <div className="mt-3 p-4 bg-white border border-slate-200 rounded-lg shadow-sm">
                   <div className="flex items-center gap-2 mb-2">
-                    <span className="text-blue-600 text-sm font-semibold">
+                    <span className="text-[#111111] text-sm font-semibold">
                       {t('strategyDetails', language)}
                     </span>
-                    {selectedStrategy.is_active && (
-                      <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 text-xs rounded border border-emerald-200 font-medium">
-                        {t('activating', language)}
-                      </span>
-                    )}
                   </div>
                   <p className="text-sm text-slate-600 mb-2">
                     {selectedStrategy.description ||
@@ -408,12 +398,32 @@ export function TraderConfigModal({
                   </p>
                   <div className="grid grid-cols-2 gap-2 text-xs text-slate-500">
                     <div>
-                      {t('coinSource', language)}:{' '}
-                      {selectedStrategy.config.coin_source.source_type === 'short_pool'
-                        ? pickLang(language, { zh: '做空推荐', en: 'Short Pool', ja: 'ショート候補', ko: '숏 추천' })
-                        : selectedStrategy.config.coin_source.source_type === 'mixed'
-                          ? pickLang(language, { zh: '混合交易对', en: 'Mixed', ja: 'ミックス', ko: '혼합' })
-                          : pickLang(language, { zh: '固定币种', en: 'Static Pairs', ja: '固定銘柄', ko: '고정 페어' })}
+                      {t('coinSource', language)}: {(() => {
+                        const cs = selectedStrategy.config.coin_source
+                        const limit = cs.short_pool_limit || 5
+                        if (cs.source_type === 'short_pool') {
+                          return pickLang(language, {
+                            zh: `做空推荐 (上限 ${limit})`,
+                            en: `Short Pool (Limit ${limit})`,
+                            ja: `ショート候補 (上限 ${limit})`,
+                            ko: `숏 추천 (상한 ${limit})`,
+                          })
+                        }
+                        if (cs.source_type === 'mixed') {
+                          return pickLang(language, {
+                            zh: `混合交易对 (做空上限 ${limit})`,
+                            en: `Mixed (Short Limit ${limit})`,
+                            ja: `ミックス (ショート上限 ${limit})`,
+                            ko: `혼합 (숏 상한 ${limit})`,
+                          })
+                        }
+                        return pickLang(language, {
+                          zh: '固定交易对',
+                          en: 'Static Pairs',
+                          ja: '固定銘柄',
+                          ko: '고정 페어',
+                        })
+                      })()}
                     </div>
                     <div>
                       {t('marginLimit', language)}: {((selectedStrategy.config.risk_control?.max_margin_usage || 0.9) * 100).toFixed(0)}%
@@ -426,8 +436,8 @@ export function TraderConfigModal({
 
           {/* Trading Parameters */}
           <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg p-5">
-            <h3 className="text-base font-semibold text-slate-900 mb-5 flex items-center gap-2">
-              <span className="flex items-center justify-center w-6 h-6 rounded-full bg-blue-100 text-blue-600 text-xs font-bold">3</span> {t('tradingParams', language)}
+            <h3 className="text-base font-semibold text-[#111111] mb-5 flex items-center gap-2">
+              <span className="flex items-center justify-center w-6 h-6 rounded-full bg-[#111111] text-white text-xs font-mono">3</span> {t('tradingParams', language)}
             </h3>
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
@@ -441,8 +451,8 @@ export function TraderConfigModal({
                       onClick={() => handleInputChange('is_cross_margin', true)}
                       className={`flex-1 px-3 py-2 rounded text-sm font-medium transition-colors ${
                         formData.is_cross_margin
-                          ? 'bg-blue-600 text-white shadow-sm'
-                          : 'bg-white text-slate-600 border border-[#E2E8F0] hover:bg-slate-100'
+                          ? 'bg-[#111111] text-white'
+                          : 'bg-white text-[#525252] border border-[#E5E5E2] hover:bg-[#FAFAF9]'
                       }`}
                     >
                       {t('crossMargin', language)}
@@ -454,8 +464,8 @@ export function TraderConfigModal({
                       }
                       className={`flex-1 px-3 py-2 rounded text-sm font-medium transition-colors ${
                         !formData.is_cross_margin
-                          ? 'bg-blue-600 text-white shadow-sm'
-                          : 'bg-white text-slate-600 border border-[#E2E8F0] hover:bg-slate-100'
+                          ? 'bg-[#111111] text-white'
+                          : 'bg-white text-[#525252] border border-[#E5E5E2] hover:bg-[#FAFAF9]'
                       }`}
                     >
                       {t('isolatedMargin', language)}
@@ -476,7 +486,7 @@ export function TraderConfigModal({
                         : 3
                       handleInputChange('scan_interval_minutes', safeValue)
                     }}
-                    className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded text-slate-900 focus:border-blue-500 focus:outline-none"
+                    className="w-full px-3 py-2 bg-white border border-[#E5E5E2] rounded-md text-[#111111] focus:border-[#111111] focus:outline-none"
                     min="3"
                     max="60"
                     step="1"
@@ -498,8 +508,8 @@ export function TraderConfigModal({
                     onClick={() => handleInputChange('show_in_competition', true)}
                     className={`flex-1 px-3 py-2 rounded text-sm font-medium transition-colors ${
                       formData.show_in_competition
-                        ? 'bg-blue-600 text-white shadow-sm'
-                        : 'bg-white text-slate-600 border border-[#E2E8F0] hover:bg-slate-100'
+                        ? 'bg-[#111111] text-white'
+                        : 'bg-white text-[#525252] border border-[#E5E5E2] hover:bg-[#FAFAF9]'
                     }`}
                   >
                     {t('show', language)}
@@ -509,8 +519,8 @@ export function TraderConfigModal({
                     onClick={() => handleInputChange('show_in_competition', false)}
                     className={`flex-1 px-3 py-2 rounded text-sm font-medium transition-colors ${
                       !formData.show_in_competition
-                        ? 'bg-blue-600 text-white shadow-sm'
-                        : 'bg-white text-slate-600 border border-[#E2E8F0] hover:bg-slate-100'
+                        ? 'bg-[#111111] text-white'
+                        : 'bg-white text-[#525252] border border-[#E5E5E2] hover:bg-[#FAFAF9]'
                     }`}
                   >
                     {t('hide', language)}
@@ -532,7 +542,7 @@ export function TraderConfigModal({
                       type="button"
                       onClick={handleFetchCurrentBalance}
                       disabled={isFetchingBalance}
-                      className="px-3 py-1 text-xs bg-blue-50 text-blue-600 border border-blue-200 rounded hover:bg-blue-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-medium"
+                      className="px-3 py-1 text-xs bg-[#F5F5F3] text-[#111111] border border-[#E5E5E2] rounded hover:bg-[#ECECE8] transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-medium"
                     >
                       {isFetchingBalance ? t('fetching', language) : t('fetchCurrentBalance', language)}
                     </button>
@@ -546,7 +556,7 @@ export function TraderConfigModal({
                         Number(e.target.value)
                       )
                     }
-                    className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded text-slate-900 focus:border-blue-500 focus:outline-none"
+                    className="w-full px-3 py-2 bg-white border border-[#E5E5E2] rounded-md text-[#111111] focus:border-[#111111] focus:outline-none"
                     min="100"
                     step="0.01"
                   />
@@ -563,10 +573,10 @@ export function TraderConfigModal({
 
               {/* Create mode info */}
               {!isEditMode && (
-                <div className="p-3 bg-blue-50/60 border border-blue-100 rounded flex items-center gap-2">
+                <div className="p-3 bg-[#FAFAF9] border border-[#E5E5E2] rounded-md flex items-center gap-2">
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
-                    className="w-4 h-4 text-blue-600"
+                    className="w-4 h-4 text-[#111111]"
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
@@ -605,7 +615,7 @@ export function TraderConfigModal({
                 !formData.ai_model ||
                 !formData.exchange_id
               }
-              className="px-8 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed font-medium text-sm shadow-sm"
+              className="px-6 py-2.5 bg-[#111111] text-white rounded-md hover:bg-[#262626] transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-medium text-sm"
             >
               {isSaving ? t('saving', language) : isEditMode ? t('editTrader', language) : t('createTraderButton', language)}
             </button>

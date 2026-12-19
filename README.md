@@ -111,6 +111,10 @@ Make sure you have **no open positions** and match your exchange's position mode
 
 ## Changelog
 
+### v1.9.0 (2026-12-19)
+- **Swiss Minimalist Light-Theme Redesign**: Unified the Landing page, Dashboard, AI Traders, and Strategy Studio around a warm-paper light financial theme with larger, clearer typography and cleaner interactions.
+- **Single-Container Docker Deployment**: Go now serves both the WebUI and `/api` on one port (still exposed as `3000` on the host), removing the separate Nginx container. The one-click upgrade script cleans up legacy frontend containers automatically; standalone `nofxold.exe` and historical `data/data.db` require no changes.
+
 ### v1.8.0 (2026-12-19)
 - **AI Position Scaling (`add_*` / `reduce_*`) with Fail-Closed SL/TP Re-Anchoring**: AI can now scale into winning trades (`add_long` / `add_short`) and take partial profits (`reduce_long` / `reduce_short` at 5%–95%, optionally trailing stops to breakeven in the same decision). Merged adds still respect single-coin and margin caps, reduces enforce dust guards, and if re-anchoring the stop-loss to the new total size fails, the remaining position is closed fail-closed instead of being left unprotected.
 

@@ -1,12 +1,11 @@
 import React, { useEffect, useState } from 'react'
-import { Eye, EyeOff } from 'lucide-react'
+import { Eye, EyeOff, ArrowLeft } from 'lucide-react'
 import PasswordChecklist from 'react-password-checklist'
 import { toast } from 'sonner'
 import { useAuth } from '../contexts/AuthContext'
 import { useLanguage } from '../contexts/LanguageContext'
 import { t, pickLang } from '../i18n/translations'
 import { getSystemConfig } from '../lib/config'
-import { DeepVoidBackground } from './DeepVoidBackground'
 import { RegistrationDisabled } from './RegistrationDisabled'
 import { WhitelistFullPage } from './WhitelistFullPage'
 
@@ -111,112 +110,92 @@ export function RegisterPage() {
   }
 
   return (
-    <DeepVoidBackground className="min-h-screen flex items-center justify-center py-12" disableAnimation>
-      <div className="w-full max-w-lg relative z-10 px-6">
-        <div className="flex justify-between items-center mb-8">
+    <div className="min-h-screen bg-[#F7F7F5] text-[#111111] flex items-center justify-center py-12 px-4">
+      <div className="w-full max-w-lg">
+        <div className="mb-6">
           <button
+            type="button"
             onClick={() => (window.location.href = '/')}
-            className="flex items-center gap-2 text-slate-600 hover:text-slate-900 transition-colors group px-3.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-white shadow-sm"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#525252] hover:text-[#111111] px-3 py-1.5 rounded-md border border-[#E5E5E2] bg-white transition-colors"
           >
-            <div className="w-2 h-2 rounded-full bg-slate-400 group-hover:bg-blue-600 transition-colors"></div>
-            <span className="text-xs font-semibold uppercase tracking-wider">&lt; {pickLang(language, { zh: '返回首页', en: 'Back to Home', ja: 'ホームに戻る', ko: '홈으로 돌아가기' })}</span>
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>{pickLang(language, { zh: '返回首页', en: 'Back to Home', ja: 'ホームに戻る', ko: '홈으로 돌아가기' })}</span>
           </button>
         </div>
 
-        <div className="mb-8 text-center">
-          <div className="flex justify-center mb-3">
-            <span className="text-3xl font-extrabold tracking-tight text-blue-600">
-              Bunny Trade
-            </span>
+        <div className="mb-6 text-center">
+          <div className="text-xl font-semibold tracking-tight text-[#111111] mb-1">
+            Bunny Trade
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 mb-1">
+          <h1 className="text-lg font-semibold text-[#111111]">
             {pickLang(language, { zh: '注册新账户', en: 'Create Account', ja: '新規アカウント登録', ko: '새 계정 만들기' })}
           </h1>
-          <p className="text-slate-500 text-xs tracking-wider uppercase font-medium">
-            Financial Trading Terminal
-          </p>
         </div>
 
-        <div className="bg-white border border-[#E2E8F0] rounded-2xl overflow-hidden shadow-xl relative group">
-          <div className="flex items-center justify-between px-4 py-2.5 bg-[#F8FAFC] border-b border-[#E2E8F0]">
-            <div className="flex gap-1.5">
-              <div
-                className="w-2.5 h-2.5 rounded-full bg-slate-300 hover:bg-red-400 cursor-pointer transition-colors"
-                onClick={() => (window.location.href = '/')}
-                title={pickLang(language, { zh: '关闭 / 返回首页', en: 'Close / Back to Home', ja: '閉じる / ホームに戻る', ko: '닫기 / 홈으로 돌아가기' })}
-              ></div>
-              <div className="w-2.5 h-2.5 rounded-full bg-slate-200"></div>
-              <div className="w-2.5 h-2.5 rounded-full bg-slate-200"></div>
-            </div>
-            <div className="text-[11px] text-slate-400 font-mono flex items-center gap-1 font-semibold">
-              <span className="text-blue-600">●</span> NEW OPERATOR
-            </div>
-          </div>
-
-          <div className="p-6 md:p-8 relative">
-            <form onSubmit={handleRegister} className="space-y-5">
+        <div className="bg-white border border-[#E5E5E2] rounded-lg overflow-hidden">
+          <div className="p-6 md:p-7">
+            <form onSubmit={handleRegister} className="space-y-4">
               <div>
-                <label className="block text-xs uppercase tracking-wider text-slate-700 mb-1.5 ml-1 font-bold">{t('email', language)}</label>
+                <label className="block text-xs font-medium text-[#262626] mb-1.5">{t('email', language)}</label>
                 <input
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full bg-white border border-[#E2E8F0] rounded-xl px-4 py-3 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 outline-none transition-all placeholder-slate-400 text-slate-900"
+                  className="w-full bg-white border border-[#E5E5E2] rounded-md px-3.5 py-2.5 text-sm focus:border-[#111111] outline-none transition-colors placeholder-[#A3A3A0] text-[#111111]"
                   placeholder="user@bunny.trade"
                   required
                 />
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs uppercase tracking-wider text-slate-700 mb-1.5 ml-1 font-bold">{t('password', language)}</label>
+                  <label className="block text-xs font-medium text-[#262626] mb-1.5">{t('password', language)}</label>
                   <div className="relative">
                     <input
                       type={showPassword ? 'text' : 'password'}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="w-full bg-white border border-[#E2E8F0] rounded-xl px-4 py-3 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 outline-none transition-all placeholder-slate-400 text-slate-900 pr-10"
+                      className="w-full bg-white border border-[#E5E5E2] rounded-md px-3.5 py-2.5 text-sm focus:border-[#111111] outline-none transition-colors placeholder-[#A3A3A0] text-[#111111] pr-10"
                       placeholder="••••••••"
                       required
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#737373] hover:text-[#111111] transition-colors"
                     >
-                      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                      {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                     </button>
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs uppercase tracking-wider text-slate-700 mb-1.5 ml-1 font-bold">{t('confirmPassword', language)}</label>
+                  <label className="block text-xs font-medium text-[#262626] mb-1.5">{t('confirmPassword', language)}</label>
                   <div className="relative">
                     <input
                       type={showConfirmPassword ? 'text' : 'password'}
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
-                      className="w-full bg-white border border-[#E2E8F0] rounded-xl px-4 py-3 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 outline-none transition-all placeholder-slate-400 text-slate-900 pr-10"
+                      className="w-full bg-white border border-[#E5E5E2] rounded-md px-3.5 py-2.5 text-sm focus:border-[#111111] outline-none transition-colors placeholder-[#A3A3A0] text-[#111111] pr-10"
                       placeholder="••••••••"
                       required
                     />
                     <button
                       type="button"
                       onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#737373] hover:text-[#111111] transition-colors"
                     >
-                      {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                      {showConfirmPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                     </button>
                   </div>
                 </div>
               </div>
 
-              <div className="bg-[#F8FAFC] p-4 rounded-xl border border-[#E2E8F0]">
-                <div className="text-[11px] uppercase tracking-wider text-slate-500 mb-2 font-bold flex items-center gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full bg-blue-600"></div>
+              <div className="bg-[#FAFAF9] p-3.5 rounded-md border border-[#E5E5E2]">
+                <div className="text-[11px] font-medium text-[#525252] mb-2">
                   {pickLang(language, { zh: '密码安全要求', en: 'Password Requirements', ja: 'パスワード要件', ko: '비밀번호 보안 요구사항' })}
                 </div>
-                <div className="text-xs text-slate-600">
+                <div className="text-xs text-[#525252]">
                   <PasswordChecklist
                     rules={['minLength', 'capital', 'lowercase', 'number', 'specialChar', 'match']}
                     minLength={8}
@@ -239,65 +218,56 @@ export function RegisterPage() {
 
               {betaMode && (
                 <div>
-                  <label className="block text-xs uppercase tracking-wider text-blue-600 mb-1.5 ml-1 font-bold">
+                  <label className="block text-xs font-medium text-[#111111] mb-1.5">
                     {pickLang(language, { zh: '优先访问码', en: 'Beta Access Code', ja: '先行アクセスコード', ko: '우선 접속 코드' })}
                   </label>
                   <input
                     type="text"
                     value={betaCode}
                     onChange={(e) => setBetaCode(e.target.value.replace(/[^a-z0-9]/gi, '').toLowerCase())}
-                    className="w-full bg-white border border-[#E2E8F0] rounded-xl px-4 py-3 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 outline-none transition-all placeholder-slate-400 text-slate-900 font-mono tracking-widest"
+                    className="w-full bg-white border border-[#E5E5E2] rounded-md px-3.5 py-2.5 text-sm focus:border-[#111111] outline-none transition-colors placeholder-[#A3A3A0] text-[#111111] font-mono tracking-widest"
                     placeholder="XXXXXX"
                     maxLength={6}
                     required={betaMode}
                   />
-                  <p className="text-[11px] text-slate-400 font-mono mt-1 ml-1">
+                  <p className="text-[11px] text-[#737373] font-mono mt-1">
                     {pickLang(language, { zh: '* 不区分大小写字母与数字', en: '* Case-insensitive letters & digits', ja: '* 大文字・小文字を区別しない英数字', ko: '* 대소문자를 구분하지 않는 영문 및 숫자' })}
                   </p>
                 </div>
               )}
 
               {error && (
-                <div className="text-xs bg-red-50 border border-red-200 text-red-600 px-3.5 py-2.5 rounded-xl font-medium">
-                  [{pickLang(language, { zh: '错误', en: 'ERROR', ja: 'エラー', ko: '오류' })}]: {error}
+                <div className="text-xs bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] px-3 py-2 rounded-md">
+                  {error}
                 </div>
               )}
 
               <button
                 type="submit"
                 disabled={loading || (betaMode && !betaCode.trim()) || !passwordValid}
-                className="w-full bg-blue-600 text-white font-bold py-3 px-4 rounded-xl text-sm tracking-wide hover:bg-blue-700 transition-all transform active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed shadow-md flex items-center justify-center gap-2 group mt-4"
+                className="w-full bg-[#111111] text-white font-medium py-2.5 px-4 rounded-md text-xs hover:bg-[#262626] transition-colors disabled:opacity-45 disabled:cursor-not-allowed mt-2"
               >
-                {loading ? (
-                  <span className="animate-pulse">{pickLang(language, { zh: '正在创建账户...', en: 'Creating account...', ja: 'アカウント作成中...', ko: '계정 생성 중...' })}</span>
-                ) : (
-                  <>
-                    <span>{pickLang(language, { zh: '创建账户', en: 'Create Account', ja: 'アカウント作成', ko: '계정 만들기' })}</span>
-                    <span className="group-hover:translate-x-1 transition-transform">-&gt;</span>
-                  </>
-                )}
+                {loading
+                  ? pickLang(language, { zh: '正在创建账户...', en: 'Creating account...', ja: 'アカウント作成中...', ko: '계정 생성 중...' })
+                  : pickLang(language, { zh: '创建账户', en: 'Create Account', ja: 'アカウント作成', ko: '계정 만들기' })}
               </button>
             </form>
           </div>
-
-          <div className="bg-[#F8FAFC] px-6 py-3 flex justify-between items-center text-[11px] font-mono text-slate-400 border-t border-[#E2E8F0]">
-            <div>SSL ENCRYPTED CONNECTION</div>
-            <div>SECURE_REGISTRY</div>
-          </div>
         </div>
 
-        <div className="text-center mt-6 space-y-3">
-          <p className="text-xs text-slate-500">
+        <div className="text-center mt-5">
+          <p className="text-xs text-[#737373]">
             {pickLang(language, { zh: '已有账户？', en: 'Already have an account?', ja: 'すでにアカウントをお持ちですか？', ko: '이미 계정이 있으신가요?' })}{' '}
             <button
+              type="button"
               onClick={() => (window.location.href = '/login')}
-              className="text-blue-600 font-semibold hover:underline transition-colors ml-1"
+              className="text-[#111111] font-semibold hover:underline ml-1"
             >
               {pickLang(language, { zh: '直接登录', en: 'Sign In', ja: 'ログイン', ko: '바로 로그인' })}
             </button>
           </p>
         </div>
       </div>
-    </DeepVoidBackground>
+    </div>
   )
 }

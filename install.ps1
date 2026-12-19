@@ -1,4 +1,4 @@
-# ═══════════════════════════════════════════════════════════════
+﻿# ═══════════════════════════════════════════════════════════════
 # NOFX AI Trading System - 一键免克隆安装脚本 (Windows PowerShell)
 # ═══════════════════════════════════════════════════════════════
 
@@ -129,18 +129,18 @@ DB_PATH=data/data.db
     Write-Host "[INFO] .env 文件已存在，保留现有密钥配置。" -ForegroundColor Blue
 }
 
-# 5. 生成生产级 docker-compose.yml
+# 5. 生成生产级 docker-compose.yml（单容器）
 $composeFile = Join-Path $installDir "docker-compose.yml"
 $composeContent = @'
 services:
   nofx:
-    container_name: nofxold-backend
+    container_name: nofxold
     platform: linux/amd64
-    image: ghcr.io/xuano47/nofx-backend:latest
+    image: ghcr.io/xuano47/nofxold:latest
     restart: unless-stopped
     stop_grace_period: 30s
     ports:
-      - "${NOFX_BACKEND_PORT:-8080}:8080"
+      - "${NOFX_FRONTEND_PORT:-3000}:8080"
     volumes:
       - ./data:/app/data
     env_file:
@@ -148,36 +148,12 @@ services:
     environment:
       - TZ=${TZ:-Asia/Shanghai}
       - AI_MAX_TOKENS=8000
-    networks:
-      - nofx-network
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/api/health"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 60s
-
-  nofx-frontend:
-    container_name: nofxold-frontend
-    platform: linux/amd64
-    image: ghcr.io/xuano47/nofx-frontend:latest
-    restart: unless-stopped
-    ports:
-      - "${NOFX_FRONTEND_PORT:-3000}:80"
-    networks:
-      - nofx-network
-    depends_on:
-      - nofx
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 5s
-
-networks:
-  nofx-network:
-    driver: bridge
 '@
 [System.IO.File]::WriteAllText($composeFile, $composeContent, [System.Text.Encoding]::UTF8)
 
@@ -216,7 +192,7 @@ goto end
 echo 正在拉取最新版本...
 docker compose pull
 echo 重启服务...
-docker compose up -d
+docker compose up -d --remove-orphans
 echo 正在清理过期无用镜像...
 docker image prune -f >nul 2>&1
 echo 升级完成！
@@ -240,21 +216,19 @@ $legacyBatFile = Join-Path $installDir "nofx.bat"
 Write-Host "[INFO] 正在拉取云端预构建镜像..." -ForegroundColor Blue
 docker compose pull
 
-# 清理历史可能残留的冲突容器（如更名前旧容器 nofx-frontend 或旧工程容器）
+# 清理历史可能残留的冲突容器（如双容器时代的前后端容器或旧工程容器）
 try {
     $existingContainers = docker ps -a --format '{{.Names}}'
-    if ($existingContainers -contains "nofx-frontend") {
-        Write-Host "[INFO] 清理历史遗留容器 nofx-frontend..." -ForegroundColor Blue
-        docker rm -f nofx-frontend | Out-Null
-    }
-    if ($existingContainers -contains "nofx-nofx-1") {
-        Write-Host "[INFO] 清理历史旧项目容器 nofx-nofx-1..." -ForegroundColor Blue
-        docker rm -f nofx-nofx-1 | Out-Null
+    foreach ($legacyName in @("nofxold-frontend", "nofxold-backend", "nofx-frontend", "nofx-nofx-1")) {
+        if ($existingContainers -contains $legacyName) {
+            Write-Host "[INFO] 清理历史遗留容器 $legacyName..." -ForegroundColor Blue
+            docker rm -f $legacyName | Out-Null
+        }
     }
 } catch {}
 
 Write-Host "[INFO] 启动服务容器..." -ForegroundColor Blue
-docker compose up -d
+docker compose up -d --remove-orphans
 
 # 自动清理旧版本虚悬镜像，避免浪费磁盘空间
 Write-Host "[INFO] 正在自动清理过期历史镜像..." -ForegroundColor Blue
