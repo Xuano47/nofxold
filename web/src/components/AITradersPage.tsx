@@ -1336,6 +1336,7 @@ function ModelConfigModal({
   const [displayName, setDisplayName] = useState('')
   const [protocol, setProtocol] = useState<'openai' | 'anthropic'>('openai')
   const [apiKey, setApiKey] = useState('')
+  const [showApiKey, setShowApiKey] = useState(false)
   const [baseUrl, setBaseUrl] = useState('')
   const [modelName, setModelName] = useState('')
 
@@ -1346,8 +1347,10 @@ function ModelConfigModal({
       m.id === currentPreset.provider ||
       m.id.endsWith(`_${currentPreset.provider}`)
   )
+  const hasExistingKey = Boolean(currentConfigured?.enabled)
 
   useEffect(() => {
+    setShowApiKey(false)
     if (currentConfigured) {
       setDisplayName(currentConfigured.name || currentPreset.defaultName)
       setProtocol(currentConfigured.protocol || currentPreset.defaultProtocol)
@@ -1372,7 +1375,7 @@ function ModelConfigModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!apiKey.trim()) {
+    if (!hasExistingKey && !apiKey.trim()) {
       toast.error(
         pickLang(language, {
           zh: '请输入 API Key',
@@ -1637,18 +1640,52 @@ function ModelConfigModal({
 
             {/* API Key */}
             <div className="space-y-1">
-              <label className="flex items-center gap-1.5 text-[13px] font-medium text-[#262626]">
-                <KeyRound className="w-3.5 h-3.5 text-[#525252]" />
-                API Key *
-              </label>
-              <input
-                type="password"
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                placeholder={t('enterAPIKey', language)}
-                className="w-full px-3 py-2 rounded-md bg-white border border-[#E5E5E2] text-[#111111] text-sm font-mono focus:border-[#111111] focus:outline-none"
-                required
-              />
+              <div className="flex items-center justify-between">
+                <label className="flex items-center gap-1.5 text-[13px] font-medium text-[#262626]">
+                  <KeyRound className="w-3.5 h-3.5 text-[#525252]" />
+                  API Key {hasExistingKey ? '' : '*'}
+                </label>
+                {hasExistingKey && (
+                  <span className="text-xs text-[#15803D]">
+                    {pickLang(language, {
+                      zh: '已配置（留空则保持不变）',
+                      en: 'Configured (leave blank to keep)',
+                      ja: '設定済み（空欄で維持）',
+                      ko: '설정됨 (비워두면 유지)',
+                    })}
+                  </span>
+                )}
+              </div>
+              <div className="relative flex items-center">
+                <input
+                  type={showApiKey ? 'text' : 'password'}
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                  placeholder={
+                    hasExistingKey
+                      ? pickLang(language, {
+                          zh: '留空则保持原 API Key 不变，输入新 Key 可覆盖',
+                          en: 'Leave blank to keep existing API Key, or enter a new one',
+                          ja: '空欄で既存の API Key を維持、入力すると上書き',
+                          ko: '비워두면 기존 API Key 유지, 새 키 입력 시 덮어쓰기',
+                        })
+                      : t('enterAPIKey', language)
+                  }
+                  className="w-full pl-3 pr-9 py-2 rounded-md bg-white border border-[#E5E5E2] text-[#111111] text-sm font-mono focus:border-[#111111] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowApiKey((prev) => !prev)}
+                  className="absolute right-2.5 text-[#737373] hover:text-[#111111] transition-colors focus:outline-none"
+                  title={
+                    showApiKey
+                      ? pickLang(language, { zh: '隐藏 API Key', en: 'Hide API Key', ja: 'API Key を隠す', ko: 'API Key 숨기기' })
+                      : pickLang(language, { zh: '显示 API Key', en: 'Show API Key', ja: 'API Key を表示', ko: 'API Key 보기' })
+                  }
+                >
+                  {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
 
             {/* Custom Base URL */}

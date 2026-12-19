@@ -182,19 +182,19 @@ export function RiskControlEditor({
     <div className="space-y-6">
       {/* Position Limits */}
       <div>
-        <div className="flex items-center gap-2 mb-4">
-          <Shield className="w-5 h-5 text-blue-600" />
-          <h3 className="font-semibold text-slate-900">
+        <div className="flex items-center gap-2 mb-3">
+          <Shield className="w-4 h-4 text-[#111111]" />
+          <h3 className="text-sm font-semibold text-[#111111]">
             {t('positionLimits')}
           </h3>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 mb-4">
-          <div className="p-4 rounded-xl bg-white border border-[#E2E8F0] shadow-sm">
-            <label className="block text-sm font-semibold mb-1 text-slate-800">
+        <div className="grid grid-cols-1 gap-3 mb-3">
+          <div className="p-4 rounded-lg bg-white border border-[#E5E5E2]">
+            <label className="block text-sm font-semibold mb-1 text-[#111111]">
               {t('maxPositions')}
             </label>
-            <p className="text-xs mb-2 text-slate-500">
+            <p className="text-xs mb-2 text-[#737373]">
               {t('maxPositionsDesc')}
             </p>
             <input
@@ -206,23 +206,23 @@ export function RiskControlEditor({
               disabled={disabled}
               min={1}
               max={10}
-              className="w-32 px-3 py-2 rounded-lg bg-white border border-[#E2E8F0] text-slate-900 focus:border-blue-500 focus:outline-none text-sm"
+              className="w-32 px-3 py-2 rounded-md bg-white border border-[#E5E5E2] text-[#111111] font-mono focus:border-[#111111] focus:outline-none text-sm"
             />
           </div>
         </div>
 
         {/* Trading Leverage (Exchange) */}
-        <div className="grid grid-cols-1 gap-4 mb-4">
-          <div className="p-4 rounded-xl bg-white border border-[#E2E8F0] shadow-sm">
+        <div className="grid grid-cols-1 gap-3 mb-3">
+          <div className="p-4 rounded-lg bg-white border border-[#E5E5E2]">
             <div className="flex items-center justify-between mb-1">
-              <label className="block text-sm font-semibold text-slate-800">
+              <label className="block text-sm font-semibold text-[#111111]">
                 {t('maxLeverage')}
               </label>
-              <span className="font-mono font-bold text-blue-600 text-sm">
+              <span className="font-mono font-bold text-[#111111] text-sm">
                 {currentLeverage}x
               </span>
             </div>
-            <p className="text-xs mb-2.5 text-slate-500">
+            <p className="text-xs mb-2.5 text-[#737373]">
               {t('maxLeverageDesc')}
             </p>
             <div className="flex items-center gap-2">
@@ -233,21 +233,21 @@ export function RiskControlEditor({
                 disabled={disabled}
                 min={1}
                 max={20}
-                className="flex-1 accent-blue-600"
+                className="flex-1 accent-[#111111]"
               />
             </div>
           </div>
         </div>
 
         {/* Position Value Ratio (Risk Control - CODE ENFORCED) */}
-        <div className="grid grid-cols-1 gap-4">
-          <div className="p-4 rounded-xl bg-white border border-emerald-200 shadow-sm">
+        <div className="grid grid-cols-1 gap-3">
+          <div className="p-4 rounded-lg bg-white border border-[#E5E5E2]">
             <div className="flex items-center justify-between mb-1">
               <div className="flex items-center gap-2">
-                <label className="block text-sm font-semibold text-slate-800">
+                <label className="block text-sm font-semibold text-[#111111]">
                   {t('maxPositionValueRatio')}
                 </label>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">
+                <span className="text-[11px] px-1.5 py-0.5 rounded bg-[#F0FDF4] text-[#15803D] font-semibold border border-[#BBF7D0]">
                   {pickLang(language, {
                     zh: '代码强制',
                     en: 'CODE ENFORCED',
@@ -256,14 +256,14 @@ export function RiskControlEditor({
                   })}
                 </span>
               </div>
-              <span className="font-mono font-bold text-emerald-600 text-sm">
+              <span className="font-mono font-bold text-[#15803D] text-sm">
                 {Math.min(currentPosRatio, currentLeverage).toFixed(1)}×{' '}
                 {pickLang(language, { zh: '净值', en: 'Equity', ja: '純資産', ko: '순자산' })}
               </span>
             </div>
-            <p className="text-xs mb-2.5 text-slate-500">
+            <p className="text-xs mb-2.5 text-[#737373]">
               {t('maxPositionValueRatioDesc')}
-              <span className="text-slate-400 ml-1">
+              <span className="text-[#737373] ml-1">
                 ({pickLang(language, {
                   zh: `受限于当前 ${currentLeverage}x 交易杠杆，上限为 ${currentLeverage}× 净值`,
                   en: `Capped at current ${currentLeverage}x leverage`,
@@ -281,7 +281,7 @@ export function RiskControlEditor({
                 min={0.5}
                 max={currentLeverage}
                 step={0.5}
-                className="flex-1 accent-emerald-600"
+                className="flex-1 accent-[#111111]"
               />
             </div>
           </div>
@@ -290,23 +290,23 @@ export function RiskControlEditor({
 
       {/* Risk Parameters */}
       <div>
-        <div className="flex items-center gap-2 mb-4">
-          <AlertTriangle className="w-5 h-5 text-amber-500" />
-          <h3 className="font-semibold text-slate-900">
+        <div className="flex items-center gap-2 mb-3">
+          <AlertTriangle className="w-4 h-4 text-[#A16207]" />
+          <h3 className="text-sm font-semibold text-[#111111]">
             {t('riskParameters')}
           </h3>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
-          <div className="p-4 rounded-xl bg-white border border-[#E2E8F0] shadow-sm">
-            <label className="block text-sm font-semibold mb-1 text-slate-800">
+        <div className="grid grid-cols-2 gap-3">
+          <div className="p-4 rounded-lg bg-white border border-[#E5E5E2]">
+            <label className="block text-sm font-semibold mb-1 text-[#111111]">
               {t('minRiskReward')}
             </label>
-            <p className="text-xs mb-2 text-slate-500">
+            <p className="text-xs mb-2 text-[#737373]">
               {t('minRiskRewardDesc')}
             </p>
             <div className="flex items-center">
-              <span className="text-slate-500 font-semibold">1:</span>
+              <span className="text-[#525252] font-semibold font-mono">1:</span>
               <input
                 type="number"
                 value={config.min_risk_reward_ratio ?? 3}
@@ -317,16 +317,16 @@ export function RiskControlEditor({
                 min={1}
                 max={10}
                 step={0.5}
-                className="w-20 px-3 py-2 rounded-lg bg-white border border-[#E2E8F0] text-slate-900 focus:border-blue-500 focus:outline-none ml-2 text-sm"
+                className="w-20 px-3 py-2 rounded-md bg-white border border-[#E5E5E2] text-[#111111] font-mono focus:border-[#111111] focus:outline-none ml-2 text-sm"
               />
             </div>
           </div>
 
-          <div className="p-4 rounded-xl bg-white border border-emerald-200 shadow-sm">
-            <label className="block text-sm font-semibold mb-1 text-slate-800">
+          <div className="p-4 rounded-lg bg-white border border-[#E5E5E2]">
+            <label className="block text-sm font-semibold mb-1 text-[#111111]">
               {t('maxMarginUsage')}
             </label>
-            <p className="text-xs mb-2 text-slate-500">
+            <p className="text-xs mb-2 text-[#737373]">
               {t('maxMarginUsageDesc')}
             </p>
             <div className="flex items-center gap-2">
@@ -339,9 +339,9 @@ export function RiskControlEditor({
                 disabled={disabled}
                 min={10}
                 max={100}
-                className="flex-1 accent-emerald-600"
+                className="flex-1 accent-[#111111]"
               />
-              <span className="w-12 text-center font-mono font-bold text-emerald-600">
+              <span className="w-12 text-center font-mono font-bold text-[#111111] text-sm">
                 {Math.round((config.max_margin_usage ?? 0.9) * 100)}%
               </span>
             </div>
@@ -351,19 +351,19 @@ export function RiskControlEditor({
 
       {/* Entry Requirements */}
       <div>
-        <div className="flex items-center gap-2 mb-4">
-          <Shield className="w-5 h-5 text-emerald-600" />
-          <h3 className="font-semibold text-slate-900">
+        <div className="flex items-center gap-2 mb-3">
+          <Shield className="w-4 h-4 text-[#111111]" />
+          <h3 className="text-sm font-semibold text-[#111111]">
             {t('entryRequirements')}
           </h3>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
-          <div className="p-4 rounded-xl bg-white border border-[#E2E8F0] shadow-sm">
-            <label className="block text-sm font-semibold mb-1 text-slate-800">
+        <div className="grid grid-cols-2 gap-3">
+          <div className="p-4 rounded-lg bg-white border border-[#E5E5E2]">
+            <label className="block text-sm font-semibold mb-1 text-[#111111]">
               {t('minPositionSize')}
             </label>
-            <p className="text-xs mb-2 text-slate-500">
+            <p className="text-xs mb-2 text-[#737373]">
               {t('minPositionSizeDesc')}
             </p>
             <div className="flex items-center">
@@ -376,19 +376,19 @@ export function RiskControlEditor({
                 disabled={disabled}
                 min={10}
                 max={1000}
-                className="w-24 px-3 py-2 rounded-lg bg-white border border-[#E2E8F0] text-slate-900 focus:border-blue-500 focus:outline-none text-sm"
+                className="w-24 px-3 py-2 rounded-md bg-white border border-[#E5E5E2] text-[#111111] font-mono focus:border-[#111111] focus:outline-none text-sm"
               />
-              <span className="ml-2 text-slate-500 text-xs font-semibold">
+              <span className="ml-2 text-[#525252] text-xs font-mono font-semibold">
                 USDT
               </span>
             </div>
           </div>
 
-          <div className="p-4 rounded-xl bg-white border border-[#E2E8F0] shadow-sm">
-            <label className="block text-sm font-semibold mb-1 text-slate-800">
+          <div className="p-4 rounded-lg bg-white border border-[#E5E5E2]">
+            <label className="block text-sm font-semibold mb-1 text-[#111111]">
               {t('minConfidence')}
             </label>
-            <p className="text-xs mb-2 text-slate-500">
+            <p className="text-xs mb-2 text-[#737373]">
               {t('minConfidenceDesc')}
             </p>
             <div className="flex items-center gap-2">
@@ -401,9 +401,9 @@ export function RiskControlEditor({
                 disabled={disabled}
                 min={50}
                 max={100}
-                className="flex-1 accent-emerald-600"
+                className="flex-1 accent-[#111111]"
               />
-              <span className="w-12 text-center font-mono font-bold text-emerald-600">
+              <span className="w-12 text-center font-mono font-bold text-[#111111] text-sm">
                 {config.min_confidence ?? 75}
               </span>
             </div>
@@ -413,20 +413,20 @@ export function RiskControlEditor({
 
       {/* Re-entry Cooldown */}
       <div>
-        <div className="flex items-center gap-2 mb-4">
-          <Clock className="w-5 h-5 text-indigo-600" />
-          <h3 className="font-semibold text-slate-900">
+        <div className="flex items-center gap-2 mb-3">
+          <Clock className="w-4 h-4 text-[#111111]" />
+          <h3 className="text-sm font-semibold text-[#111111]">
             {t('reentryCooldown')}
           </h3>
         </div>
 
-        <div className="p-4 rounded-xl bg-white border border-[#E2E8F0] shadow-sm">
+        <div className="p-4 rounded-lg bg-white border border-[#E5E5E2]">
           <div className="flex items-center justify-between mb-1">
             <div className="pr-4">
-              <label className="text-sm font-semibold text-slate-800">
+              <label className="text-sm font-semibold text-[#111111]">
                 {t('enableCooldown')}
               </label>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-[#737373] mt-0.5">
                 {t('enableCooldownDesc')}
               </p>
             </div>
@@ -435,15 +435,15 @@ export function RiskControlEditor({
               checked={config.enable_reentry_cooldown ?? true}
               onChange={(e) => updateField('enable_reentry_cooldown', e.target.checked)}
               disabled={disabled}
-              className="w-4 h-4 rounded accent-indigo-600 cursor-pointer flex-shrink-0"
+              className="w-4 h-4 rounded accent-[#111111] cursor-pointer flex-shrink-0"
             />
           </div>
 
           {(config.enable_reentry_cooldown ?? true) && (
-            <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between">
+            <div className="mt-3 pt-3 border-t border-[#E5E5E2] flex items-center justify-between">
               <div className="pr-4">
-                <span className="text-xs font-semibold text-slate-700">{t('cooldownDuration')}</span>
-                <p className="text-[11px] text-slate-400 mt-0.5">{t('cooldownDurationDesc')}</p>
+                <span className="text-xs font-semibold text-[#262626]">{t('cooldownDuration')}</span>
+                <p className="text-xs text-[#737373] mt-0.5">{t('cooldownDurationDesc')}</p>
               </div>
               <div className="flex items-center gap-1.5 flex-shrink-0">
                 <input
@@ -455,9 +455,9 @@ export function RiskControlEditor({
                   disabled={disabled}
                   min={1}
                   max={120}
-                  className="w-20 px-2.5 py-1.5 rounded-lg bg-white border border-[#E2E8F0] text-slate-900 focus:border-indigo-500 focus:outline-none text-sm text-center font-mono font-semibold"
+                  className="w-20 px-2.5 py-1.5 rounded-md bg-white border border-[#E5E5E2] text-[#111111] focus:border-[#111111] focus:outline-none text-sm text-center font-mono font-semibold"
                 />
-                <span className="text-xs text-slate-500 font-medium">min</span>
+                <span className="text-xs text-[#737373] font-mono">min</span>
               </div>
             </div>
           )}
@@ -466,20 +466,20 @@ export function RiskControlEditor({
 
       {/* Minimum Hold Duration */}
       <div>
-        <div className="flex items-center gap-2 mb-4">
-          <Clock className="w-5 h-5 text-amber-600" />
-          <h3 className="font-semibold text-slate-900">
+        <div className="flex items-center gap-2 mb-3">
+          <Clock className="w-4 h-4 text-[#111111]" />
+          <h3 className="text-sm font-semibold text-[#111111]">
             {t('minHoldDuration')}
           </h3>
         </div>
 
-        <div className="p-4 rounded-xl bg-white border border-[#E2E8F0] shadow-sm">
+        <div className="p-4 rounded-lg bg-white border border-[#E5E5E2]">
           <div className="flex items-center justify-between mb-1">
             <div className="pr-4">
-              <label className="text-sm font-semibold text-slate-800">
+              <label className="text-sm font-semibold text-[#111111]">
                 {t('enableMinHold')}
               </label>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-[#737373] mt-0.5">
                 {t('enableMinHoldDesc')}
               </p>
             </div>
@@ -488,15 +488,15 @@ export function RiskControlEditor({
               checked={config.enable_min_hold ?? false}
               onChange={(e) => updateField('enable_min_hold', e.target.checked)}
               disabled={disabled}
-              className="w-4 h-4 rounded accent-amber-600 cursor-pointer flex-shrink-0"
+              className="w-4 h-4 rounded accent-[#111111] cursor-pointer flex-shrink-0"
             />
           </div>
 
           {(config.enable_min_hold ?? false) && (
-            <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between">
+            <div className="mt-3 pt-3 border-t border-[#E5E5E2] flex items-center justify-between">
               <div className="pr-4">
-                <span className="text-xs font-semibold text-slate-700">{t('minHoldTime')}</span>
-                <p className="text-[11px] text-slate-400 mt-0.5">{t('minHoldTimeDesc')}</p>
+                <span className="text-xs font-semibold text-[#262626]">{t('minHoldTime')}</span>
+                <p className="text-xs text-[#737373] mt-0.5">{t('minHoldTimeDesc')}</p>
               </div>
               <div className="flex items-center gap-1.5 flex-shrink-0">
                 <input
@@ -508,9 +508,9 @@ export function RiskControlEditor({
                   disabled={disabled}
                   min={1}
                   max={120}
-                  className="w-20 px-2.5 py-1.5 rounded-lg bg-white border border-[#E2E8F0] text-slate-900 focus:border-amber-500 focus:outline-none text-sm text-center font-mono font-semibold"
+                  className="w-20 px-2.5 py-1.5 rounded-md bg-white border border-[#E5E5E2] text-[#111111] focus:border-[#111111] focus:outline-none text-sm text-center font-mono font-semibold"
                 />
-                <span className="text-xs text-slate-500 font-medium">min</span>
+                <span className="text-xs text-[#737373] font-mono">min</span>
               </div>
             </div>
           )}

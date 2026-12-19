@@ -257,64 +257,70 @@ body {
 
 .nofx-toast {
   background: #FFFFFF !important;
-  border: 1px solid var(--panel-border) !important;
-  color: var(--text-primary) !important;
-  box-shadow: var(--shadow-lg) !important;
+  border: 1px solid #E5E5E2 !important;
+  color: #111111 !important;
+  box-shadow: 0 4px 16px rgba(17, 17, 17, 0.08) !important;
   border-radius: 8px !important;
+  font-size: 13px !important;
 }
 
-.nofx-toast .sonner-title {
-  color: var(--text-primary) !important;
-  font-weight: 700;
+.nofx-toast .sonner-title,
+.nofx-toast [data-title] {
+  color: #111111 !important;
+  font-weight: 600 !important;
 }
 
-.nofx-toast .sonner-description {
-  color: var(--text-secondary) !important;
+.nofx-toast .sonner-description,
+.nofx-toast [data-description] {
+  color: #525252 !important;
 }
 
-/* Success / Error / Warning tint */
+/* Success / Error / Warning tint — aligned with light minimal theme */
 .nofx-toast[data-type='success'] {
   background: #FFFFFF !important;
-  border-color: var(--binance-green) !important;
-  border-left: 3px solid var(--binance-green) !important;
+  border-color: #E5E5E2 !important;
+  border-left: 3px solid #15803D !important;
 }
 
-.nofx-toast[data-type='success'] .sonner-title,
-.nofx-toast[data-type='success'] .sonner-description {
-  color: var(--binance-green) !important;
+.nofx-toast[data-type='success'] [data-icon] {
+  color: #15803D !important;
 }
 
 .nofx-toast[data-type='error'] {
   background: #FFFFFF !important;
-  border-color: var(--binance-red) !important;
-  border-left: 3px solid var(--binance-red) !important;
+  border-color: #FECACA !important;
+  border-left: 3px solid #B91C1C !important;
 }
 
+.nofx-toast[data-type='error'] [data-icon],
 .nofx-toast[data-type='error'] .sonner-title,
-.nofx-toast[data-type='error'] .sonner-description {
-  color: var(--binance-red) !important;
+.nofx-toast[data-type='error'] [data-title] {
+  color: #B91C1C !important;
 }
 
 .nofx-toast[data-type='warning'],
 .nofx-toast[data-type='info'] {
   background: #FFFFFF !important;
-  border-color: var(--binance-yellow) !important;
-  border-left: 3px solid var(--binance-yellow) !important;
+  border-color: #E5E5E2 !important;
+  border-left: 3px solid #A16207 !important;
 }
 
-.nofx-toast[data-type='warning'] .sonner-title,
-.nofx-toast[data-type='warning'] .sonner-description,
-.nofx-toast[data-type='info'] .sonner-title,
-.nofx-toast[data-type='info'] .sonner-description {
-  color: var(--binance-yellow) !important;
+.nofx-toast[data-type='warning'] [data-icon],
+.nofx-toast[data-type='info'] [data-icon] {
+  color: #A16207 !important;
 }
 
-.nofx-toast .sonner-close-button {
-  color: var(--text-secondary) !important;
+.nofx-toast .sonner-close-button,
+.nofx-toast [data-close-button] {
+  background: #FFFFFF !important;
+  border-color: #E5E5E2 !important;
+  color: #737373 !important;
 }
 
-.nofx-toast .sonner-close-button:hover {
-  color: var(--text-primary) !important;
+.nofx-toast .sonner-close-button:hover,
+.nofx-toast [data-close-button]:hover {
+  background: #F5F5F3 !important;
+  color: #111111 !important;
 }
 
 /* Monospace numbers */
