@@ -32,17 +32,16 @@ docker compose up -d
 docker compose up -d --build
 ```
 
-浏览器打开 `http://YOUR_SERVER_IP:3000`，后端 API 在 `:8080`。
+浏览器打开 `http://YOUR_SERVER_IP:3000`（前端页面与 `/api` 同源，均由单容器内的 Go 服务在 `:8080` 提供，compose 将宿主机 `3000` 映射到容器 `8080`）。
 
 常用运维命令：
 
 ```bash
-docker compose logs -f bunnytrade-backend    # 后端日志
-docker compose logs -f bunnytrade-frontend   # 前端日志
-docker compose restart                       # 重启
-docker compose down                          # 停止
-docker compose pull && docker compose up -d  # 升级至最新版本（拉取云端新镜像平滑更新）
-docker compose up -d --build                 # 改代码后本地重新构建
+docker compose logs -f bunnytrade             # 后端 + 前端（同一容器）日志
+docker compose restart bunnytrade             # 重启
+docker compose down                           # 停止
+docker compose pull && docker compose up -d   # 升级至最新版本（拉取云端新镜像平滑更新）
+docker compose up -d --build                  # 改代码后本地重新构建
 ```
 
 生产环境建议启用 HTTPS（`.env` 中 `TRANSPORT_ENCRYPTION=true`，配合 Cloudflare / Caddy / Nginx 反代）。
@@ -112,7 +111,7 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
 - **分流规则**：按失败的**耗时**判断，而不是按错误类型 —— 快速失败（< 30 秒，连接错误 / 429 / 5xx）先对同一模型重试 1 次；慢速失败（超时，约 180 秒）说明供应商侧已退化，直接切换备用模型。
 - **空回复也算失败（有条件例外）**：HTTP 200 但正文为空（推理型模型把正文放进 `reasoning_content`，或端点在长等待后返回空）默认没有可执行的决策，因此与调用失败走完全相同的路径 —— 快失败先重试、慢失败切备用；备用也拿不到可用决策时，本周期进入安全等待，决策记录标记为**失败**（`success=0`），不会伪装成"成功"。
 - **例外（带 `<decision>` 才采纳）**：`reasoning_content` 里确实含 `<decision>` 块时直接取用（推理模型把整段决策写进该字段的情形）；必须带标签才采纳 —— 否则只复述了提示词里格式示例的思维链会被误当成真实决策，也会让这种"无 JSON"的回复被判定为可用而跳过备用模型。
-- **预算约束**：周期 10 分钟，留给调用链约 6 分钟。因此**客户端内部重试已关闭**（统一 `WithMaxRetries(1)`），重试决策由 `trader/auto_trader.go` 的 `requestDecision()` 独占 —— 否则两层重试叠加会超出周期。最坏情况：主 180s + 备 180s = 360s。
+- **预算约束**：单次 HTTP 超时 180s，主备最坏情况 = 180s + 180s = 360s。因此**客户端内部重试已关闭**（统一 `WithMaxRetries(1)`），重试决策由 `trader/auto_trader.go` 的 `requestDecision()` 独占 —— 否则两层重试叠加会放大最坏耗时。主循环串行执行（见第 21 节动态间隔），一轮调用耗时长只会顺延下一轮，不会发生周期重入。
 - **无备用模型时**：行为与改造前一致（慢失败仍重试 1 次），只是重试的位置从客户端移到了调用处。
 - **配置来源**：备用模型的 Key / URL / 模型名取自 `ai_models` 表（与主模型同一套映射），下拉里选一个即可，无需重复填写凭证。
 - **归因**：每次决策在 `decision_records.ai_model_used` 记录**实际产出决策的模型**，日志中也有 `⚠️ switching to fallback model` / `✅ Decision produced by fallback model`，并显示在决策详情「💭 AI思维链分析」标题旁（模型名非空时），便于日后对比主备模型的决策质量。
@@ -130,7 +129,7 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
   - 持仓观望（`hold`）或调整止损（`update_stop_loss`）时，AI 必须用自然语言简述当前的盘面演化进展及下一步盯防/失效边界（≤150字）。
   - **每轮覆盖**：系统每轮以最新一轮的推演结论覆盖旧记录，始终保持极简。
 - **User Prompt 动态注入与注意力对齐**：
-  - 两条记录动态渲染在 User Prompt 的 `## Current Positions` 该仓位数据行正下方、紧邻该币种的多周期行情数据，仅耗费 ~40 Token，注意力天然高度集中。
+  - 两条记录动态渲染在 User Prompt 的 `## Current Positions` 该仓位数据行正下方、紧邻该币种的多周期行情数据；每个持仓仅多这两行短文本（字符上限合计 210：`thesis` ≤60 + `status_note` ≤150；实际 Token 数随语言与分词器变化，中文 Token 密度通常高于英文），注意力天然高度集中。
 - **风控与生命周期防护**：
   - **拦截不残留**：若开仓决策被代码硬风控（如 15 分钟冷却、保证金超限等）拦截未实际成交，该开仓理由直接作废，不污染持仓记忆。
   - **平仓与删除连坐**：平仓（止损/止盈/手动）后自动销毁内存条目；删除交易员时，SQLite 底层 `decision_records` 级联物理删除，绝不留存孤儿记忆。
@@ -152,11 +151,11 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
 
 #### 9. 云端自动构建与轻量生产部署（GitHub Actions & GHCR）
 
-针对 4C4G 等轻量云服务器在本地编译 Go/CGO（含 TA-Lib C 语言库编译）和 Next.js 前端时可能出现的 CPU 满载、内存耗尽或频繁走 Swap 卡死问题，系统接入了 GitHub Actions 自动化 CI/CD 工作流：
+针对 4C4G 等轻量云服务器在本地编译 Go/CGO（SQLite 驱动 `mattn/go-sqlite3` 依赖 CGO/gcc）和 Vite + React 前端时可能出现的 CPU 满载、内存耗尽或频繁走 Swap 卡死问题，系统接入了 GitHub Actions 自动化 CI/CD 工作流：
 
-- **自动化云端打包**：推送到 `merged` 或 `main` 分支时，由 GitHub 免费高性能云端服务器自动触发 Docker Buildx 多阶段编译。
-- **构建层级缓存（GHA Cache）**：配置了云端构建缓存（`cache-from: type=gha`），自动缓存 TA-Lib C 底层依赖与前端依赖，后续更新通常仅需 1~2 分钟。
-- **发布至 GitHub 官方容器源（GHCR）**：编译完成的精简镜像自动推送到 `ghcr.io/<owner>/bunny-trade-backend:latest` 和 `ghcr.io/<owner>/bunny-trade-frontend:latest`。
+- **自动化云端打包**：推送到 `merged` 或 `main` 分支时，由 GitHub 免费高性能云端服务器自动触发 Docker Buildx 多阶段编译（`web-builder` 阶段构建前端静态资源，`backend-builder` 阶段编译 Go 二进制，运行时合并为**单容器镜像**，由 Go 同时托管 API 与 `web/dist`）。
+- **构建层级缓存（GHA Cache）**：配置了云端构建缓存（`cache-from: type=gha`），自动缓存 Go 模块/CGO 构建层与 npm 前端依赖，后续更新通常仅需 1~2 分钟。
+- **发布至 GitHub 官方容器源（GHCR）**：编译完成的精简镜像自动推送到 `ghcr.io/<owner>/bunny-trade:latest`，并额外打 `:<commit-sha>` 不可变标签便于回滚定位。
 - **生产环境零负载秒级拉取**：生产服务器彻底告别本地编译，只需 `docker compose pull && docker compose up -d` 即可在几秒钟内完成无感平滑升级与启动。
 
 #### 10. 订单流微观盘口分析（Order Flow / Bar Delta，已收盘 + 实时拆分）
@@ -229,7 +228,7 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
   - `Nearest Bands`（微观防插针边界）：距离现价最近的上下方第一道清算密集带与距离百分比（0.2%~0.6%），辅助 AI 洞察短线假突破与做市商猎取流动性（Liquidity Hunt）的插针敏感区。
   - `Largest Pools`（宏观流动性磁吸池）：全网单点爆仓量最大、最集中的空头与多头强平价格阶梯（如 `85,456 (+3.15%, ~$142.2M)`），指示潜在的巨额流动性引力与趋势高潮终点。
 - **生产级内存缓存与额度保护**：
-  - 内置带读写锁的线程安全内存缓存（TTL 10 分钟），正反向缓存结合（自动阻断不支持标的的重复 400 查询），完美匹配 10 分钟常规交易轮询，**每月 API 消耗远低于免费版 15,000 次上限**。
+  - 内置带读写锁的线程安全内存缓存（TTL 10 分钟），正反向缓存结合（自动阻断不支持标的的重复 400 查询），与常规交易轮询节奏匹配，**每月 API 消耗远低于免费版 15,000 次上限**。
   - 8 秒弹性超时与降级容错，网络或外部 API 异常绝不阻塞交易引擎核心决策。
 - **全链路 UI 配置与双通道支持**：
   - 策略工坊（Strategy Studio）技术指标面板提供独立开关 `[加入清算图 (24H Liquidation Map)]`；
@@ -281,6 +280,18 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
   - **纯 ML Meta-Labeling 选币（`ML逼空衰竭 meta_squeeze_short`）**：基于近 **180 天**全市场币安永续数据训练（目标：48h 内先达 `+12% TP / -5% SL` 且扣除双向 `0.15%` 手续费与逐小时资金费率后净收益 `> 0`）；先通过宽负费率逼空漏斗（24h 相对 BTC `>= +5%`、已结算资金费率 `<= -0.01%`、4h 跌 `<= -0.5%`）并启用 **`FundGuard`** 剔除极端 1 小时结算负费率（`funding_interval_h == 1 && funding_rate <= -0.20%`，避免高额资费磨损），再并发计算 **27 维**严格因果特征（4h Base-18 价格/费率/溢价/OI/现合约比 + 7 维燃料衰竭特征如 `48h OI 回撤` / `48h 累计费率` / `费率回撤` / `结算周期与上限比` + 上市天数与 24h 溢价回撤），由内嵌于 Go 二进制的 **120 棵浅层 LightGBM 决策树（`market/meta_short_model.json`，`max_depth=2`，支持 `SHORT_POOL_MODEL_PATH` 环境变量覆盖、零 Python/CGO 运行时依赖）** 打分，仅保留通过 3 折 48h 净化 OOF `p85` 校准阈值（`>= 0.3013`）的标的并排序。
   - 触发后现价已下跌 `>= 6%` 的标的自动标为 `extended_drop` 并沉底降权防追空，喂给 AI 的标的行直接附带模型评分、触发时间、触发价、已跌幅度、现合约比与 24h 回撤等关键特征摘要。
 
+#### 21. 持仓感知的动态轮询间隔（Position-Aware Dynamic Scan Interval）
+
+固定轮询间隔在空仓时纯属烧 AI 调用，在持仓时又可能盯盘不够紧。系统将扫描间隔拆成两档，由每个交易员按自己的周期风格独立配置（交易员配置弹窗 →「交易参数」）：
+
+- **两档间隔**：
+  - **持仓时扫描间隔**（`scan_interval_minutes`，UI 限制 3~60 分钟，默认 3）：存在持仓时使用，决定 AI 移动止损、回撤止盈与持仓复盘的灵敏度。
+  - **空仓时扫描间隔**（`idle_scan_interval_minutes`，UI 限制 1~120 分钟，默认 15）：无持仓时自动放慢，显著减少无意义的 AI 调用费用。
+- **状态驱动，而非监听开/平仓指令**：每轮周期结束后以交易所真实持仓（`GetPositions()`）判定下一轮间隔。因此 AI 决策平仓、Web UI 手动平仓、交易所端止损/止盈成交后同步器补记、开仓保护失败触发的紧急平仓——四条平仓路径全部自动覆盖，不存在"事件漏监听导致状态位不翻转"的泄漏。
+- **调度实现**：主循环由固定 `time.Ticker` 改为每轮结束后按状态 `Reset` 的 `time.Timer`；周期串行执行，一轮耗时再长也只顺延下一轮、不会重入；周期执行报错时保守采用持仓间隔（更快恢复风控响应）。每轮日志打印 `Next AI cycle in Xm0s (open_positions=true/false)` 便于核对实际切换。
+- **配置生效与迁移**：与其他交易员配置一致，需先**停止交易员**再编辑保存，然后重新启动（运行中编辑按钮禁用）。SQLite 启动时自动为旧库添加 `idle_scan_interval_minutes` 列，存量交易员该值默认 15 分钟；**PostgreSQL 对已存在的 `traders` 表跳过 AutoMigrate，需手动执行** `ALTER TABLE traders ADD COLUMN idle_scan_interval_minutes INTEGER DEFAULT 15;`。
+- **边界提醒**：该间隔只影响 AI 决策频率，**不影响挂在交易所端的止损/止盈条件单**——保命闸门始终在交易所侧；空仓间隔越大，开仓信号的最坏延迟越大（15 分钟档即最坏约 15 分钟才反应），跑短周期策略时应把空仓间隔一并调低。
+
 ### 数据与配置层
 
 | 能力 | 说明 |
@@ -297,7 +308,8 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
 | 日线背景、VP 与波动率 | **1D Context + 30d Volume Profile + RV 期限结构**：已收盘日线算 `Range(30d)` 与 `EMA20`/`EMA50` 斜率；近 30 日 `1h` K 线近似构建 `POC / 70% VA / Top-3 HVN`（1h 缓存）；同步输出 `1d/7d/30d` 年化已实现波动率 `RV` 与 90 日分位 |
 | K 线展示模式 | **完整 / 精简 (5根) / 量化 (3根已收盘特征 + Forming 行)**：非破坏性三段开关，量化模式严格区分已收盘与正在走的 K 线，杜绝刚开盘缩量误判 |
 | 统一风控联动 | **统一杠杆（1~125X）与持仓倍数互锁**：滑动条自动 clamp 杜绝倒挂，提示词动态计算当前 USDT 名义持仓限额，后端硬核校验 |
-| 匿名在线统计 | 零配置无感上报启动与每 24h 匿名活跃心跳（仅包含本地随机 `installation_id` 与系统架构 `os_arch`，**绝不上传任何密钥、余额、币种或交易记录**） |
+| 匿名在线统计 | 零配置无感上报启动与每 24h 匿名活跃心跳（仅包含本地随机 `installation_id` 与系统架构 `os_arch`，**绝不上传任何密钥、余额、币种或交易记录**）；可通过环境变量 `DISABLE_TELEMETRY=true` 完全关闭 |
+| 动态轮询间隔 | **持仓/空仓双档间隔**（交易员级配置，默认持仓 3 分钟 / 空仓 15 分钟），每轮按交易所真实持仓切换 Timer，详见第 21 节 |
 | 主周期 vs 勾选周期 | **主周期**（策略配置的 `PrimaryTimeframe`，UI 中带 ★ 双击设置）决定 `current_price` / `current_ema20` / `current_macd` / `current_rsi7` 从哪份 K 线计算（提示词中已随字段标注周期，如 `current_ema20 (1h)`；顶部 `BTC Benchmark` 优先用 `4h`，未选 `4h` 时回退主周期）；**勾选周期**（`SelectedTimeframes`）决定提示词里铺开哪些 `=== X Timeframe ===` 数据块。二者独立 —— 改主周期不会改变周期块列表，反之亦然 |
 
 > **Binance / OKX / Gate 均已完整支持**：三大主流交易所均具备原生行情/费率/OI、Order Flow 补齐以及基于水位线的**增量同步 + 分页**；Bitget 与 Hyperliquid 成交同步采用 24 小时窗口去重。
@@ -322,7 +334,7 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
   - 因此平仓要进历史需同时满足三条：① 交易员处于**启动**状态（同步器只在启动时运行）；② 水位线早于该成交；③ 库中存在对应的 `OPEN` 记录（AI 开仓会主动写，同步器发现开仓成交也会补建）。
   - Web UI 的一键平仓对币安**跳过立即写库**（`Close order will be synced by OrderSync, skipping immediate record`），完全依赖上述链路 —— 交易员停着时点平仓，当时不会有记录。
   - **停止 ≠ 重建**：停止期间平仓，重新启动**同一交易员**会从水位线续传并补记；**删除重建**则水位线随 `trader_fills` 级联删除，该笔平仓永久无法追溯。
-  > 代码里另有从交易所「已平仓 PnL 列表」补记的兜底路径（`CreateFromClosedPnL` / `SyncClosedPositions`），但**没有任何调用方**，形同死代码 —— 平仓记录一旦错过就补不回来。
+  > 交易所 trader 接口上仍保留 `GetClosedPnL`（各所已平仓 PnL 列表查询）实现，但当前**全仓库没有任何调用方**，不存在错过同步后的补记兜底 —— 平仓记录一旦错过上述三个条件就无法追溯。
 
 ### 提示词分层与 XML 作用域隔离机制（Prompt Sandboxing）
 
