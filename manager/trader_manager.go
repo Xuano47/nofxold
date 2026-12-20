@@ -1,12 +1,12 @@
 package manager
 
 import (
-	"context"
-	"fmt"
 	"bunnytrade/logger"
 	"bunnytrade/store"
 	"bunnytrade/trader"
 	"bunnytrade/trader/syncctl"
+	"context"
+	"fmt"
 	"sort"
 	"strings"
 	"sync"
@@ -645,6 +645,11 @@ func (tm *TraderManager) addTraderFromStore(traderCfg *store.Trader, aiModelCfg 
 		}
 	}
 
+	idleScanInterval := time.Duration(traderCfg.IdleScanIntervalMinutes) * time.Minute
+	if idleScanInterval <= 0 {
+		idleScanInterval = 15 * time.Minute
+	}
+
 	// Build AutoTraderConfig (ai500APIURL/oiTopAPIURL obtained from strategy config, used in StrategyEngine)
 	traderConfig := trader.AutoTraderConfig{
 		ID:                    traderCfg.ID,
@@ -664,6 +669,7 @@ func (tm *TraderManager) addTraderFromStore(traderCfg *store.Trader, aiModelCfg 
 		CustomAPIURL:          aiModelCfg.CustomAPIURL,
 		CustomModelName:       aiModelCfg.CustomModelName,
 		ScanInterval:          time.Duration(traderCfg.ScanIntervalMinutes) * time.Minute,
+		IdleScanInterval:      idleScanInterval,
 		InitialBalance:        traderCfg.InitialBalance,
 		IsCrossMargin:         traderCfg.IsCrossMargin,
 		ShowInCompetition:     traderCfg.ShowInCompetition,
@@ -672,8 +678,8 @@ func (tm *TraderManager) addTraderFromStore(traderCfg *store.Trader, aiModelCfg 
 		StrategyConfigRaw:     strategyConfigRaw,
 	}
 
-	logger.Infof("📊 Loading trader %s: ScanIntervalMinutes=%d (from DB), ScanInterval=%v",
-		traderCfg.Name, traderCfg.ScanIntervalMinutes, traderConfig.ScanInterval)
+	logger.Infof("📊 Loading trader %s: ScanIntervalMinutes=%d, IdleScanIntervalMinutes=%d (from DB), ScanInterval=%v, IdleScanInterval=%v",
+		traderCfg.Name, traderCfg.ScanIntervalMinutes, traderCfg.IdleScanIntervalMinutes, traderConfig.ScanInterval, idleScanInterval)
 
 	// Set API keys based on exchange type (convert EncryptedString to string)
 	switch exchangeCfg.ExchangeType {

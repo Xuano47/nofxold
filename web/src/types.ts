@@ -150,6 +150,7 @@ export interface CreateTraderRequest {
   strategy_id?: string // 策略ID（新版，使用保存的策略配置）
   initial_balance?: number // 可选：创建时由后端自动获取，编辑时可手动更新
   scan_interval_minutes?: number
+  idle_scan_interval_minutes?: number // 空仓时扫描间隔（分钟）
   is_cross_margin?: boolean
   show_in_competition?: boolean // 是否在竞技场显示
   // 以下字段为向后兼容保留，新版使用策略配置
@@ -219,6 +220,7 @@ export interface TraderConfigData {
   is_cross_margin: boolean
   show_in_competition: boolean  // 是否在竞技场显示
   scan_interval_minutes: number
+  idle_scan_interval_minutes?: number // 空仓时扫描间隔（分钟）
   initial_balance: number
   is_running: boolean
   // 以下为旧版字段（向后兼容）

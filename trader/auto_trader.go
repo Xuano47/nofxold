@@ -1,9 +1,6 @@
 package trader
 
 import (
-	"encoding/json"
-	"fmt"
-	"math"
 	"bunnytrade/kernel"
 	"bunnytrade/logger"
 	"bunnytrade/market"
@@ -15,6 +12,9 @@ import (
 	"bunnytrade/trader/hyperliquid"
 	"bunnytrade/trader/okx"
 	"bunnytrade/trader/syncctl"
+	"encoding/json"
+	"fmt"
+	"math"
 	"strings"
 	"sync"
 	"time"
@@ -23,8 +23,8 @@ import (
 // AutoTraderConfig auto trading configuration (simplified version - AI makes all decisions)
 type AutoTraderConfig struct {
 	// Trader identification
-	ID      string // Trader unique identifier (for log directory, etc.)
-	Name    string // Trader display name
+	ID         string // Trader unique identifier (for log directory, etc.)
+	Name       string // Trader display name
 	AIModel    string // AI model: "qwen" or "deepseek"
 	AIProtocol string // Protocol: "openai" or "anthropic"
 
@@ -76,7 +76,8 @@ type AutoTraderConfig struct {
 	CustomModelName string
 
 	// Scan configuration
-	ScanInterval time.Duration // Scan interval (recommended 3 minutes)
+	ScanInterval     time.Duration // 有持仓时的扫描间隔（建议 3-10 分钟）
+	IdleScanInterval time.Duration // 空仓时的扫描间隔；<=0 时回退为 ScanInterval
 
 	// Account configuration
 	InitialBalance float64 // Initial balance (for P&L calculation, must be set manually)
@@ -123,6 +124,7 @@ type AutoTrader struct {
 	isRunningMutex        sync.RWMutex       // Mutex to protect isRunning, isLoopRunning, stopMonitorCh, syncGen
 	startTime             time.Time          // System start time
 	callCount             int                // AI call count
+	lastCycleHasPosition  bool               // 最近一轮结束时是否持有仓位（仅 Run 循环 goroutine 读写，用于选择下一轮间隔）
 	positionFirstSeenTime map[string]int64   // Position first seen time (symbol_side -> timestamp in milliseconds)
 	stopMonitorCh         chan struct{}      // Used to stop monitoring goroutine
 	loopDoneCh            chan struct{}      // Closed when Run() and its monitor goroutines finish
@@ -479,7 +481,7 @@ func (at *AutoTrader) Run() error {
 
 	logger.Info("🚀 AI-driven automatic trading system started")
 	logger.Infof("💰 Initial balance: %.2f USDT", at.initialBalance)
-	logger.Infof("⚙️  Scan interval: %v", at.config.ScanInterval)
+	logger.Infof("⚙️  Scan interval: %v (with positions) / %v (flat)", at.config.ScanInterval, at.nextScanInterval(false))
 	logger.Info("🤖 AI will make full decisions on leverage, position size, stop loss/take profit, etc.")
 	at.monitorWg.Add(1)
 	defer func() {
@@ -538,13 +540,15 @@ func (at *AutoTrader) Run() error {
 	at.syncGen = syncctl.CurrentGen(at.id)
 	at.isRunningMutex.Unlock()
 
-	ticker := time.NewTicker(at.config.ScanInterval)
-	defer ticker.Stop()
-
-	// Execute immediately on first run
-	if err := at.runCycle(); err != nil {
-		logger.Infof("❌ Execution failed: %v", err)
+	// 首轮立即执行
+	cycleErr := at.runCycle()
+	if cycleErr != nil {
+		logger.Infof("❌ Execution failed: %v", cycleErr)
 	}
+
+	// 动态间隔：有持仓用 ScanInterval（盯盘/移止损），空仓用 IdleScanInterval（省 AI 调用）
+	timer := time.NewTimer(at.nextScanInterval(cycleErr != nil))
+	defer timer.Stop()
 
 	for {
 		at.isRunningMutex.RLock()
@@ -556,10 +560,14 @@ func (at *AutoTrader) Run() error {
 		}
 
 		select {
-		case <-ticker.C:
-			if err := at.runCycle(); err != nil {
-				logger.Infof("❌ Execution failed: %v", err)
+		case <-timer.C:
+			cycleErr = at.runCycle()
+			if cycleErr != nil {
+				logger.Infof("❌ Execution failed: %v", cycleErr)
 			}
+			interval := at.nextScanInterval(cycleErr != nil)
+			logger.Infof("⏱ Next AI cycle in %v (open_positions=%v)", interval, at.lastCycleHasPosition)
+			timer.Reset(interval)
 		case <-stopCh:
 			logger.Infof("[%s] ⏹ Stop signal received, exiting automatic trading main loop", at.name)
 			return nil
@@ -567,6 +575,22 @@ func (at *AutoTrader) Run() error {
 	}
 
 	return nil
+}
+
+// nextScanInterval 返回下一轮 cycle 前的等待时间。
+// 出错时保守使用持仓间隔（更快恢复风控响应）；IdleScanInterval<=0 时回退到 ScanInterval。
+func (at *AutoTrader) nextScanInterval(cycleFailed bool) time.Duration {
+	active := at.config.ScanInterval
+	if active <= 0 {
+		active = 3 * time.Minute
+	}
+	if cycleFailed || at.lastCycleHasPosition {
+		return active
+	}
+	if at.config.IdleScanInterval > 0 {
+		return at.config.IdleScanInterval
+	}
+	return active
 }
 
 // Stop signals the automatic trading loop and its generation-matched OrderSync to stop
@@ -740,6 +764,10 @@ func (at *AutoTrader) runCycle() error {
 	// Save equity snapshot independently (decoupled from AI decision, used for drawing profit curve)
 	// NOTE: Must be called BEFORE candidate coins check to ensure equity is always recorded
 	at.saveEquitySnapshot(ctx)
+
+	// 记录本轮结束时的真实持仓状态，供 Run 主循环选择下一轮扫描间隔。
+	// 覆盖全部平仓路径（AI 平仓 / 手动平仓 / 交易所止损失效同步 / 紧急平仓）。
+	at.lastCycleHasPosition = len(ctx.Positions) > 0
 
 	// 如果既没有候选币种也没有当前持仓，记录但不报错；只要有持仓就必须继续跑周期做风控
 	if len(ctx.CandidateCoins) == 0 && len(ctx.Positions) == 0 {

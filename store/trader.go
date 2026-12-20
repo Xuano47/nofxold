@@ -21,20 +21,21 @@ func NewTraderStore(db *gorm.DB) *TraderStore {
 
 // Trader trader configuration
 type Trader struct {
-	ID                  string    `gorm:"primaryKey" json:"id"`
-	UserID              string    `gorm:"column:user_id;not null;default:default;index" json:"user_id"`
-	Name                string    `gorm:"column:name;not null" json:"name"`
-	AIModelID           string    `gorm:"column:ai_model_id;not null" json:"ai_model_id"`
-	FallbackAIModelID   string    `gorm:"column:fallback_ai_model_id;default:''" json:"fallback_ai_model_id,omitempty"` // optional fallback model, used when the primary call fails
-	ExchangeID          string    `gorm:"column:exchange_id;not null" json:"exchange_id"`
-	StrategyID          string    `gorm:"column:strategy_id;default:''" json:"strategy_id"`
-	InitialBalance      float64   `gorm:"column:initial_balance;not null" json:"initial_balance"`
-	ScanIntervalMinutes int       `gorm:"column:scan_interval_minutes;default:3" json:"scan_interval_minutes"`
-	IsRunning           bool      `gorm:"column:is_running;default:false" json:"is_running"`
-	IsCrossMargin       bool      `gorm:"column:is_cross_margin;default:true" json:"is_cross_margin"`
-	ShowInCompetition   bool      `gorm:"column:show_in_competition;default:true" json:"show_in_competition"`
-	CreatedAt           time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
-	UpdatedAt           time.Time `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
+	ID                      string    `gorm:"primaryKey" json:"id"`
+	UserID                  string    `gorm:"column:user_id;not null;default:default;index" json:"user_id"`
+	Name                    string    `gorm:"column:name;not null" json:"name"`
+	AIModelID               string    `gorm:"column:ai_model_id;not null" json:"ai_model_id"`
+	FallbackAIModelID       string    `gorm:"column:fallback_ai_model_id;default:''" json:"fallback_ai_model_id,omitempty"` // optional fallback model, used when the primary call fails
+	ExchangeID              string    `gorm:"column:exchange_id;not null" json:"exchange_id"`
+	StrategyID              string    `gorm:"column:strategy_id;default:''" json:"strategy_id"`
+	InitialBalance          float64   `gorm:"column:initial_balance;not null" json:"initial_balance"`
+	ScanIntervalMinutes     int       `gorm:"column:scan_interval_minutes;default:3" json:"scan_interval_minutes"`            // 有持仓时的扫描间隔（分钟）
+	IdleScanIntervalMinutes int       `gorm:"column:idle_scan_interval_minutes;default:15" json:"idle_scan_interval_minutes"` // 空仓时的扫描间隔（分钟），省 AI 调用
+	IsRunning               bool      `gorm:"column:is_running;default:false" json:"is_running"`
+	IsCrossMargin           bool      `gorm:"column:is_cross_margin;default:true" json:"is_cross_margin"`
+	ShowInCompetition       bool      `gorm:"column:show_in_competition;default:true" json:"show_in_competition"`
+	CreatedAt               time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
+	UpdatedAt               time.Time `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
 
 	// Following fields are deprecated, kept for backward compatibility, new traders should use StrategyID
 	BTCETHLeverage       int    `gorm:"column:btc_eth_leverage;default:5" json:"btc_eth_leverage,omitempty"`
@@ -111,13 +112,13 @@ func (s *TraderStore) Update(trader *Trader) error {
 		trader.ID, trader.Name, trader.AIModelID, trader.StrategyID)
 
 	updates := map[string]interface{}{
-		"name":                trader.Name,
-		"ai_model_id":         trader.AIModelID,
+		"name":                 trader.Name,
+		"ai_model_id":          trader.AIModelID,
 		"fallback_ai_model_id": trader.FallbackAIModelID,
-		"exchange_id":         trader.ExchangeID,
-		"strategy_id":         trader.StrategyID,
-		"is_cross_margin":     trader.IsCrossMargin,
-		"show_in_competition": trader.ShowInCompetition,
+		"exchange_id":          trader.ExchangeID,
+		"strategy_id":          trader.StrategyID,
+		"is_cross_margin":      trader.IsCrossMargin,
+		"show_in_competition":  trader.ShowInCompetition,
 	}
 
 	// Only update these if > 0
@@ -129,6 +130,12 @@ func (s *TraderStore) Update(trader *Trader) error {
 		fmt.Printf("📊 TraderStore.Update: scan_interval_minutes=%d will be saved\n", trader.ScanIntervalMinutes)
 	} else {
 		fmt.Printf("⚠️ TraderStore.Update: scan_interval_minutes=%d (<=0, NOT updating)\n", trader.ScanIntervalMinutes)
+	}
+	if trader.IdleScanIntervalMinutes > 0 {
+		updates["idle_scan_interval_minutes"] = trader.IdleScanIntervalMinutes
+		fmt.Printf("📊 TraderStore.Update: idle_scan_interval_minutes=%d will be saved\n", trader.IdleScanIntervalMinutes)
+	} else {
+		fmt.Printf("⚠️ TraderStore.Update: idle_scan_interval_minutes=%d (<=0, NOT updating)\n", trader.IdleScanIntervalMinutes)
 	}
 
 	return s.db.Model(&Trader{}).

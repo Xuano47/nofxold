@@ -314,6 +314,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
         strategy_id: data.strategy_id,
         initial_balance: data.initial_balance,
         scan_interval_minutes: data.scan_interval_minutes,
+        idle_scan_interval_minutes: data.idle_scan_interval_minutes,
         is_cross_margin: data.is_cross_margin,
         show_in_competition: data.show_in_competition,
       }

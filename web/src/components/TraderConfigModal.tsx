@@ -35,6 +35,7 @@ interface FormState {
   is_cross_margin: boolean
   show_in_competition: boolean
   scan_interval_minutes: number
+  idle_scan_interval_minutes: number
   initial_balance?: number
 }
 
@@ -67,6 +68,7 @@ export function TraderConfigModal({
     is_cross_margin: true,
     show_in_competition: true,
     scan_interval_minutes: 3,
+    idle_scan_interval_minutes: 15,
   })
   const [isSaving, setIsSaving] = useState(false)
   const [strategies, setStrategies] = useState<Strategy[]>([])
@@ -102,6 +104,7 @@ export function TraderConfigModal({
         strategy_id: traderData.strategy_id || '',
         fallback_ai_model: traderData.fallback_ai_model || '',
         show_in_competition: traderData.show_in_competition ?? true,
+        idle_scan_interval_minutes: traderData.idle_scan_interval_minutes ?? 15,
       })
     } else if (!isEditMode) {
       setFormData({
@@ -113,6 +116,7 @@ export function TraderConfigModal({
         is_cross_margin: true,
         show_in_competition: true,
         scan_interval_minutes: 3,
+        idle_scan_interval_minutes: 15,
       })
     }
   }, [traderData, isEditMode, availableModels, availableExchanges])
@@ -168,6 +172,7 @@ export function TraderConfigModal({
         is_cross_margin: formData.is_cross_margin,
         show_in_competition: formData.show_in_competition,
         scan_interval_minutes: formData.scan_interval_minutes,
+        idle_scan_interval_minutes: formData.idle_scan_interval_minutes,
       }
 
       // 只在编辑模式时包含initial_balance
@@ -494,6 +499,29 @@ export function TraderConfigModal({
                   />
                   <p className="text-xs text-slate-500 mt-1">
                     {t('scanIntervalRecommend', language)}
+                  </p>
+                </div>
+                <div>
+                  <label className="text-sm font-medium text-slate-700 block mb-2">
+                    {t('idleScanInterval', language)}
+                  </label>
+                  <input
+                    type="number"
+                    value={formData.idle_scan_interval_minutes}
+                    onChange={(e) => {
+                      const parsedValue = Number(e.target.value)
+                      const safeValue = Number.isFinite(parsedValue)
+                        ? Math.max(1, parsedValue)
+                        : 15
+                      handleInputChange('idle_scan_interval_minutes', safeValue)
+                    }}
+                    className="w-full px-3 py-2 bg-white border border-[#E5E5E2] rounded-md text-[#111111] focus:border-[#111111] focus:outline-none"
+                    min="1"
+                    max="120"
+                    step="1"
+                  />
+                  <p className="text-xs text-slate-500 mt-1">
+                    {t('idleScanIntervalRecommend', language)}
                   </p>
                 </div>
               </div>
