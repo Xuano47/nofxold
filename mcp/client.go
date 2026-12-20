@@ -234,11 +234,12 @@ func (client *Client) buildMCPRequestBody(systemPrompt, userPrompt string) map[s
 	// Vendor dialect fields bound the hidden reasoning chain of thinking models
 	// (it shares the max_tokens budget with the final answer and can burn it before
 	// any answer token — verified: finish_reason=length with completion==max_tokens;
-	// effort "low" cuts it ~3.5x). Endpoints that reject unknown parameters answer
-	// 400; call() then strips the fields and disables them for later calls.
+	// effort "medium" measured +26% completion vs "low" on the real production
+	// prompt with 28% budget usage). Endpoints that reject unknown parameters
+	// answer 400; call() then strips the fields and disables them for later calls.
 	if !client.dialectFieldsUnsupported.Load() {
 		requestBody["thinking"] = map[string]string{"type": "enabled"}
-		requestBody["reasoning_effort"] = "low"
+		requestBody["reasoning_effort"] = "medium"
 	}
 	// OpenAI newer models use max_completion_tokens instead of max_tokens
 	if client.Provider == ProviderOpenAI {
