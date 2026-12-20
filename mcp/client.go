@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -70,6 +71,10 @@ type Client struct {
 	httpClient *http.Client
 	logger     Logger // Logger (replaceable)
 	config     *Config // Config object (stores all configurations)
+
+	// dialectFieldsUnsupported is set once an endpoint rejects the thinking /
+	// reasoning_effort fields with HTTP 400; later calls omit them.
+	dialectFieldsUnsupported atomic.Bool
 
 	// hooks are used to implement dynamic dispatch (polymorphism)
 	// When DeepSeekClient embeds Client, hooks point to DeepSeekClient
@@ -226,6 +231,15 @@ func (client *Client) buildMCPRequestBody(systemPrompt, userPrompt string) map[s
 		"messages":    messages,
 		"temperature": client.config.Temperature, // Use configured temperature
 	}
+	// Vendor dialect fields bound the hidden reasoning chain of thinking models
+	// (it shares the max_tokens budget with the final answer and can burn it before
+	// any answer token — verified: finish_reason=length with completion==max_tokens;
+	// effort "low" cuts it ~3.5x). Endpoints that reject unknown parameters answer
+	// 400; call() then strips the fields and disables them for later calls.
+	if !client.dialectFieldsUnsupported.Load() {
+		requestBody["thinking"] = map[string]string{"type": "enabled"}
+		requestBody["reasoning_effort"] = "low"
+	}
 	// OpenAI newer models use max_completion_tokens instead of max_tokens
 	if client.Provider == ProviderOpenAI {
 		requestBody["max_completion_tokens"] = client.MaxTokens
@@ -261,6 +275,7 @@ func (client *Client) parseMCPResponse(body []byte) (string, error) {
 					Summary string `json:"summary"`
 				} `json:"reasoning_details"`
 			} `json:"message"`
+			FinishReason string `json:"finish_reason"`
 		} `json:"choices"`
 		Usage struct {
 			PromptTokens     int `json:"prompt_tokens"`
@@ -318,8 +333,14 @@ func (client *Client) parseMCPResponse(body []byte) (string, error) {
 					client.String(), len(rc))
 				content = rc
 			} else {
-				client.logger.Warnf("⚠️  [%s] Empty content and reasoning_content has no <decision> tag (%d chars), returning empty",
-					client.String(), len(rc))
+				finishReason := ""
+				if len(result.Choices) > 0 {
+					finishReason = result.Choices[0].FinishReason
+				}
+				client.logger.Warnf("⚠️  [%s] Empty content and reasoning_content has no <decision> tag (%d chars), returning empty | finish_reason=%q tokens(prompt/completion/total)=%d/%d/%d max_tokens=%d",
+					client.String(), len(rc), finishReason,
+					result.Usage.PromptTokens, result.Usage.CompletionTokens, result.Usage.TotalTokens,
+					client.MaxTokens)
 			}
 		}
 	} else if strings.TrimSpace(rc) != "" {
@@ -397,47 +418,71 @@ func (client *Client) call(systemPrompt, userPrompt string) (string, error) {
 	// Step 1: Build request body (via hooks for dynamic dispatch)
 	requestBody := client.hooks.buildMCPRequestBody(systemPrompt, userPrompt)
 
-	// Step 2: Serialize request body (via hooks for dynamic dispatch)
-	jsonData, err := client.hooks.marshalRequestBody(requestBody)
-	if err != nil {
-		return "", err
+	// Steps 2-8 run in one of at most two passes: vendor dialect fields (thinking /
+	// reasoning_effort) can be rejected with HTTP 400 by endpoints that don't know
+	// them; when that happens we strip the dialect fields and resend once. Any
+	// other error is surfaced as-is.
+	for attempt := 1; ; attempt++ {
+		// Step 2: Serialize request body (via hooks for dynamic dispatch)
+		jsonData, err := client.hooks.marshalRequestBody(requestBody)
+		if err != nil {
+			return "", err
+		}
+
+		// Step 3: Build URL (via hooks for dynamic dispatch)
+		url := client.hooks.buildUrl()
+		if attempt == 1 {
+			client.logger.Infof("📡 [MCP %s] Request URL: %s", client.String(), url)
+		}
+
+		// Step 4: Create HTTP request (fixed logic)
+		req, err := client.hooks.buildRequest(url, jsonData)
+		if err != nil {
+			return "", fmt.Errorf("failed to create request: %w", err)
+		}
+
+		// Step 5: Send HTTP request (fixed logic)
+		resp, err := client.httpClient.Do(req)
+		if err != nil {
+			return "", fmt.Errorf("failed to send request: %w", err)
+		}
+
+		// Step 6: Read response body (fixed logic)
+		body, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil {
+			return "", fmt.Errorf("failed to read response: %w", err)
+		}
+
+		// Step 7: Check HTTP status code (fixed logic)
+		if resp.StatusCode != http.StatusOK {
+			if attempt == 1 && resp.StatusCode == http.StatusBadRequest {
+				lower := strings.ToLower(string(body))
+				unknownParam := strings.Contains(lower, "reasoning_effort") ||
+					strings.Contains(lower, "thinking") ||
+					strings.Contains(lower, "unknown") ||
+					strings.Contains(lower, "unrecognized")
+				_, hasThinking := requestBody["thinking"]
+				_, hasEffort := requestBody["reasoning_effort"]
+				if unknownParam && (hasThinking || hasEffort) {
+					delete(requestBody, "thinking")
+					delete(requestBody, "reasoning_effort")
+					client.dialectFieldsUnsupported.Store(true)
+					client.logger.Warnf("🔄 [%s] Endpoint rejected dialect fields (400); stripped and retrying once, disabled for later calls too", client.String())
+					continue
+				}
+			}
+			return "", fmt.Errorf("API returned error (status %d): %s", resp.StatusCode, string(body))
+		}
+
+		// Step 8: Parse response (via hooks for dynamic dispatch)
+		result, err := client.hooks.parseMCPResponse(body)
+		if err != nil {
+			return "", fmt.Errorf("fail to parse AI server response: %w", err)
+		}
+
+		return result, nil
 	}
-
-	// Step 3: Build URL (via hooks for dynamic dispatch)
-	url := client.hooks.buildUrl()
-	client.logger.Infof("📡 [MCP %s] Request URL: %s", client.String(), url)
-
-	// Step 4: Create HTTP request (fixed logic)
-	req, err := client.hooks.buildRequest(url, jsonData)
-	if err != nil {
-		return "", fmt.Errorf("failed to create request: %w", err)
-	}
-
-	// Step 5: Send HTTP request (fixed logic)
-	resp, err := client.httpClient.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("failed to send request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	// Step 6: Read response body (fixed logic)
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return "", fmt.Errorf("failed to read response: %w", err)
-	}
-
-	// Step 7: Check HTTP status code (fixed logic)
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("API returned error (status %d): %s", resp.StatusCode, string(body))
-	}
-
-	// Step 8: Parse response (via hooks for dynamic dispatch)
-	result, err := client.hooks.parseMCPResponse(body)
-	if err != nil {
-		return "", fmt.Errorf("fail to parse AI server response: %w", err)
-	}
-
-	return result, nil
 }
 
 func (client *Client) String() string {

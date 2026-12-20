@@ -1,8 +1,11 @@
 package mcp
 
 import (
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -416,4 +419,140 @@ func findSubstring(s, substr string) bool {
 		}
 	}
 	return false
+}
+
+// ============================================================
+// Test Dialect Field Degrade (thinking / reasoning_effort)
+// ============================================================
+
+func TestClient_DialectFields_StrippedOn400(t *testing.T) {
+	mockHTTP := NewMockHTTPClient()
+	mockLogger := NewMockLogger()
+
+	var bodies []map[string]any
+	mockHTTP.ResponseFunc = func(req *http.Request) (*http.Response, error) {
+		var body map[string]any
+		if req.Body != nil {
+			_ = json.NewDecoder(req.Body).Decode(&body)
+		}
+		bodies = append(bodies, body)
+		if _, has := body["thinking"]; has {
+			return &http.Response{
+				StatusCode: 400,
+				Body:       io.NopCloser(strings.NewReader(`{"error":{"message":"Unknown parameter: 'thinking'"}}`)),
+			}, nil
+		}
+		return &http.Response{
+			StatusCode: 200,
+			Body:       io.NopCloser(strings.NewReader(`{"choices":[{"message":{"content":"<decision>ok</decision>"},"finish_reason":"stop"}]}`)),
+		}, nil
+	}
+
+	client := NewClient(
+		WithProvider("deepseek"),
+		WithHTTPClient(mockHTTP.ToHTTPClient()),
+		WithLogger(mockLogger),
+		WithAPIKey("test-key"),
+		WithBaseURL("https://api.test.com"),
+	)
+
+	result, err := client.CallWithMessages("system prompt", "user prompt")
+	if err != nil {
+		t.Fatalf("should succeed after dialect strip retry: %v", err)
+	}
+	if result != "<decision>ok</decision>" {
+		t.Errorf("unexpected content: %q", result)
+	}
+	if len(bodies) != 2 {
+		t.Fatalf("expected 2 attempts (400 then stripped retry), got %d", len(bodies))
+	}
+	if _, has := bodies[0]["thinking"]; !has {
+		t.Error("first attempt should carry thinking field for deepseek")
+	}
+	if _, has := bodies[0]["reasoning_effort"]; !has {
+		t.Error("first attempt should carry reasoning_effort field for deepseek")
+	}
+	if _, has := bodies[1]["thinking"]; has {
+		t.Error("retry must not carry thinking field")
+	}
+	if _, has := bodies[1]["reasoning_effort"]; has {
+		t.Error("retry must not carry reasoning_effort field")
+	}
+
+	// A rejected endpoint stays degraded: the next call sends standard fields only.
+	if _, err := client.CallWithMessages("system prompt", "user prompt"); err != nil {
+		t.Fatalf("second call should not error: %v", err)
+	}
+	if len(bodies) != 3 {
+		t.Fatalf("expected 3 total attempts (2 + one clean memoized call), got %d", len(bodies))
+	}
+	if _, has := bodies[2]["thinking"]; has {
+		t.Error("later calls must stay degraded (no thinking field)")
+	}
+	if _, has := bodies[2]["reasoning_effort"]; has {
+		t.Error("later calls must stay degraded (no reasoning_effort field)")
+	}
+}
+
+func TestClient_DialectFields_InjectedForAllProviders(t *testing.T) {
+	mockHTTP := NewMockHTTPClient()
+	mockLogger := NewMockLogger()
+
+	var body map[string]any
+	mockHTTP.ResponseFunc = func(req *http.Request) (*http.Response, error) {
+		if req.Body != nil {
+			_ = json.NewDecoder(req.Body).Decode(&body)
+		}
+		return &http.Response{
+			StatusCode: 200,
+			Body:       io.NopCloser(strings.NewReader(`{"choices":[{"message":{"content":"hi"},"finish_reason":"stop"}]}`)),
+		}, nil
+	}
+
+	client := NewClient(
+		WithProvider("qwen"),
+		WithHTTPClient(mockHTTP.ToHTTPClient()),
+		WithLogger(mockLogger),
+		WithAPIKey("test-key"),
+		WithBaseURL("https://api.test.com"),
+	)
+
+	if _, err := client.CallWithMessages("system prompt", "user prompt"); err != nil {
+		t.Fatalf("should not error: %v", err)
+	}
+	if _, has := body["thinking"]; !has {
+		t.Error("thinking should be injected for every provider (400 degrade handles strict endpoints)")
+	}
+	if _, has := body["reasoning_effort"]; !has {
+		t.Error("reasoning_effort should be injected for every provider (400 degrade handles strict endpoints)")
+	}
+}
+
+func TestClient_DialectFields_NoRetryOnUnrelated400(t *testing.T) {
+	mockHTTP := NewMockHTTPClient()
+	mockLogger := NewMockLogger()
+
+	calls := 0
+	mockHTTP.ResponseFunc = func(req *http.Request) (*http.Response, error) {
+		calls++
+		return &http.Response{
+			StatusCode: 400,
+			Body:       io.NopCloser(strings.NewReader(`{"error":{"message":"invalid symbol"}}`)),
+		}, nil
+	}
+
+	client := NewClient(
+		WithProvider("deepseek"),
+		WithHTTPClient(mockHTTP.ToHTTPClient()),
+		WithLogger(mockLogger),
+		WithAPIKey("test-key"),
+		WithBaseURL("https://api.test.com"),
+	)
+
+	if _, err := client.CallWithMessages("system prompt", "user prompt"); err == nil {
+		t.Fatal("should error on unrelated 400")
+	}
+	if calls != 1 {
+		t.Errorf("unrelated 400 must not trigger the dialect retry, got %d calls", calls)
+	}
 }
