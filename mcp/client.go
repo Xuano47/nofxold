@@ -19,7 +19,9 @@ var (
 const (
 	ProviderCustom = "custom"
 
-	MCPClientTemperature = 0.5
+	// MCPClientTemperature defaults low: trading decisions prioritize protocol
+	// and logic discipline over creativity (0.2).
+	MCPClientTemperature = 0.2
 )
 
 var (

@@ -248,8 +248,8 @@ func TestConfig_DefaultValues(t *testing.T) {
 		t.Errorf("default MaxRetries should be 2, got %d", c.config.MaxRetries)
 	}
 
-	if c.config.Temperature != 0.5 {
-		t.Errorf("default Temperature should be 0.5, got %f", c.config.Temperature)
+	if c.config.Temperature != 0.2 {
+		t.Errorf("default Temperature should be 0.2, got %f", c.config.Temperature)
 	}
 
 	if c.config.RetryWaitBase != 2*time.Second {
