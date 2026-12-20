@@ -2426,6 +2426,13 @@ func (at *AutoTrader) GetID() string {
 	return at.id
 }
 
+// IsRunning reports whether the trading loop is active (started or still draining).
+func (at *AutoTrader) IsRunning() bool {
+	at.isRunningMutex.RLock()
+	defer at.isRunningMutex.RUnlock()
+	return at.isRunning || at.isLoopRunning
+}
+
 // GetUnderlyingTrader returns the underlying Trader interface implementation
 // This is used by components that need direct exchange access
 func (at *AutoTrader) GetUnderlyingTrader() Trader {

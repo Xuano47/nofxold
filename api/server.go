@@ -21,8 +21,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/http"
+	"path"
 	"strconv"
 	"strings"
 	"sync"
@@ -161,6 +163,7 @@ func (s *Server) setupRoutes() {
 
 			// Strategy management
 			protected.GET("/strategies", s.handleGetStrategies)
+			protected.GET("/strategies/active", s.handleGetActiveStrategy)
 			protected.GET("/strategies/default-config", s.handleGetDefaultStrategyConfig)
 			protected.POST("/strategies/preview-prompt", s.handlePreviewPrompt)
 			protected.POST("/strategies/test-run", s.handleStrategyTestRun)
@@ -171,6 +174,7 @@ func (s *Server) setupRoutes() {
 			protected.PUT("/strategies/:id", s.handleUpdateStrategy)
 			protected.DELETE("/strategies/:id", s.handleDeleteStrategy)
 			protected.POST("/strategies/:id/duplicate", s.handleDuplicateStrategy)
+			protected.POST("/strategies/:id/activate", s.handleActivateStrategy)
 
 			// Data for specified trader (using query parameter ?trader_id=xxx)
 			protected.GET("/status", s.handleStatus)
@@ -3098,9 +3102,69 @@ func (s *Server) handleGetSupportedExchanges(c *gin.Context) {
 	c.JSON(http.StatusOK, supportedExchanges)
 }
 
+// MountStaticFS serves an embedded SPA frontend and static assets on the same port.
+func (s *Server) MountStaticFS(fsys fs.FS) {
+	if fsys == nil {
+		return
+	}
+
+	s.router.GET("/health", func(c *gin.Context) {
+		c.String(http.StatusOK, "OK\n")
+	})
+
+	fileServer := http.FileServer(http.FS(fsys))
+	indexHTML, _ := fs.ReadFile(fsys, "index.html")
+
+	s.router.NoRoute(func(c *gin.Context) {
+		reqPath := c.Request.URL.Path
+		if reqPath == "/api" || strings.HasPrefix(reqPath, "/api/") {
+			c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+			return
+		}
+
+		if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
+			c.Status(http.StatusNotFound)
+			return
+		}
+
+		rel := strings.TrimPrefix(path.Clean("/"+reqPath), "/")
+		if rel != "" {
+			if f, err := fsys.Open(rel); err == nil {
+				info, statErr := f.Stat()
+				_ = f.Close()
+				if statErr == nil && !info.IsDir() {
+					if strings.HasPrefix(rel, "assets/") {
+						c.Header("Cache-Control", "public, max-age=31536000, immutable")
+					}
+					fileServer.ServeHTTP(c.Writer, c.Request)
+					return
+				}
+			}
+		}
+
+		if len(indexHTML) == 0 {
+			c.Status(http.StatusNotFound)
+			return
+		}
+
+		c.Header("Cache-Control", "no-cache")
+		c.Data(http.StatusOK, "text/html; charset=utf-8", indexHTML)
+	})
+}
+
 // Start Start server
 func (s *Server) Start() error {
+	return s.StartWithReady(nil)
+}
+
+// StartWithReady binds the listener first, runs onListening if provided, then serves requests.
+func (s *Server) StartWithReady(onListening func()) error {
 	addr := fmt.Sprintf(":%d", s.port)
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+
 	logger.Infof("🌐 API server starting at http://localhost%s", addr)
 	logger.Infof("📊 API Documentation:")
 	logger.Infof("  • GET  /api/health           - Health check")
@@ -3131,7 +3195,13 @@ func (s *Server) Start() error {
 		Addr:    addr,
 		Handler: s.router,
 	}
-	return s.httpServer.ListenAndServe()
+	if onListening != nil {
+		onListening()
+	}
+	if err := s.httpServer.Serve(ln); err != nil && err != http.ErrServerClosed {
+		return err
+	}
+	return nil
 }
 
 // Shutdown Gracefully shutdown server

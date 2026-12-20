@@ -15,6 +15,54 @@ import (
 	"github.com/google/uuid"
 )
 
+// handleActivateStrategy sets the given strategy as the user's active one.
+func (s *Server) handleActivateStrategy(c *gin.Context) {
+	userID := c.GetString("user_id")
+	strategyID := c.Param("id")
+
+	if userID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+		return
+	}
+
+	if err := s.store.Strategy().SetActive(userID, strategyID); err != nil {
+		SafeInternalError(c, "Failed to activate strategy", err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "Strategy activated successfully"})
+}
+
+// handleGetActiveStrategy returns the user's currently active strategy.
+func (s *Server) handleGetActiveStrategy(c *gin.Context) {
+	userID := c.GetString("user_id")
+
+	if userID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+		return
+	}
+
+	strategy, err := s.store.Strategy().GetActive(userID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "No active strategy"})
+		return
+	}
+
+	var config store.StrategyConfig
+	json.Unmarshal([]byte(strategy.Config), &config)
+
+	c.JSON(http.StatusOK, gin.H{
+		"id":          strategy.ID,
+		"name":        strategy.Name,
+		"description": strategy.Description,
+		"is_active":   strategy.IsActive,
+		"is_default":  strategy.IsDefault,
+		"config":      config,
+		"created_at":  strategy.CreatedAt,
+		"updated_at":  strategy.UpdatedAt,
+	})
+}
+
 // handleGetStrategies Get strategy list
 func (s *Server) handleGetStrategies(c *gin.Context) {
 	userID := c.GetString("user_id")

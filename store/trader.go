@@ -245,9 +245,9 @@ func (s *TraderStore) GetFullConfig(userID, traderID string) (*TraderFullConfig,
 	if trader.StrategyID != "" {
 		strategy, _ = s.getStrategyByID(userID, trader.StrategyID)
 	}
-	// If no associated strategy, get system default strategy
+	// If no associated strategy, get user's active strategy or default strategy
 	if strategy == nil {
-		strategy, _ = s.getDefaultStrategy()
+		strategy, _ = s.getActiveOrDefaultStrategy(userID)
 	}
 
 	return &TraderFullConfig{
@@ -273,6 +273,24 @@ func (s *TraderStore) getStrategyByID(userID, strategyID string) (*Strategy, err
 func (s *TraderStore) getDefaultStrategy() (*Strategy, error) {
 	var strategy Strategy
 	err := s.db.Where("is_default = ?", true).First(&strategy).Error
+	if err != nil {
+		return nil, err
+	}
+	return &strategy, nil
+}
+
+// getActiveOrDefaultStrategy internal method: gets user's active strategy or system default strategy
+func (s *TraderStore) getActiveOrDefaultStrategy(userID string) (*Strategy, error) {
+	var strategy Strategy
+
+	// First try to get user's active strategy
+	err := s.db.Where("user_id = ? AND is_active = ?", userID, true).First(&strategy).Error
+	if err == nil {
+		return &strategy, nil
+	}
+
+	// Fallback to system default strategy
+	err = s.db.Where("is_default = ?", true).First(&strategy).Error
 	if err != nil {
 		return nil, err
 	}

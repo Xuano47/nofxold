@@ -20,6 +20,7 @@ type Strategy struct {
 	UserID        string    `gorm:"column:user_id;not null;default:'';index" json:"user_id"`
 	Name          string    `gorm:"not null" json:"name"`
 	Description   string    `gorm:"default:''" json:"description"`
+	IsActive      bool      `gorm:"column:is_active;default:false;index" json:"is_active"`
 	IsDefault     bool      `gorm:"column:is_default;default:false" json:"is_default"`
 	IsPublic      bool      `gorm:"column:is_public;default:false;index" json:"is_public"`       // whether visible in strategy market
 	ConfigVisible bool      `gorm:"column:config_visible;default:true" json:"config_visible"`    // whether config details are visible
@@ -528,6 +529,36 @@ func (s *StrategyStore) Get(userID, id string) (*Strategy, error) {
 		return nil, err
 	}
 	return &st, nil
+}
+
+// GetActive get user's currently active strategy
+func (s *StrategyStore) GetActive(userID string) (*Strategy, error) {
+	var st Strategy
+	err := s.db.Where("user_id = ? AND is_active = ?", userID, true).First(&st).Error
+	if err == gorm.ErrRecordNotFound {
+		// no active strategy, return system default strategy
+		return s.GetDefault()
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &st, nil
+}
+
+// SetActive set active strategy (will first deactivate other strategies)
+func (s *StrategyStore) SetActive(userID, strategyID string) error {
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		// first deactivate all strategies for the user
+		if err := tx.Model(&Strategy{}).Where("user_id = ?", userID).
+			Update("is_active", false).Error; err != nil {
+			return err
+		}
+
+		// activate specified strategy
+		return tx.Model(&Strategy{}).
+			Where("id = ? AND (user_id = ? OR is_default = ?)", strategyID, userID, true).
+			Update("is_active", true).Error
+	})
 }
 
 // GetDefault get system default strategy
