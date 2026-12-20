@@ -111,6 +111,13 @@ Make sure you have **no open positions** and match your exchange's position mode
 
 ## Changelog
 
+### v1.10.0 (2026-12-20)
+- **Position-aware scanning**: active positions poll more frequently than idle ones.
+- Stability improvements and bug fixes across exchanges, AI calls, and prompt construction.
+
+### v1.9.5 (2026-12-20)
+- Increased `AI_MAX_TOKENS` default to 8000; removed dead config vars.
+
 ### v1.9.0 (2026-12-19)
 - **Swiss Minimalist Light-Theme Redesign**: Unified the Landing page, Dashboard, AI Traders, and Strategy Studio around a warm-paper light financial theme with larger, clearer typography and cleaner interactions.
 - **Single-Container Docker Deployment**: Go now serves both the WebUI and `/api` on one port (still exposed as `3000` on the host), removing the separate Nginx container. The one-click upgrade script cleans up legacy frontend containers automatically; standalone `nofxold.exe` and historical `data/data.db` require no changes.
