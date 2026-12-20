@@ -204,8 +204,8 @@ var DataDictionary = map[string]map[string]BilingualFieldDef{
 			NameZH: "持仓量",
 			NameEN: "Open Interest",
 			Unit:   "base asset",
-			DescZH: "当前未平仓合约数量（币本位，非 USDT 价值）",
-			DescEN: "Current open contracts in base asset (not USDT value)",
+			DescZH: "当前未平仓代币数量（标的币枚数，非 USDT 名义价值）",
+			DescEN: "Current open interest in base asset coin quantity (not USDT notional value)",
 		},
 		"OIChange": {
 			NameZH: "持仓量变化",
@@ -228,6 +228,13 @@ var DataDictionary = map[string]map[string]BilingualFieldDef{
 			DescZH: "主动买卖净差 (Bar Delta = 主动买 - 主动卖)；1h ratio为净差占总成交额比例；15m trend为近3根15m演变 (从旧到新)",
 			DescEN: "Net taker volume (Bar Delta = taker buy - taker sell in USDT); 1h ratio is net delta / quote volume; 15m trend is last 3 bars (oldest → latest)",
 		},
+		"Range": {
+			NameZH: "价格区间与分位",
+			NameEN: "Price Range & Position",
+			Unit:   "USDT / %",
+			DescZH: "所选周期历史K线的高低极值 [Low ~ High]；Position in Range 为现价在区间内的百分比位置 (0%=最低点, 100%=最高点)",
+			DescEN: "Price range [Low ~ High] over lookback bars; Position in Range is current price percentage within range (0%=Low, 100%=High)",
+		},
 	},
 }
 
@@ -239,7 +246,7 @@ var dataDictionaryOrder = map[string][]string{
 	"AccountMetrics":  {"Equity", "Balance", "PnL", "Margin"},
 	"TradeMetrics":    {"Entry", "Exit", "Profit", "PnL%", "HoldDuration"},
 	"PositionMetrics": {"UnrealizedPnL%", "PeakPnL%", "Drawdown", "Leverage", "Margin", "LiqPrice"},
-	"MarketData":      {"Volume", "OI", "OIChange", "Funding", "OrderFlow"},
+	"MarketData":      {"Volume", "OI", "OIChange", "Funding", "OrderFlow", "Range"},
 }
 
 // renderFieldCategory renders one dictionary category in the fixed order above.
@@ -490,15 +497,19 @@ func GetSchemaPrompt(lang Language) string {
 func getSchemaPromptZH() string {
 	prompt := "# 📖 数据字段约定\n\n"
 	prompt += "- **订单流 (Order Flow)**: 主动买卖净成交额 (Taker Delta = 主动买 - 主动卖, USDT)；`multi_tf_cvd_closed` 为已收盘 `4h` / `24h` 累计净主动流；趋势数组顺序为 [最旧 → 最新]\n"
-	prompt += "- **现合约背离 (Spot vs Perp)**: 对比币安现货与永续在同批已收盘 `1h/4h` K 线下的基差（`(永续-现货)/现货`）、现货占永续成交比及买卖方向标签（`aligned_buy`/`aligned_sell` 共振（双方净流比例同向且绝对值 >2%），或 `div_perp_buy_spot_sell`/`div_spot_buy_perp_sell` 背离）\n"
+	prompt += "- **现合约背离 (Spot vs Perp)**: 对比币安现货与永续在同批已收盘 `1h/4h` K 线下的基差（`(永续-现货)/现货`）、现货占永续成交比及买卖方向标签（`aligned_buy`/`aligned_sell` 共振，或 `div_perp_buy_spot_sell`/`div_spot_buy_perp_sell` 背离）\n"
 	prompt += "- **实时强平流 (Liq Flow)**: 基于后台常驻 WebSocket（Binance `!forceOrder@arr` + OKX `SWAP` + Bybit Top50 `allLiquidation`）聚合过去已发生的强平美元额与事件数；括号显式标注参与统计的交易所集合与真实采集时长（`cov`），未满 1h/4h/24h 的窗口仅展示实际覆盖或标 `partial / warming` 绝不虚报完整窗口；缺所币种省略未覆盖所（`BN-only sampled` 代表币安单所 1条/秒 限频抽样）\n"
+	prompt += "- **清算图 (Liquidation Map)**: `Short/Long Liquidation Pool` 为现价上方/下方估算名义金额最大的强平集中池；`Above/Below Density` 展示距现价最近且占比较显著的最多 6 档清算带及其相对同侧总量的累计占比（`cum %`），用于分辨孤立带还是连续墙\n"
+	prompt += "- **量比 (Volume x)**: 相对最近 20 根已收盘 K 线平均成交量的倍数\n"
+	prompt += "- **实时均值 (current_ema20)**: 为包含未收盘 K 线的实时值（已收盘 `EMA20`/`EMA50` 序列仅包含已收盘 K 线）\n"
 	prompt += "- **已收盘 / 未收盘 (closed / forming)**: `closed` 字段与 `bar[t-3]~bar[t-1]` 仅包含已收盘 K 线；`forming` 为当前正在走的 K 线，`elapsed` 表示该 K 线已走时间占本周期的百分比\n"
 	prompt += "- **持仓量 (OI)**: 标的代币数量（单位为代币枚数，如 57万即 57万枚 BNB，非 USDT 名义价值）\n"
 	prompt += "- **资金费率与跨所基差 (Funding / Cross-Exchange)**: 费率 pct 为自身历史百分位（0~100%）；`Cross-Exchange Funding (X/3)` 横向对比 Binance/Bybit/OKX 费率及差值（`spread`，仅在多所同时上市且展示时省略未覆盖所；非 8h 结算附 `/4h` 或 `/1h`）；`Quarterly Basis` 为币安交割合约基差及年化溢价率\n"
 	prompt += "- **价格区间与分位 (Range)**: 最近 N 根已收盘 K 线滚动窗口的含影线高低极值 [Low ~ High]（随新 K 线收盘滚动更新）；Position in Range 为现价相对该窗口的百分比位置（超出窗口极值时显示 <0% 或 >100%）\n"
 	prompt += "- **峰值盈亏与回撤 (Peak PnL / Drawdown)**: 该持仓历史达到的最高浮盈%及当前从峰值的回落幅度\n"
 	prompt += "- **持仓记录 (Entry reason / Last cycle)**: 分别为该持仓开仓时你输出的 `thesis` 和上一轮你输出的 `status_note`\n"
-	prompt += "- **大盘与宏观背景 (Market Context)**: `BTC Benchmark` 为全市场大盘参考（非候选开单标的，周期见行内标签）；`Macro Risk` 为 `QQQ`、`DXY`、`VIX`、`US10Y` 实时涨跌（休市时段自动隐藏或标注 `[closed]`）；`Crypto Rotation` 为 `BTC.D`（市占率）与 `ETH/BTC`（轮动强弱）\n"
+	prompt += "- **平仓原因 (Reason)**: `stop_loss`（止损触发）/ `take_profit`（止盈触发）/ `ai_close`（AI 主动平仓）/ `sync`（交易所同步平仓，无法归类时兜底）\n"
+	prompt += "- **大盘与宏观背景 (Market Context)**: `BTC Benchmark` 为全市场大盘参考（非候选开单标的，周期见行内标签）；`Macro Risk` 为 `QQQ`、`DXY`、`VIX`、`US10Y` 实时涨跌（休市时段自动隐藏或标注 `[closed]`）；`Crypto Rotation` 为 `BTC.D`（市占率）与 `ETH/BTC`（轮动强弱）；`Spot ETF Net Flow` 为美国现货 ETF 最近已结算交易日净申购/流出；`Macro Calendar` 为 FOMC/CPI/NFP 预定日程倒计时\n"
 	prompt += "- **日线背景 (1D Context)**: 每币种默认提供，基于已收盘日线的 30 日区间与 EMA20/EMA50（刻意不给 1D ATR）；`pos %` 为现价相对已收盘 30 日区间的位置（<0% 或 >100% 表示盘中创区间新低/新高），`±%` 为现价相对该 EMA 的偏离度，`slope↑/→/↓` 为均线斜率（EMA20 看 3 日、EMA50 看 5 日，变化率 <0.3% 视为走平）\n"
 	prompt += "- **成交分布与波动率 (Volume Profile / RV)**: `Volume Profile` 由近 30 日已收盘 `1h` 成交额近似构建，给出 `POC`（筹码重心）、`VA [VAL ~ VAH]`（70% 价值区）与次高成交密集节点 `HVN`；`Realized Vol` 给出年化已实现波动率期限结构 `1d / 7d / 30d` 及 `30d` 近 90 日分位\n"
 	prompt += "- **期权数据 (Options, Deribit)**: 仅 BTC/ETH 输出，来源 Deribit 公开全链；`Front Expiry` / `Next Major` 为最近主周五到期日与次远最大 OI 到期日的 `MaxPain`、最大 `CallWall/PutWall`（含该行权价 OI 占同侧总 OI 比例）；`DVOL` 附带 90 日分位与 7 日变动（百分点），`DVOL/DeribitHV` 为 `DVOL` 与 Deribit 原生历史波动率（`HV`，与币安收盘对数收益率 `Realized Vol` 区分）的比值，`25d RR = Call 25d IV - Put 25d IV`；`Est. GEX` 基于“做市商净多 Call、净空 Put”假设估算，含 `Flip`、`Gamma Peaks` 及 `0-1DTE` 绝对 Gamma 占比\n"
@@ -510,21 +521,26 @@ func getSchemaPromptZH() string {
 func getSchemaPromptEN() string {
 	prompt := "# 📖 Key Data Conventions\n\n"
 	prompt += "- **Order Flow**: Net taker volume (buy - sell in USDT); `multi_tf_cvd_closed` aggregates trailing closed `4h` and `24h` net delta; trend array is ordered [oldest → latest]\n"
-	prompt += "- **Spot vs Perp**: Compares Binance spot vs perp basis (`(perp-spot)/spot`), spot/perp volume share, and delta alignment (`aligned_buy`, `aligned_sell` when both spot & perp delta ratios exceed ±2%, or `div_perp_buy_spot_sell`, `div_spot_buy_perp_sell`)\n"
+	prompt += "- **Spot vs Perp**: Compares Binance spot vs perp basis (`(perp-spot)/spot`), spot/perp volume share, and delta alignment (`aligned_buy`, `aligned_sell`, `div_perp_buy_spot_sell`, `div_spot_buy_perp_sell`)\n"
 	prompt += "- **Realized Liq Flow (`Liq Flow`)**: Rolling executed liquidations aggregated via live WebSockets (Binance `!forceOrder@arr`, OKX `SWAP`, Bybit Top50); parenthetical lists covered exchanges and actual collection window (`cov`), omitting or flagging `partial`/`warming` for windows shorter than `cov` instead of repeating incomplete numbers (`BN-only sampled` reflects Binance's 1/s per-symbol stream throttle)\n"
+	prompt += "- **Liquidation Map**: `Short/Long Liquidation Pool` show the largest notional clusters above/below spot; `Above/Below Density` lists up to 6 significant liquidation bands ordered outward from spot with cumulative % of remaining side notional\n"
+	prompt += "- **Volume Ratio (Volume x)**: Multiple relative to the trailing 20-bar closed average volume\n"
+	prompt += "- **Live EMA (current_ema20)**: Real-time value including the currently forming bar (whereas `EMA20`/`EMA50` series cover closed bars only)\n"
 	prompt += "- **Closed vs Forming Bars (closed / forming)**: `closed` fields and `bar[t-3]~bar[t-1]` include closed bars only; `forming` is the currently in-progress bar, and `elapsed` is the percentage of its bar duration elapsed so far\n"
 	prompt += "- **Open Interest (OI)**: Base asset coin quantity (e.g. number of coins, NOT USDT notional value)\n"
-	prompt += "- **Funding Rate & Cross-Exchange Basis**: Primary funding settles every 8h with 7d/30d historical percentile; `Cross-Exchange Funding (X/3)` compares BN/BYB/OKX for multi-listed coins (with `/4h` or `/1h` tags for non-8h intervals); `Quarterly Basis` reports Binance dated futures basis and annualized yield\n"
-	prompt += "- **Price Range & Position (Range)**: High/low rolling window extremes [Low ~ High] over the trailing N closed bars (rollingly updated as each bar closes); Position in Range is live price percentage vs that closed window (<0% or >100% when live price trades outside it)\n"
+	prompt += "- **Funding Rate & Cross-Exchange Basis**: Primary funding shows settlement interval and 7d/30d historical percentile; `Cross-Exchange Funding (X/3)` compares BN/BYB/OKX for multi-listed coins (with `/4h` or `/1h` tags for non-8h intervals); `Quarterly Basis` reports Binance dated futures basis and annualized yield\n"
+	prompt += "- **Price Range & Position (Range)**: High/low wick extremes [Low ~ High] over the rolling window of the last N closed bars (shifts as new bars close); Position in Range is live price percentage vs that closed window (<0% or >100% when live price is outside the window)\n"
 	prompt += "- **Peak PnL & Drawdown**: Historical max unrealized PnL% of active position, and pullback from peak\n"
 	prompt += "- **Position Memory (Entry reason / Last cycle)**: Your opening `thesis` and your previous cycle `status_note` for that position\n"
-	prompt += "- **Market Context**: `BTC Benchmark` is the broad market reference (not a candidate signal; timeframes labeled inline); `Macro Risk` reports `QQQ`, `DXY`, `VIX`, and `US10Y` (`[closed]` outside US hours); `Crypto Rotation` reports `BTC.D` dominance and `ETH/BTC`\n"
+	prompt += "- **Close Reason (Reason)**: `stop_loss` (stop-loss hit) / `take_profit` (take-profit hit) / `ai_close` (AI-initiated close) / `sync` (exchange sync fallback when unattributed)\n"
+	prompt += "- **Market Context**: `BTC Benchmark` is the broad market reference (not a candidate signal; timeframes labeled inline); `Macro Risk` reports `QQQ`, `DXY`, `VIX`, and `US10Y` (`[closed]` outside US hours); `Crypto Rotation` reports `BTC.D` dominance and `ETH/BTC`; `Spot ETF Net Flow` and `Macro Calendar` cover ETF flows and FOMC/CPI/NFP\n"
 	prompt += "- **1D Context**: Provided per coin by default from closed daily bars (30d range and EMA20/EMA50; intentionally omits 1D ATR); `pos %` is live price position vs the closed 30d range (<0% or >100% flags a new range low/high), `±%` is live price distance from that EMA, and `slope↑/→/↓` is EMA slope (3d for EMA20, 5d for EMA50; |change| <0.3% is flat)\n"
 	prompt += "- **Volume Profile & RV**: `Volume Profile` approximates 30d volume distribution from 1h candles (`POC`, 70% `VA [VAL ~ VAH]`, top-3 `HVN`); `Realized Vol` reports annualized `1d / 7d / 30d` RV and 90d percentile rank\n"
-	prompt += "- **Options (Deribit, BTC/ETH only)**: Live Deribit full-chain metrics; `Front Expiry` / `Next Major` report `MaxPain` and largest `CallWall/PutWall` (with strike OI share % of same-side total OI); `Vol & Skew` includes `ATM IV`, `DVOL` (90d percentile & 7d pt change), `DVOL/DeribitHV` (using Deribit's native `HV`, distinct from Binance close-to-close `Realized Vol`), and `25d RR` (`Call 25d IV - Put 25d IV`); `Est. GEX` assumes dealers are net long Calls / net short Puts, listing `Flip`, top `Gamma Peaks`, and `0-1DTE` abs gamma share\n"
+	prompt += "- **Options (Deribit)**: BTC/ETH only from Deribit public market data; `Front Expiry` (nearest material Friday) and `Next Major` (largest OI after front) report `MaxPain`, `CallWall`/`PutWall` with side OI share; `Vol & Skew` includes `ATM IV`, `DVOL` (90d percentile & 7d pt change), `DVOL/DeribitHV` (using Deribit's native `HV`, distinct from Binance close-to-close `Realized Vol`), and `25d RR` (`Call 25d IV - Put 25d IV`); `Est. GEX` assumes dealer net long Calls / net short Puts, reporting `Flip`, top `Gamma Peaks`, and `0-1DTE` absolute gamma share\n"
 	prompt += "*(Standard exchange fields such as Equity, Balance, Leverage, Margin, and Liquidation Price follow standard specifications)*\n"
 	return prompt
 }
+
 
 // formatFieldDefZH 格式化中文字段定义
 func formatFieldDefZH(key string, field BilingualFieldDef) string {

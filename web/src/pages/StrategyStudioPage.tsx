@@ -5,7 +5,6 @@ import {
   Plus,
   Copy,
   Trash2,
-  Check,
   ChevronDown,
   ChevronRight,
   BarChart3,
@@ -395,21 +394,6 @@ export function StrategyStudioPage() {
     }
   }
 
-  // Activate strategy
-  const handleActivateStrategy = async (id: string) => {
-    if (!token) return
-    try {
-      const response = await fetch(`${API_BASE}/api/strategies/${id}/activate`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      if (!response.ok) throw new Error('Failed to activate strategy')
-      await fetchStrategies(id)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error')
-    }
-  }
-
   // Save strategy
   const handleSaveStrategy = useCallback(async () => {
     if (!token || !selectedStrategy || !editingConfig || selectedStrategy.is_default || isSaving) return
@@ -537,8 +521,6 @@ export function StrategyStudioPage() {
       customPrompt: { zh: '附加提示', en: 'Extra Prompt', ja: '追加プロンプト', ko: '추가 프롬프트' },
       save: { zh: '保存', en: 'Save', ja: '保存', ko: '저장' },
       saving: { zh: '保存中...', en: 'Saving...', ja: '保存中...', ko: '저장 중...' },
-      activate: { zh: '激活', en: 'Activate', ja: '有効化', ko: '활성화' },
-      active: { zh: '激活中', en: 'Active', ja: '有効', ko: '활성' },
       default: { zh: '默认', en: 'Default', ja: 'デフォルト', ko: '기본' },
       dryRunTitle: { zh: '策略试跑（白盒演练）', en: 'Strategy Dry-Run', ja: '戦略ドライラン（ホワイトボックス）', ko: '전략 드라이런 (화이트박스)' },
       dryRunBtn: { zh: '策略试跑', en: 'Dry-Run', ja: 'ドライラン', ko: '드라이런' },
@@ -746,13 +728,8 @@ export function StrategyStudioPage() {
                         )}
                       </div>
                     </div>
-                    {(strategy.is_active || strategy.is_default || strategy.is_public) && (
+                    {(strategy.is_default || strategy.is_public) && (
                       <div className="flex items-center gap-1 mt-1 flex-wrap">
-                        {strategy.is_active && (
-                          <span className="px-1.5 py-0.5 text-xs font-mono rounded bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D]">
-                            {t('active')}
-                          </span>
-                        )}
                         {strategy.is_default && (
                           <span className="px-1.5 py-0.5 text-xs font-mono rounded bg-white border border-[#E5E5E2] text-[#525252]">
                             {t('default')}
@@ -822,16 +799,6 @@ export function StrategyStudioPage() {
                     <Play className="w-3.5 h-3.5" />
                     {t('dryRunBtn')}
                   </button>
-                  {!selectedStrategy.is_active && (
-                    <button
-                      type="button"
-                      onClick={() => void handleActivateStrategy(selectedStrategy.id)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-[13px] font-medium border border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D] hover:bg-[#DCFCE7] transition-colors"
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                      {t('activate')}
-                    </button>
-                  )}
                   {!selectedStrategy.is_default && (
                     <button
                       type="button"

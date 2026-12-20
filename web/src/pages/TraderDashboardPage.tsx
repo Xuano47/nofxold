@@ -311,9 +311,9 @@ export function TraderDashboardPage({
             </div>
           </div>
           <div className="bg-white border border-[#E5E5E2] rounded-lg h-36" />
-          <div className="grid grid-cols-1 xl:grid-cols-[7fr_6fr] gap-4">
-            <div className="min-w-0 bg-white border border-[#E5E5E2] rounded-lg h-96" />
-            <div className="min-w-0 bg-white border border-[#E5E5E2] rounded-lg h-96" />
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+            <div className="xl:col-span-7 bg-white border border-[#E5E5E2] rounded-lg h-96" />
+            <div className="xl:col-span-5 bg-white border border-[#E5E5E2] rounded-lg h-96" />
           </div>
         </div>
       </div>

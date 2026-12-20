@@ -1,13 +1,14 @@
 package manager
 
 import (
-	"context"
-	"fmt"
 	"bunnytrade/logger"
 	"bunnytrade/store"
 	"bunnytrade/trader"
 	"bunnytrade/trader/syncctl"
+	"context"
+	"fmt"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -79,21 +80,6 @@ func (tm *TraderManager) GetTraderIDs() []string {
 		ids = append(ids, id)
 	}
 	return ids
-}
-
-// GetRunningTraderNames returns the sorted display names of traders currently running.
-func (tm *TraderManager) GetRunningTraderNames() []string {
-	tm.mu.RLock()
-	defer tm.mu.RUnlock()
-
-	var names []string
-	for _, t := range tm.traders {
-		if t.IsRunning() {
-			names = append(names, t.GetName())
-		}
-	}
-	sort.Strings(names)
-	return names
 }
 
 // StartAll starts all traders
@@ -647,12 +633,30 @@ func (tm *TraderManager) addTraderFromStore(traderCfg *store.Trader, aiModelCfg 
 		return fmt.Errorf("trader %s has no strategy configured", traderCfg.Name)
 	}
 
+	// Compute display label (desensitized: clean customModelName or alias, avoiding forced provider prefix)
+	primaryLabel := aiModelCfg.Name
+	if aiModelCfg.CustomModelName != "" {
+		if aiModelCfg.Name != "" &&
+			!strings.EqualFold(aiModelCfg.Name, aiModelCfg.Provider) &&
+			!strings.EqualFold(aiModelCfg.Name, aiModelCfg.Provider+" AI") {
+			primaryLabel = fmt.Sprintf("%s (%s)", aiModelCfg.Name, aiModelCfg.CustomModelName)
+		} else {
+			primaryLabel = aiModelCfg.CustomModelName
+		}
+	}
+
+	idleScanInterval := time.Duration(traderCfg.IdleScanIntervalMinutes) * time.Minute
+	if idleScanInterval <= 0 {
+		idleScanInterval = 15 * time.Minute
+	}
+
 	// Build AutoTraderConfig (ai500APIURL/oiTopAPIURL obtained from strategy config, used in StrategyEngine)
 	traderConfig := trader.AutoTraderConfig{
 		ID:                    traderCfg.ID,
 		Name:                  traderCfg.Name,
 		AIModel:               aiModelCfg.Provider,
-		PrimaryModelLabel:     aiModelCfg.Name,
+		AIProtocol:            aiModelCfg.Protocol,
+		PrimaryModelLabel:     primaryLabel,
 		Exchange:              exchangeCfg.ExchangeType, // Exchange type: binance/bybit/okx/etc
 		ExchangeID:            exchangeCfg.ID,           // Exchange account UUID (for multi-account)
 		BinanceAPIKey:         "",
@@ -665,6 +669,7 @@ func (tm *TraderManager) addTraderFromStore(traderCfg *store.Trader, aiModelCfg 
 		CustomAPIURL:          aiModelCfg.CustomAPIURL,
 		CustomModelName:       aiModelCfg.CustomModelName,
 		ScanInterval:          time.Duration(traderCfg.ScanIntervalMinutes) * time.Minute,
+		IdleScanInterval:      idleScanInterval,
 		InitialBalance:        traderCfg.InitialBalance,
 		IsCrossMargin:         traderCfg.IsCrossMargin,
 		ShowInCompetition:     traderCfg.ShowInCompetition,
@@ -673,8 +678,8 @@ func (tm *TraderManager) addTraderFromStore(traderCfg *store.Trader, aiModelCfg 
 		StrategyConfigRaw:     strategyConfigRaw,
 	}
 
-	logger.Infof("📊 Loading trader %s: ScanIntervalMinutes=%d (from DB), ScanInterval=%v",
-		traderCfg.Name, traderCfg.ScanIntervalMinutes, traderConfig.ScanInterval)
+	logger.Infof("📊 Loading trader %s: ScanIntervalMinutes=%d, IdleScanIntervalMinutes=%d (from DB), ScanInterval=%v, IdleScanInterval=%v",
+		traderCfg.Name, traderCfg.ScanIntervalMinutes, traderCfg.IdleScanIntervalMinutes, traderConfig.ScanInterval, idleScanInterval)
 
 	// Set API keys based on exchange type (convert EncryptedString to string)
 	switch exchangeCfg.ExchangeType {
@@ -717,12 +722,23 @@ func (tm *TraderManager) addTraderFromStore(traderCfg *store.Trader, aiModelCfg 
 			logger.Infof("⚠️ Trader %s: fallback model %s not found, running with a single model",
 				traderCfg.Name, traderCfg.FallbackAIModelID)
 		} else {
+			fbLabel := fallbackCfg.Name
+			if fallbackCfg.CustomModelName != "" {
+				if fallbackCfg.Name != "" &&
+					!strings.EqualFold(fallbackCfg.Name, fallbackCfg.Provider) &&
+					!strings.EqualFold(fallbackCfg.Name, fallbackCfg.Provider+" AI") {
+					fbLabel = fmt.Sprintf("%s (%s)", fallbackCfg.Name, fallbackCfg.CustomModelName)
+				} else {
+					fbLabel = fallbackCfg.CustomModelName
+				}
+			}
 			traderConfig.Fallback = &trader.AIClientSpec{
 				Provider:  fallbackCfg.Provider,
+				Protocol:  fallbackCfg.Protocol,
 				APIKey:    string(fallbackCfg.APIKey),
 				APIURL:    fallbackCfg.CustomAPIURL,
 				ModelName: fallbackCfg.CustomModelName,
-				Label:     fallbackCfg.Name,
+				Label:     fbLabel,
 			}
 		}
 	} else if traderCfg.FallbackAIModelID != "" {

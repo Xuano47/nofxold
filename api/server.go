@@ -1,22 +1,16 @@
 package api
 
 import (
-	"context"
-	"encoding/json"
-	"fmt"
-	"io/fs"
-	"net"
-	"net/http"
 	"bunnytrade/auth"
 	"bunnytrade/config"
 	"bunnytrade/crypto"
 	"bunnytrade/logger"
 	"bunnytrade/manager"
-	"bunnytrade/security"
 	"bunnytrade/market"
 	"bunnytrade/provider/coinank/coinank_api"
 	"bunnytrade/provider/coinank/coinank_enum"
 	"bunnytrade/provider/hyperliquid"
+	"bunnytrade/security"
 	"bunnytrade/store"
 	"bunnytrade/trader"
 	"bunnytrade/trader/binance"
@@ -24,7 +18,11 @@ import (
 	"bunnytrade/trader/gate"
 	hyperliquidtrader "bunnytrade/trader/hyperliquid"
 	"bunnytrade/trader/okx"
-	"path"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
 	"strconv"
 	"strings"
 	"sync"
@@ -163,7 +161,6 @@ func (s *Server) setupRoutes() {
 
 			// Strategy management
 			protected.GET("/strategies", s.handleGetStrategies)
-			protected.GET("/strategies/active", s.handleGetActiveStrategy)
 			protected.GET("/strategies/default-config", s.handleGetDefaultStrategyConfig)
 			protected.POST("/strategies/preview-prompt", s.handlePreviewPrompt)
 			protected.POST("/strategies/test-run", s.handleStrategyTestRun)
@@ -173,7 +170,6 @@ func (s *Server) setupRoutes() {
 			protected.POST("/strategies", s.handleCreateStrategy)
 			protected.PUT("/strategies/:id", s.handleUpdateStrategy)
 			protected.DELETE("/strategies/:id", s.handleDeleteStrategy)
-			protected.POST("/strategies/:id/activate", s.handleActivateStrategy)
 			protected.POST("/strategies/:id/duplicate", s.handleDuplicateStrategy)
 
 			// Data for specified trader (using query parameter ?trader_id=xxx)
@@ -372,15 +368,16 @@ func (s *Server) getTraderFromQuery(c *gin.Context) (*manager.TraderManager, str
 
 // AI trader management related structures
 type CreateTraderRequest struct {
-	Name                string  `json:"name" binding:"required"`
-	AIModelID           string  `json:"ai_model_id" binding:"required"`
-	FallbackAIModelID   string  `json:"fallback_ai_model_id"` // optional second model, used when the primary call fails
-	ExchangeID          string  `json:"exchange_id" binding:"required"`
-	StrategyID          string  `json:"strategy_id"` // Strategy ID (new version)
-	InitialBalance      float64 `json:"initial_balance"`
-	ScanIntervalMinutes int     `json:"scan_interval_minutes"`
-	IsCrossMargin       *bool   `json:"is_cross_margin"`     // Pointer type, nil means use default value true
-	ShowInCompetition   *bool   `json:"show_in_competition"` // Pointer type, nil means use default value true
+	Name                    string  `json:"name" binding:"required"`
+	AIModelID               string  `json:"ai_model_id" binding:"required"`
+	FallbackAIModelID       string  `json:"fallback_ai_model_id"` // optional second model, used when the primary call fails
+	ExchangeID              string  `json:"exchange_id" binding:"required"`
+	StrategyID              string  `json:"strategy_id"` // Strategy ID (new version)
+	InitialBalance          float64 `json:"initial_balance"`
+	ScanIntervalMinutes     int     `json:"scan_interval_minutes"`
+	IdleScanIntervalMinutes int     `json:"idle_scan_interval_minutes"` // 空仓时扫描间隔（分钟），<=0 用默认 15
+	IsCrossMargin           *bool   `json:"is_cross_margin"`            // Pointer type, nil means use default value true
+	ShowInCompetition       *bool   `json:"show_in_competition"`        // Pointer type, nil means use default value true
 	// The following fields are kept for backward compatibility, new version uses strategy config
 	BTCETHLeverage       int    `json:"btc_eth_leverage"`
 	AltcoinLeverage      int    `json:"altcoin_leverage"`
@@ -404,6 +401,7 @@ type SafeModelConfig struct {
 	ID              string `json:"id"`
 	Name            string `json:"name"`
 	Provider        string `json:"provider"`
+	Protocol        string `json:"protocol"`
 	Enabled         bool   `json:"enabled"`
 	CustomAPIURL    string `json:"customApiUrl"`    // Custom API URL (usually not sensitive)
 	CustomModelName string `json:"customModelName"` // Custom model name (not sensitive)
@@ -434,6 +432,7 @@ type SafeExchangeConfig struct {
 type UpdateModelConfigRequest struct {
 	Models map[string]struct {
 		Name            string `json:"name"`
+		Protocol        string `json:"protocol"`
 		Enabled         bool   `json:"enabled"`
 		APIKey          string `json:"api_key"`
 		CustomAPIURL    string `json:"custom_api_url"`
@@ -524,6 +523,12 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 		scanIntervalMinutes = 3 // Default 3 minutes, not allowed to be less than 3
 	}
 
+	// Idle (flat) scan interval: slower cadence when no positions, saves AI calls
+	idleScanIntervalMinutes := req.IdleScanIntervalMinutes
+	if idleScanIntervalMinutes < 1 {
+		idleScanIntervalMinutes = 15
+	}
+
 	// Query exchange actual balance, override user input
 	actualBalance := req.InitialBalance // Default to use user input
 	exchanges, err := s.store.Exchange().List(userID)
@@ -611,24 +616,25 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 	// Create trader configuration (database entity)
 	logger.Infof("🔧 DEBUG: Starting to create trader config, ID=%s, Name=%s, AIModel=%s, Exchange=%s, StrategyID=%s", traderID, req.Name, req.AIModelID, req.ExchangeID, req.StrategyID)
 	traderRecord := &store.Trader{
-		ID:                   traderID,
-		UserID:               userID,
-		Name:                 req.Name,
-		AIModelID:            req.AIModelID,
-		FallbackAIModelID:    req.FallbackAIModelID,
-		ExchangeID:           req.ExchangeID,
-		StrategyID:           req.StrategyID, // Associated strategy ID (new version)
-		InitialBalance:       actualBalance,  // Use actual queried balance
-		BTCETHLeverage:       btcEthLeverage,
-		AltcoinLeverage:      altcoinLeverage,
-		TradingSymbols:       req.TradingSymbols,
-		CustomPrompt:         req.CustomPrompt,
-		OverrideBasePrompt:   req.OverrideBasePrompt,
-		SystemPromptTemplate: systemPromptTemplate,
-		IsCrossMargin:        isCrossMargin,
-		ShowInCompetition:    showInCompetition,
-		ScanIntervalMinutes:  scanIntervalMinutes,
-		IsRunning:            false,
+		ID:                      traderID,
+		UserID:                  userID,
+		Name:                    req.Name,
+		AIModelID:               req.AIModelID,
+		FallbackAIModelID:       req.FallbackAIModelID,
+		ExchangeID:              req.ExchangeID,
+		StrategyID:              req.StrategyID, // Associated strategy ID (new version)
+		InitialBalance:          actualBalance,  // Use actual queried balance
+		BTCETHLeverage:          btcEthLeverage,
+		AltcoinLeverage:         altcoinLeverage,
+		TradingSymbols:          req.TradingSymbols,
+		CustomPrompt:            req.CustomPrompt,
+		OverrideBasePrompt:      req.OverrideBasePrompt,
+		SystemPromptTemplate:    systemPromptTemplate,
+		IsCrossMargin:           isCrossMargin,
+		ShowInCompetition:       showInCompetition,
+		ScanIntervalMinutes:     scanIntervalMinutes,
+		IdleScanIntervalMinutes: idleScanIntervalMinutes,
+		IsRunning:               false,
 	}
 
 	// Save to database
@@ -662,15 +668,16 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 
 // UpdateTraderRequest Update trader request
 type UpdateTraderRequest struct {
-	Name                string  `json:"name" binding:"required"`
-	AIModelID           string  `json:"ai_model_id" binding:"required"`
-	FallbackAIModelID   string  `json:"fallback_ai_model_id"` // optional; empty string clears the fallback
-	ExchangeID          string  `json:"exchange_id" binding:"required"`
-	StrategyID          string  `json:"strategy_id"` // Strategy ID (new version)
-	InitialBalance      float64 `json:"initial_balance"`
-	ScanIntervalMinutes int     `json:"scan_interval_minutes"`
-	IsCrossMargin       *bool   `json:"is_cross_margin"`
-	ShowInCompetition   *bool   `json:"show_in_competition"`
+	Name                    string  `json:"name" binding:"required"`
+	AIModelID               string  `json:"ai_model_id" binding:"required"`
+	FallbackAIModelID       string  `json:"fallback_ai_model_id"` // optional; empty string clears the fallback
+	ExchangeID              string  `json:"exchange_id" binding:"required"`
+	StrategyID              string  `json:"strategy_id"` // Strategy ID (new version)
+	InitialBalance          float64 `json:"initial_balance"`
+	ScanIntervalMinutes     int     `json:"scan_interval_minutes"`
+	IdleScanIntervalMinutes int     `json:"idle_scan_interval_minutes"`
+	IsCrossMargin           *bool   `json:"is_cross_margin"`
+	ShowInCompetition       *bool   `json:"show_in_competition"`
 	// The following fields are kept for backward compatibility, new version uses strategy config
 	BTCETHLeverage       int    `json:"btc_eth_leverage"`
 	AltcoinLeverage      int    `json:"altcoin_leverage"`
@@ -742,6 +749,17 @@ func (s *Server) handleUpdateTrader(c *gin.Context) {
 	}
 	logger.Infof("📊 Final scan_interval_minutes: %d", scanIntervalMinutes)
 
+	// Idle scan interval: 0/omitted keeps the existing value on update
+	idleScanIntervalMinutes := req.IdleScanIntervalMinutes
+	logger.Infof("📊 Update trader idle_scan_interval: req=%d, existing=%d", req.IdleScanIntervalMinutes, existingTrader.IdleScanIntervalMinutes)
+	if idleScanIntervalMinutes <= 0 {
+		idleScanIntervalMinutes = existingTrader.IdleScanIntervalMinutes
+	}
+	if idleScanIntervalMinutes < 1 {
+		idleScanIntervalMinutes = 15
+	}
+	logger.Infof("📊 Final idle_scan_interval_minutes: %d", idleScanIntervalMinutes)
+
 	// Set system prompt template
 	systemPromptTemplate := req.SystemPromptTemplate
 	if systemPromptTemplate == "" {
@@ -756,24 +774,25 @@ func (s *Server) handleUpdateTrader(c *gin.Context) {
 
 	// Update trader configuration
 	traderRecord := &store.Trader{
-		ID:                   traderID,
-		UserID:               userID,
-		Name:                 req.Name,
-		AIModelID:            req.AIModelID,
-		FallbackAIModelID:    req.FallbackAIModelID,
-		ExchangeID:           req.ExchangeID,
-		StrategyID:           strategyID, // Associated strategy ID
-		InitialBalance:       req.InitialBalance,
-		BTCETHLeverage:       btcEthLeverage,
-		AltcoinLeverage:      altcoinLeverage,
-		TradingSymbols:       req.TradingSymbols,
-		CustomPrompt:         req.CustomPrompt,
-		OverrideBasePrompt:   req.OverrideBasePrompt,
-		SystemPromptTemplate: systemPromptTemplate,
-		IsCrossMargin:        isCrossMargin,
-		ShowInCompetition:    showInCompetition,
-		ScanIntervalMinutes:  scanIntervalMinutes,
-		IsRunning:            existingTrader.IsRunning, // Keep original value
+		ID:                      traderID,
+		UserID:                  userID,
+		Name:                    req.Name,
+		AIModelID:               req.AIModelID,
+		FallbackAIModelID:       req.FallbackAIModelID,
+		ExchangeID:              req.ExchangeID,
+		StrategyID:              strategyID, // Associated strategy ID
+		InitialBalance:          req.InitialBalance,
+		BTCETHLeverage:          btcEthLeverage,
+		AltcoinLeverage:         altcoinLeverage,
+		TradingSymbols:          req.TradingSymbols,
+		CustomPrompt:            req.CustomPrompt,
+		OverrideBasePrompt:      req.OverrideBasePrompt,
+		SystemPromptTemplate:    systemPromptTemplate,
+		IsCrossMargin:           isCrossMargin,
+		ShowInCompetition:       showInCompetition,
+		ScanIntervalMinutes:     scanIntervalMinutes,
+		IdleScanIntervalMinutes: idleScanIntervalMinutes,
+		IsRunning:               existingTrader.IsRunning, // Keep original value
 	}
 
 	// Check if trader was running before update (we'll restart it after)
@@ -1624,6 +1643,7 @@ func (s *Server) handleGetModelConfigs(c *gin.Context) {
 			ID:              model.ID,
 			Name:            model.Name,
 			Provider:        model.Provider,
+			Protocol:        model.Protocol,
 			Enabled:         model.Enabled,
 			CustomAPIURL:    model.CustomAPIURL,
 			CustomModelName: model.CustomModelName,
@@ -1711,7 +1731,7 @@ func (s *Server) handleUpdateModelConfigs(c *gin.Context) {
 			tradersToReload[t.ID] = true
 		}
 
-		err := s.store.AIModel().Update(userID, modelID, modelData.Name, modelData.Enabled, modelData.APIKey, modelData.CustomAPIURL, modelData.CustomModelName)
+		err := s.store.AIModel().Update(userID, modelID, modelData.Name, modelData.Protocol, modelData.Enabled, modelData.APIKey, modelData.CustomAPIURL, modelData.CustomModelName)
 		if err != nil {
 			SafeInternalError(c, fmt.Sprintf("Update model %s", modelID), err)
 			return
@@ -2053,22 +2073,23 @@ func (s *Server) handleGetTraderConfig(c *gin.Context) {
 	aiModelID := traderConfig.AIModelID
 
 	result := map[string]interface{}{
-		"trader_id":             traderConfig.ID,
-		"trader_name":           traderConfig.Name,
-		"ai_model":              aiModelID,
-		"fallback_ai_model":     traderConfig.FallbackAIModelID,
-		"exchange_id":           traderConfig.ExchangeID,
-		"strategy_id":           traderConfig.StrategyID,
-		"initial_balance":       traderConfig.InitialBalance,
-		"scan_interval_minutes": traderConfig.ScanIntervalMinutes,
-		"btc_eth_leverage":      traderConfig.BTCETHLeverage,
-		"altcoin_leverage":      traderConfig.AltcoinLeverage,
-		"trading_symbols":       traderConfig.TradingSymbols,
-		"custom_prompt":         traderConfig.CustomPrompt,
-		"override_base_prompt":  traderConfig.OverrideBasePrompt,
-		"is_cross_margin":       traderConfig.IsCrossMargin,
-		"show_in_competition":   traderConfig.ShowInCompetition,
-		"is_running":            isRunning,
+		"trader_id":                  traderConfig.ID,
+		"trader_name":                traderConfig.Name,
+		"ai_model":                   aiModelID,
+		"fallback_ai_model":          traderConfig.FallbackAIModelID,
+		"exchange_id":                traderConfig.ExchangeID,
+		"strategy_id":                traderConfig.StrategyID,
+		"initial_balance":            traderConfig.InitialBalance,
+		"scan_interval_minutes":      traderConfig.ScanIntervalMinutes,
+		"idle_scan_interval_minutes": traderConfig.IdleScanIntervalMinutes,
+		"btc_eth_leverage":           traderConfig.BTCETHLeverage,
+		"altcoin_leverage":           traderConfig.AltcoinLeverage,
+		"trading_symbols":            traderConfig.TradingSymbols,
+		"custom_prompt":              traderConfig.CustomPrompt,
+		"override_base_prompt":       traderConfig.OverrideBasePrompt,
+		"is_cross_margin":            traderConfig.IsCrossMargin,
+		"show_in_competition":        traderConfig.ShowInCompetition,
+		"is_running":                 isRunning,
 	}
 
 	c.JSON(http.StatusOK, result)
@@ -3077,69 +3098,9 @@ func (s *Server) handleGetSupportedExchanges(c *gin.Context) {
 	c.JSON(http.StatusOK, supportedExchanges)
 }
 
-// MountStaticFS serves an embedded SPA frontend and static assets on the same port.
-func (s *Server) MountStaticFS(fsys fs.FS) {
-	if fsys == nil {
-		return
-	}
-
-	s.router.GET("/health", func(c *gin.Context) {
-		c.String(http.StatusOK, "OK\n")
-	})
-
-	fileServer := http.FileServer(http.FS(fsys))
-	indexHTML, _ := fs.ReadFile(fsys, "index.html")
-
-	s.router.NoRoute(func(c *gin.Context) {
-		reqPath := c.Request.URL.Path
-		if reqPath == "/api" || strings.HasPrefix(reqPath, "/api/") {
-			c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
-			return
-		}
-
-		if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
-			c.Status(http.StatusNotFound)
-			return
-		}
-
-		rel := strings.TrimPrefix(path.Clean("/"+reqPath), "/")
-		if rel != "" {
-			if f, err := fsys.Open(rel); err == nil {
-				info, statErr := f.Stat()
-				_ = f.Close()
-				if statErr == nil && !info.IsDir() {
-					if strings.HasPrefix(rel, "assets/") {
-						c.Header("Cache-Control", "public, max-age=31536000, immutable")
-					}
-					fileServer.ServeHTTP(c.Writer, c.Request)
-					return
-				}
-			}
-		}
-
-		if len(indexHTML) == 0 {
-			c.Status(http.StatusNotFound)
-			return
-		}
-
-		c.Header("Cache-Control", "no-cache")
-		c.Data(http.StatusOK, "text/html; charset=utf-8", indexHTML)
-	})
-}
-
 // Start Start server
 func (s *Server) Start() error {
-	return s.StartWithReady(nil)
-}
-
-// StartWithReady binds the listener first, runs onListening if provided, then serves requests.
-func (s *Server) StartWithReady(onListening func()) error {
 	addr := fmt.Sprintf(":%d", s.port)
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		return err
-	}
-
 	logger.Infof("🌐 API server starting at http://localhost%s", addr)
 	logger.Infof("📊 API Documentation:")
 	logger.Infof("  • GET  /api/health           - Health check")
@@ -3170,13 +3131,7 @@ func (s *Server) StartWithReady(onListening func()) error {
 		Addr:    addr,
 		Handler: s.router,
 	}
-	if onListening != nil {
-		onListening()
-	}
-	if err := s.httpServer.Serve(ln); err != nil && err != http.ErrServerClosed {
-		return err
-	}
-	return nil
+	return s.httpServer.ListenAndServe()
 }
 
 // Shutdown Gracefully shutdown server

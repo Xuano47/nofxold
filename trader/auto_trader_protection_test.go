@@ -2,6 +2,36 @@ package trader
 
 import "testing"
 
+// TestValidateRiskReward verifies the open gate measuring reward/risk from the
+// live market price (stand-in for the fill price) against the configured floor.
+func TestValidateRiskReward(t *testing.T) {
+	tests := []struct {
+		name                string
+		action              string
+		marketPrice, sl, tp float64
+		minRR               float64
+		wantErr             bool
+	}{
+		{"long above floor passes", "open_long", 100, 95, 115, 2.0, false},
+		{"long at floor passes (>= is ok)", "open_long", 100, 95, 110, 2.0, false},
+		{"long below floor rejected", "open_long", 100, 95, 107, 2.0, true},
+		{"short above floor passes", "open_short", 100, 110, 70, 2.0, false},
+		{"short below floor rejected", "open_short", 100, 105, 96, 2.0, true},
+		{"missing take profit skips the check", "open_long", 100, 95, 0, 3.0, false},
+		{"zero floor disables the gate", "open_long", 100, 99.9, 100.1, 0, false},
+		{"long stop above market rejected", "open_long", 100, 105, 110, 1.0, true},
+		{"short stop below market rejected", "open_short", 100, 95, 90, 1.0, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateRiskReward(tt.action, tt.marketPrice, tt.sl, tt.tp, tt.minRR)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("validateRiskReward() error = %v, wantErr %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
 // TestFindProtectionPrices verifies effective stop-loss / take-profit selection
 // from exchange open orders.
 func TestFindProtectionPrices(t *testing.T) {

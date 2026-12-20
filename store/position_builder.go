@@ -126,11 +126,13 @@ func (pb *PositionBuilder) handleClose(
 		realizedPnL = math.Round(realizedPnL*100) / 100
 	}
 
+	closeReason := pb.positionStore.ResolveCloseReason(traderID, orderID)
+
 	if quantity < position.Quantity-QUANTITY_TOLERANCE {
 		// Partial close: reduce quantity and update weighted average exit price
 		logger.Infof("  📉 Partial close: %s %s %.6f → %.6f (closed %.6f @ %.2f, PnL: %.2f)",
 			symbol, side, position.Quantity, position.Quantity-quantity, quantity, price, realizedPnL)
-		return pb.positionStore.ReducePositionQuantity(position.ID, quantity, price, fee, realizedPnL)
+		return pb.positionStore.ReducePositionQuantity(position.ID, quantity, price, fee, realizedPnL, closeReason)
 	} else {
 		// Full close (or close with tolerance): mark as CLOSED
 		closeQty := quantity
@@ -169,7 +171,7 @@ func (pb *PositionBuilder) handleClose(
 			tradeTimeMs,
 			totalPnL,
 			totalFee,
-			"sync",
+			closeReason,
 		)
 	}
 }

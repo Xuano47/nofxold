@@ -204,11 +204,15 @@ func GetWithExchange(symbol, exchange string) (*Data, error) {
 	// Normalize symbol
 	symbol = Normalize(symbol)
 
-	// For hyperliquid exchange, use Hyperliquid API
-	useHyperliquidAPI := strings.ToLower(exchange) == "hyperliquid"
+	// Check if this is an xyz dex asset (use Hyperliquid API)
+	isXyzAsset := IsXyzDexAsset(symbol)
 
-	// Get 3-minute K-line data (or 5-minute for hyperliquid as 3m may not be available)
+	// For hyperliquid exchange, also use Hyperliquid API
+	useHyperliquidAPI := isXyzAsset || strings.ToLower(exchange) == "hyperliquid"
+
+	// Get 3-minute K-line data (or 5-minute for xyz assets as 3m may not be available)
 	if useHyperliquidAPI {
+		// Use Hyperliquid API for xyz dex assets (use 5m since 3m may not be available)
 		klines3m, err = getKlinesFromHyperliquid(symbol, "5m", 100)
 		if err != nil {
 			return nil, fmt.Errorf("Failed to get 5-minute K-line from Hyperliquid: %v", err)
@@ -290,7 +294,7 @@ func GetWithExchange(symbol, exchange string) (*Data, error) {
 	longerTermData := calculateLongerTermData(klines4h)
 
 	// Daily context (closed 30d range + closed EMA20/EMA50, no 1D ATR)
-	dailyContext := getDailyContextWithExchange(symbol, exchange, false, nil)
+	dailyContext := getDailyContextWithExchange(symbol, exchange, isXyzAsset, nil)
 
 	return &Data{
 		Symbol:            symbol,
@@ -309,11 +313,22 @@ func GetWithExchange(symbol, exchange string) (*Data, error) {
 	}, nil
 }
 
+// GetWithTimeframes retrieves market data for specified multiple timeframes
+// timeframes: list of timeframes, e.g. ["5m", "15m", "1h", "4h"]
+// primaryTimeframe: primary timeframe (used for calculating current indicators), defaults to timeframes[0]
+// count: number of K-lines for each timeframe
+func normalizeMarketExchange(exchange string) string {
+	ex := strings.ToLower(strings.TrimSpace(exchange))
+	if ex == "" {
+		return "binance"
+	}
+	return ex
+}
+
 func marketCacheKey(exchange, symbol string) string {
 	return normalizeMarketExchange(exchange) + ":" + Normalize(symbol)
 }
 
-// GetWithTimeframes retrieves market data for specified multiple timeframes (defaults to Binance)
 func GetWithTimeframes(symbol string, timeframes []string, primaryTimeframe string, count int) (*Data, error) {
 	return getWithTimeframes(symbol, "binance", timeframes, primaryTimeframe, func(string) int { return count })
 }
@@ -325,8 +340,8 @@ func GetWithTimeframeCounts(symbol string, timeframes []string, primaryTimeframe
 	return GetWithTimeframeCountsForExchange(symbol, "binance", timeframes, primaryTimeframe, counts, defaultCount)
 }
 
-// GetWithTimeframeCountsForExchange retrieves multi-timeframe market data routed
-// to the specified exchange (e.g. "binance" or "okx").
+// GetWithTimeframeCountsForExchange routes K-lines, OI, Funding Rate, and Order Flow
+// according to the target exchange.
 func GetWithTimeframeCountsForExchange(symbol, exchange string, timeframes []string, primaryTimeframe string, counts map[string]int, defaultCount int) (*Data, error) {
 	return getWithTimeframes(symbol, exchange, timeframes, primaryTimeframe, func(tf string) int {
 		if n, ok := counts[tf]; ok && n > 0 {
@@ -338,9 +353,7 @@ func GetWithTimeframeCountsForExchange(symbol, exchange string, timeframes []str
 
 func getWithTimeframes(symbol, exchange string, timeframes []string, primaryTimeframe string, countFor func(string) int) (*Data, error) {
 	symbol = Normalize(symbol)
-	if strings.TrimSpace(exchange) == "" {
-		exchange = "binance"
-	}
+	exchange = normalizeMarketExchange(exchange)
 
 	if len(timeframes) == 0 {
 		return nil, fmt.Errorf("at least one timeframe is required")
@@ -370,16 +383,28 @@ func getWithTimeframes(symbol, exchange string, timeframes []string, primaryTime
 	var klines15m []Kline
 	var klines1d []Kline
 
+	// Check if this is an xyz dex asset (use Hyperliquid API)
+	isXyzAsset := IsXyzDexAsset(symbol)
+
 	// Get K-line data for each timeframe
 	for _, tf := range timeframes {
 		var klines []Kline
 		var err error
 
-		// Prefer exchange-direct data, fall back to CoinAnk for unlisted symbols
-		klines, err = getKlinesWithFallback(symbol, tf, exchange, countFor(tf))
-		if err != nil {
-			logger.Infof("⚠️ Failed to get %s %s K-line: %v", symbol, tf, err)
-			continue
+		if isXyzAsset {
+			// Use Hyperliquid API for xyz dex assets
+			klines, err = getKlinesFromHyperliquid(symbol, tf, 200)
+			if err != nil {
+				logger.Infof("⚠️ Failed to get %s %s K-line from Hyperliquid: %v", symbol, tf, err)
+				continue
+			}
+		} else {
+			// Route through exchange-native K-line provider with CoinAnk fallback
+			klines, err = getKlinesWithFallback(symbol, tf, exchange, 200)
+			if err != nil {
+				logger.Infof("⚠️ Failed to get %s %s K-line (%s): %v", symbol, tf, exchange, err)
+				continue
+			}
 		}
 
 		if len(klines) == 0 {
@@ -397,7 +422,7 @@ func getWithTimeframes(symbol, exchange string, timeframes []string, primaryTime
 		if tf == "15m" {
 			klines15m = klines
 		}
-		if tf == "1d" && len(klines) >= dailyContextFetchLimit {
+		if tf == "1d" {
 			klines1d = klines
 		}
 
@@ -426,8 +451,6 @@ func getWithTimeframes(symbol, exchange string, timeframes []string, primaryTime
 	// Calculate price changes
 	priceChange1h := calculatePriceChangeByBars(primaryKlines, primaryTimeframe, 60) // 1 hour
 	priceChange4h := calculatePriceChangeByBars(primaryKlines, primaryTimeframe, 240) // 4 hours
-
-	isXyzAsset := IsXyzDexAsset(symbol)
 
 	// Get OI, Funding Rate, DailyContext+VP/RV, Cross-Exchange Funding, and SpotPerp concurrently (bounded per symbol).
 	var (
@@ -471,13 +494,12 @@ func getWithTimeframes(symbol, exchange string, timeframes []string, primaryTime
 
 	liqFlow := GetLiqFlowSnapshot(symbol, isXyzAsset)
 
-	// Calculate Order Flow (native when K-lines carry taker volume; otherwise
-	// borrow Binance 1h/15m taker volume so OKX/Gate still get Order Flow).
+	// Calculate Order Flow (fall back to Binance 1h/15m taker volume for non-Binance exchanges)
 	var orderFlow *OrderFlowData
 	if len(klines1h) > 0 || len(klines15m) > 0 {
 		orderFlow = CalculateOrderFlow(klines1h, klines15m)
 	}
-	if orderFlow == nil && normalizeMarketExchange(exchange) != "binance" {
+	if orderFlow == nil && exchange != "binance" && !isXyzAsset {
 		orderFlow = fetchBinanceOrderFlow(symbol)
 	}
 
@@ -501,7 +523,6 @@ func getWithTimeframes(symbol, exchange string, timeframes []string, primaryTime
 	}, nil
 }
 
-// calculateTimeframeSeries calculates series data for a single timeframe
 // calculateTimeframeSeries calculates series data for a single timeframe.
 func calculateTimeframeSeries(klines []Kline, timeframe string, count int) *TimeframeSeriesData {
 	return calculateTimeframeSeriesAt(klines, timeframe, count, time.Now().UnixMilli())
@@ -917,31 +938,38 @@ func calculateLongerTermData(klines []Kline) *LongerTermData {
 	return data
 }
 
-// getOpenInterestData retrieves OI history and derives measured statistics.
-// Uses /futures/data/openInterestHist (15-minute buckets, 24h window) so the
-// average and the changes are real measurements instead of estimates.
-// normalizeMarketExchange maps exchange names to the direct market-data source
-// supported by OI/funding lookups ("okx", "gate", or "binance").
-func normalizeMarketExchange(exchange string) string {
-	switch strings.ToLower(strings.TrimSpace(exchange)) {
-	case "okx":
-		return "okx"
-	case "gate":
-		return "gate"
-	default:
-		return "binance"
+// fetchBinanceOrderFlow borrows 1h (26 bars: up to 24 closed + 1 forming for 1h/4h/24h CVD)
+// and 15m (4 bars: 3 closed + 1 forming) K-lines from Binance for exchanges whose candles omit taker buy volume.
+func fetchBinanceOrderFlow(symbol string) *OrderFlowData {
+	symbol = Normalize(symbol)
+	if isBinanceUnlisted(symbol) {
+		return nil
 	}
+	k1h, err1 := getKlinesFromBinance(symbol, "1h", 26)
+	if err1 != nil && errors.Is(err1, errBinanceSymbolNotListed) {
+		markBinanceUnlisted(symbol)
+		return nil
+	}
+	k15m, err2 := getKlinesFromBinance(symbol, "15m", 4)
+	if err2 != nil && errors.Is(err2, errBinanceSymbolNotListed) {
+		markBinanceUnlisted(symbol)
+		return nil
+	}
+	if len(k1h) == 0 && len(k15m) == 0 {
+		return nil
+	}
+	return CalculateOrderFlow(k1h, k15m)
 }
 
 func getOpenInterestData(symbol string) (*OIData, error) {
 	return getOpenInterestDataWithExchange(symbol, "binance")
 }
 
-// getOpenInterestDataWithExchange retrieves OI metrics for the given exchange,
-// caching under "<exchange>:<symbol>" so multi-exchange traders do not collide.
+// getOpenInterestDataWithExchange retrieves OI history and derives measured statistics
+// scoped by <exchange>:<symbol> in the cache.
 func getOpenInterestDataWithExchange(symbol, exchange string) (*OIData, error) {
 	ex := normalizeMarketExchange(exchange)
-	cacheKey := ex + ":" + symbol
+	cacheKey := marketCacheKey(ex, symbol)
 	if cached, ok := oiCacheMap.Load(cacheKey); ok {
 		entry := cached.(*oiCacheEntry)
 		if time.Since(entry.UpdatedAt) < oiCacheTTL {
@@ -949,22 +977,25 @@ func getOpenInterestDataWithExchange(symbol, exchange string) (*OIData, error) {
 		}
 	}
 
+	var oi *OIData
+	var err error
 	switch ex {
 	case "okx":
-		oi, err := getOpenInterestDataOKX(symbol)
-		if err != nil {
-			return nil, err
-		}
-		oiCacheMap.Store(cacheKey, &oiCacheEntry{Data: oi, UpdatedAt: time.Now()})
-		return oi, nil
+		oi, err = getOKXOpenInterestData(symbol)
 	case "gate":
-		oi, err := getOpenInterestDataGate(symbol)
-		if err != nil {
-			return nil, err
-		}
-		oiCacheMap.Store(cacheKey, &oiCacheEntry{Data: oi, UpdatedAt: time.Now()})
-		return oi, nil
+		oi, err = getGateOpenInterestData(symbol)
+	default:
+		oi, err = getBinanceOpenInterestData(symbol)
 	}
+	if err != nil {
+		return nil, err
+	}
+	oiCacheMap.Store(cacheKey, &oiCacheEntry{Data: oi, UpdatedAt: time.Now()})
+	return oi, nil
+}
+
+// getBinanceOpenInterestData retrieves Binance OI history (15-minute buckets, 24h window).
+func getBinanceOpenInterestData(symbol string) (*OIData, error) {
 
 	url := fmt.Sprintf("https://fapi.binance.com/futures/data/openInterestHist?symbol=%s&period=%dm&limit=%d",
 		symbol, oiBucketMinutes, oiBucketLimit)
@@ -1023,7 +1054,6 @@ func getOpenInterestDataWithExchange(symbol, exchange string) (*OIData, error) {
 		Samples:      len(values),
 	}
 
-	oiCacheMap.Store(cacheKey, &oiCacheEntry{Data: oi, UpdatedAt: time.Now()})
 	return oi, nil
 }
 
@@ -1074,13 +1104,11 @@ func getFundingRate(symbol string) (float64, *FundingStats, error) {
 	return getFundingRateWithExchange(symbol, "binance")
 }
 
-// getFundingRateWithExchange retrieves the current funding rate plus history-derived
-// facts for the target exchange, caching under "<exchange>:<symbol>".
+// getFundingRateWithExchange retrieves the current funding rate plus history-derived facts
+// scoped by <exchange>:<symbol> in the cache.
 func getFundingRateWithExchange(symbol, exchange string) (float64, *FundingStats, error) {
 	ex := normalizeMarketExchange(exchange)
-	cacheKey := ex + ":" + symbol
-
-	// Check cache (1-hour validity)
+	cacheKey := marketCacheKey(ex, symbol)
 	if cached, ok := fundingRateMap.Load(cacheKey); ok {
 		cache := cached.(*FundingRateCache)
 		if time.Since(cache.UpdatedAt) < frCacheTTL {
@@ -1088,35 +1116,25 @@ func getFundingRateWithExchange(symbol, exchange string) (float64, *FundingStats
 		}
 	}
 
-	var (
-		rate          float64
-		nextFundingMs int64
-		err           error
-		stats         *FundingStats
-	)
-
+	var rate float64
+	var stats *FundingStats
+	var err error
 	switch ex {
 	case "okx":
-		rate, nextFundingMs, err = fetchCurrentFundingRateOKX(symbol)
-		if err != nil {
-			return 0, nil, err
-		}
-		stats = fetchFundingHistoryOKX(symbol, rate, nextFundingMs)
+		rate, stats, err = getOKXFundingRate(symbol)
 	case "gate":
-		rate, nextFundingMs, err = fetchCurrentFundingRateGate(symbol)
-		if err != nil {
-			return 0, nil, err
-		}
-		stats = fetchFundingHistoryGate(symbol, rate, nextFundingMs)
+		rate, stats, err = getGateFundingRate(symbol)
 	default:
+		var nextFundingMs int64
 		rate, nextFundingMs, err = fetchCurrentFundingRate(symbol)
-		if err != nil {
-			return 0, nil, err
+		if err == nil {
+			stats = fetchFundingHistory(symbol, rate, nextFundingMs)
 		}
-		stats = fetchFundingHistory(symbol, rate, nextFundingMs)
+	}
+	if err != nil {
+		return 0, nil, err
 	}
 
-	// Update cache
 	fundingRateMap.Store(cacheKey, &FundingRateCache{
 		Rate:      rate,
 		Stats:     stats,
@@ -1196,6 +1214,10 @@ func fetchFundingHistory(symbol string, current float64, nextFundingMs int64) *F
 		}
 	}
 
+	return buildFundingStats(rates, current, nextFundingMs)
+}
+
+func buildFundingStats(rates []float64, current float64, nextFundingMs int64) *FundingStats {
 	stats := &FundingStats{NextFundingMs: nextFundingMs}
 	if len(rates) >= fundingMinSamples7d {
 		start := len(rates) - fundingSamples7d
@@ -1274,32 +1296,6 @@ func formatShortDuration(d time.Duration) string {
 		return fmt.Sprintf("%dh%02dm", int(d.Hours()), int(d.Minutes())%60)
 	}
 	return fmt.Sprintf("%dm", int(d.Minutes()))
-}
-
-// fetchBinanceOrderFlow fetches 1h (26 bars: up to 24 closed + 1 forming for 1h/4h/24h CVD)
-// and 15m (4 bars: 3 closed + 1 forming) Binance K-lines solely to compute Order Flow for exchanges whose K-lines lack taker volume.
-func fetchBinanceOrderFlow(symbol string) *OrderFlowData {
-	symbol = Normalize(symbol)
-	if isBinanceUnlisted(symbol) {
-		return nil
-	}
-
-	var bn1h, bn15m []Kline
-	if k1h, err := getKlinesFromBinance(symbol, "1h", 26); err == nil {
-		bn1h = k1h
-	} else if errors.Is(err, errBinanceSymbolNotListed) {
-		markBinanceUnlisted(symbol)
-		return nil
-	}
-
-	if k15m, err := getKlinesFromBinance(symbol, "15m", 4); err == nil {
-		bn15m = k15m
-	} else if errors.Is(err, errBinanceSymbolNotListed) {
-		markBinanceUnlisted(symbol)
-		return nil
-	}
-
-	return CalculateOrderFlow(bn1h, bn15m)
 }
 
 // splitClosedAndForming separates an unclosed trailing bar (when CloseTime > nowMs) from closed bars
@@ -1457,6 +1453,24 @@ func aggregateClosedDelta(bars []Kline) (deltaUSDT, ratioPct float64, ok bool) {
 		return 0, 0, false
 	}
 	return sumDelta, (sumDelta / sumVol) * 100.0, true
+}
+
+// formatUSDCompact formats USD amount into compact string ($123.4M, $1.2B, $45.6K)
+func formatUSDCompact(val float64) string {
+	abs := math.Abs(val)
+	sign := ""
+	if val < 0 {
+		sign = "-"
+	}
+
+	if abs >= 1_000_000_000 {
+		return fmt.Sprintf("%s$%.1fB", sign, abs/1_000_000_000)
+	} else if abs >= 1_000_000 {
+		return fmt.Sprintf("%s$%.1fM", sign, abs/1_000_000)
+	} else if abs >= 1_000 {
+		return fmt.Sprintf("%s$%.1fK", sign, abs/1_000)
+	}
+	return fmt.Sprintf("%s$%.1f", sign, abs)
 }
 
 // FormatCompactUSDT formats a dollar value with sign and compact scale (K, M, B).
@@ -1742,19 +1756,27 @@ func formatFloatSlice(values []float64) string {
 	return "[" + strings.Join(strValues, ", ") + "]"
 }
 
-// IsXyzDexAsset checks if a symbol is an xyz dex asset (deprecated, always false)
+// IsXyzDexAsset checks if a symbol explicitly has the xyz: prefix
 func IsXyzDexAsset(symbol string) bool {
-	return false
+	return strings.HasPrefix(strings.ToUpper(symbol), "XYZ:")
 }
 
-// Normalize normalizes symbol to standard trading pair (e.g. BTCUSDT)
-// Automatically strips legacy xyz: prefix if present
+// Normalize normalizes symbol
+// For crypto and standard assets: ensures it's a USDT trading pair
+// For explicit xyz assets: preserves xyz: prefix without USDT suffix
 func Normalize(symbol string) string {
 	symbol = strings.ToUpper(symbol)
 
-	// Strip legacy xyz: prefix
+	// If symbol explicitly starts with XYZ:, keep it as an xyz dex asset
 	if strings.HasPrefix(symbol, "XYZ:") {
-		symbol = symbol[4:]
+		base := symbol[4:]
+		for _, suffix := range []string{"USDT", "USD", "-USDC"} {
+			if strings.HasSuffix(base, suffix) {
+				base = strings.TrimSuffix(base, suffix)
+				break
+			}
+		}
+		return "xyz:" + base
 	}
 
 	// Remove exchange-specific separators (Gate uses BTC_USDT, OKX uses BTC-USDT-SWAP)
@@ -1974,7 +1996,11 @@ func GetBoxData(symbol string) (*BoxData, error) {
 	var klines []Kline
 	var err error
 
-	klines, err = getKlinesWithFallback(symbol, "1h", "binance", LongBoxPeriod)
+	if IsXyzDexAsset(symbol) {
+		klines, err = getKlinesFromHyperliquid(symbol, "1h", LongBoxPeriod)
+	} else {
+		klines, err = getKlinesWithFallback(symbol, "1h", "binance", LongBoxPeriod)
+	}
 
 	if err != nil {
 		return nil, fmt.Errorf("failed to get 1h klines: %w", err)

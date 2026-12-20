@@ -779,23 +779,6 @@ func formatCompactOI(v float64) string {
 	return fmt.Sprintf("%.0f", v)
 }
 
-func formatUSDCompact(val float64) string {
-	abs := math.Abs(val)
-	sign := ""
-	if val < 0 {
-		sign = "-"
-	}
-
-	if abs >= 1_000_000_000 {
-		return fmt.Sprintf("%s$%.1fB", sign, abs/1_000_000_000)
-	} else if abs >= 1_000_000 {
-		return fmt.Sprintf("%s$%.1fM", sign, abs/1_000_000)
-	} else if abs >= 1_000 {
-		return fmt.Sprintf("%s$%.1fK", sign, abs/1_000)
-	}
-	return fmt.Sprintf("%s$%.1f", sign, abs)
-}
-
 func formatStrikePrice(v float64) string {
 	if v <= 0 {
 		return "0"

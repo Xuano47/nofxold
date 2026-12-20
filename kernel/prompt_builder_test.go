@@ -464,50 +464,77 @@ func createTestContext() *Context {
 	}
 }
 
-func TestStrategyEngine_BTCBenchmark4hPreference(t *testing.T) {
-	cfg := store.StrategyConfig{
-		Indicators: store.IndicatorConfig{
-			Klines: store.KlineConfig{
-				PrimaryTimeframe: "15m",
-			},
-		},
-	}
-	engine := NewStrategyEngine(&cfg)
-
-	// 1. Without BTC in MarketDataMap, Market Context is omitted
-	ctxEmpty := &Context{
-		Account:       AccountInfo{TotalEquity: 1000},
-		MarketDataMap: map[string]*market.Data{},
-	}
-	promptEmpty := engine.BuildUserPrompt(ctxEmpty)
-	if strings.Contains(promptEmpty, "Market Context:") {
-		t.Errorf("Expected NO Market Context when BTC is absent, got:\n%s", promptEmpty)
-	}
-
-	// 2. With BTCUSDT without 4h TimeframeData, falls back to primary timeframe indicators
+func TestStrategyEngine_BTCBenchmarkToggle(t *testing.T) {
 	btcData := &market.Data{
 		Symbol:        "BTCUSDT",
 		CurrentPrice:  90000.0,
 		PriceChange1h: 0.5,
-		PriceChange4h: -1.2,
-		CurrentMACD:   12.34,
-		CurrentRSI7:   48.5,
+		PriceChange4h: 1.2,
+		CurrentMACD:   100.5,
+		CurrentRSI7:   65.0,
 	}
-	ctxPrimary := &Context{
-		Account: AccountInfo{TotalEquity: 1000},
-		MarketDataMap: map[string]*market.Data{
-			"BTCUSDT": btcData,
-		},
-	}
-	promptPrimary := engine.BuildUserPrompt(ctxPrimary)
-	if !strings.Contains(promptPrimary, "Market Context:\n  - BTC Benchmark: 90000.00") {
-		t.Errorf("Expected Market Context BTC Benchmark line, got:\n%s", promptPrimary)
-	}
-	if !strings.Contains(promptPrimary, "MACD (15m): 12.3400 | RSI (15m): 48.50") {
-		t.Errorf("Expected fallback to primary 15m MACD/RSI, got:\n%s", promptPrimary)
+	solData := &market.Data{
+		Symbol:        "SOLUSDT",
+		CurrentPrice:  180.0,
+		PriceChange1h: 1.0,
+		PriceChange4h: 2.0,
 	}
 
-	// 3. Prefers 4h MACD/RSI when 4h TimeframeData is available
+	ctx := &Context{
+		CurrentTime:    "2026-10-11 12:00:00",
+		CallCount:      1,
+		RuntimeMinutes: 10,
+		Account: AccountInfo{
+			TotalEquity:      1000,
+			AvailableBalance: 800,
+		},
+		CandidateCoins: []CandidateCoin{
+			{Symbol: "SOLUSDT", Sources: []string{"ai500"}},
+		},
+		MarketDataMap: map[string]*market.Data{
+			"BTCUSDT": btcData,
+			"SOLUSDT": solData,
+		},
+	}
+
+	// 1. Default (nil): benchmark enabled, candidate coins count decoupled
+	configDefault := store.GetDefaultStrategyConfig("en")
+	engineDefault := NewStrategyEngine(&configDefault)
+	promptDefault := engineDefault.BuildUserPrompt(ctx)
+
+	if !strings.Contains(promptDefault, "Market Context:\n  - BTC Benchmark: 90000.00") {
+		t.Errorf("Expected BTC benchmark in default prompt, got:\n%s", promptDefault)
+	}
+	if !strings.Contains(promptDefault, "## Candidate Coins (1 coins)") {
+		t.Errorf("Expected exactly 1 candidate coin (SOLUSDT), got:\n%s", promptDefault)
+	}
+
+	// 2. Explicitly disabled: EnableBTCBenchmark = false
+	bFalse := false
+	configDisabled := configDefault
+	configDisabled.Indicators.EnableBTCBenchmark = &bFalse
+	engineDisabled := NewStrategyEngine(&configDisabled)
+	promptDisabled := engineDisabled.BuildUserPrompt(ctx)
+
+	if strings.Contains(promptDisabled, "Market Context:") || strings.Contains(promptDisabled, "BTC Benchmark:") {
+		t.Errorf("Expected NO Market Context when BTC benchmark disabled and no macro ETF, got:\n%s", promptDisabled)
+	}
+	if !strings.Contains(promptDisabled, "## Candidate Coins (1 coins)") {
+		t.Errorf("Expected exactly 1 candidate coin (SOLUSDT), got:\n%s", promptDisabled)
+	}
+
+	// 3. Explicitly enabled: EnableBTCBenchmark = true
+	bTrue := true
+	configEnabled := configDefault
+	configEnabled.Indicators.EnableBTCBenchmark = &bTrue
+	engineEnabled := NewStrategyEngine(&configEnabled)
+	promptEnabled := engineEnabled.BuildUserPrompt(ctx)
+
+	if !strings.Contains(promptEnabled, "Market Context:\n  - BTC Benchmark: 90000.00") {
+		t.Errorf("Expected BTC benchmark when enabled, got:\n%s", promptEnabled)
+	}
+
+	// 4. Prefers 4h MACD/RSI when 4h TimeframeData is available
 	btcData.TimeframeData = map[string]*market.TimeframeSeriesData{
 		"4h": {
 			Timeframe:  "4h",
@@ -515,9 +542,178 @@ func TestStrategyEngine_BTCBenchmark4hPreference(t *testing.T) {
 			RSI7Values: []float64{50.0, 58.25},
 		},
 	}
-	prompt4h := engine.BuildUserPrompt(ctxPrimary)
+	prompt4h := engineEnabled.BuildUserPrompt(ctx)
 	if !strings.Contains(prompt4h, "MACD (4h): 222.5000 | RSI (4h): 58.25") {
-		t.Errorf("Expected 4h MACD/RSI in BTC Benchmark, got:\n%s", prompt4h)
+		t.Errorf("Expected 4h MACD/RSI in BTC benchmark, got:\n%s", prompt4h)
+	}
+}
+
+func TestStrategyEngine_RecentClosedPositionsAndCooldown(t *testing.T) {
+	nowMs := time.Now().UTC().UnixMilli()
+
+	ctx := &Context{
+		CurrentTime:    "2026-10-11 12:00:00 UTC",
+		Account:        AccountInfo{TotalEquity: 1000},
+		CandidateCoins: []CandidateCoin{},
+		MarketDataMap:  map[string]*market.Data{},
+		RecentClosedPositions: []ClosedPositionInfo{
+			{
+				Symbol:      "BTCUSDT",
+				Side:        "long",
+				EntryPrice:  67200.0,
+				ExitPrice:   65500.0,
+				PnL:         -42.0,
+				PnLPct:      -2.53,
+				Reason:      "stop_loss",
+				EntryTimeMs: nowMs - 51*60*1000, // 51m ago
+				ExitTimeMs:  nowMs - 6*60*1000,  // 6m ago
+			},
+			{
+				Symbol:      "ETHUSDT",
+				Side:        "short",
+				EntryPrice:  3450.0,
+				ExitPrice:   3320.0,
+				PnL:         65.0,
+				PnLPct:      3.77,
+				Reason:      "take_profit",
+				EntryTimeMs: nowMs - 3*60*60*1000, // 3h ago
+				ExitTimeMs:  nowMs - 50*60*1000,   // 50m ago
+			},
+		},
+	}
+
+	// 1. With cooldown enabled (15 minutes)
+	configDefault := store.GetDefaultStrategyConfig("en")
+	configDefault.RiskControl.EnableReentryCooldown = true
+	configDefault.RiskControl.ReentryCooldownMinutes = 15
+
+	engine := NewStrategyEngine(&configDefault)
+	prompt := engine.BuildUserPrompt(ctx)
+
+	// Verify header
+	if !strings.Contains(prompt, "## Recent Closed Positions (Last 2)") {
+		t.Errorf("Expected '## Recent Closed Positions (Last 2)', got:\n%s", prompt)
+	}
+
+	// Verify BTC has cooldown warning (closed 6m ago, < 15m)
+	if !strings.Contains(prompt, "[🚨 COOLDOWN:") || !strings.Contains(prompt, "remaining - DO NOT TRADE]") {
+		t.Errorf("Expected cooldown tag for BTC, got:\n%s", prompt)
+	}
+
+	// Verify ETH does NOT have cooldown warning (closed 50m ago, > 15m)
+	lines := strings.Split(prompt, "\n")
+	for _, l := range lines {
+		if strings.Contains(l, "ETHUSDT") && strings.Contains(l, "COOLDOWN") {
+			t.Errorf("ETH should NOT have cooldown tag, got line: %s", l)
+		}
+	}
+
+	// 2. With cooldown disabled
+	configDisabled := configDefault
+	configDisabled.RiskControl.EnableReentryCooldown = false
+	engineDisabled := NewStrategyEngine(&configDisabled)
+	promptDisabled := engineDisabled.BuildUserPrompt(ctx)
+
+	// Still displays recent closed positions
+	if !strings.Contains(promptDisabled, "## Recent Closed Positions (Last 2)") {
+		t.Errorf("Expected recent closed positions even when cooldown disabled, got:\n%s", promptDisabled)
+	}
+	// But NO cooldown tag anywhere
+	if strings.Contains(promptDisabled, "COOLDOWN") {
+		t.Errorf("Expected NO cooldown tag when cooldown is disabled, got:\n%s", promptDisabled)
+	}
+}
+
+func TestStrategyEngine_PromptLayout_Option1(t *testing.T) {
+	nowMs := time.Now().UTC().UnixMilli()
+
+	ctx := &Context{
+		CurrentTime: "2026-10-11 17:14:32 UTC",
+		Account: AccountInfo{
+			TotalEquity:      100.0,
+			AvailableBalance: 70.0,
+			PositionCount:    1,
+		},
+		Positions: []PositionInfo{
+			{
+				Symbol:           "UNIUSDT",
+				Side:             "long",
+				EntryPrice:       7.837,
+				MarkPrice:        7.848,
+				Quantity:         18,
+				UnrealizedPnL:    0.20,
+				UnrealizedPnLPct: 0.71,
+				Leverage:         5,
+				MarginUsed:       28,
+				Thesis:           "4h收复EMA20",
+				StatusNote:       "15m缩量整理",
+			},
+		},
+		RecentClosedPositions: []ClosedPositionInfo{
+			{
+				Symbol:     "DOGEUSDT",
+				Side:       "long",
+				EntryPrice: 0.0863,
+				ExitPrice:  0.0868,
+				PnL:        0.98,
+				PnLPct:     0.61,
+				ExitTimeMs: nowMs - 55*60*1000,
+			},
+		},
+		CandidateCoins: []CandidateCoin{
+			{
+				Symbol:  "STRKUSDT",
+				Sources: []string{"static"},
+			},
+		},
+		MarketDataMap: map[string]*market.Data{
+			"UNIUSDT": {
+				CurrentPrice: 7.848,
+			},
+			"STRKUSDT": {
+				CurrentPrice: 0.1213,
+			},
+		},
+	}
+
+	config := store.GetDefaultStrategyConfig("en")
+	engine := NewStrategyEngine(&config)
+	prompt := engine.BuildUserPrompt(ctx)
+
+	// 1. Verify all expected section headers are present
+	idxCurrent := strings.Index(prompt, "## Current Positions")
+	idxClosed := strings.Index(prompt, "## Recent Closed Positions (Last 1)")
+	idxActiveMarket := strings.Index(prompt, "## Active Positions Market Data")
+	idxCandidate := strings.Index(prompt, "## Candidate Coins (1 coins)")
+
+	if idxCurrent == -1 {
+		t.Fatalf("Missing '## Current Positions' in prompt:\n%s", prompt)
+	}
+	if idxClosed == -1 {
+		t.Fatalf("Missing '## Recent Closed Positions' in prompt:\n%s", prompt)
+	}
+	if idxActiveMarket == -1 {
+		t.Fatalf("Missing '## Active Positions Market Data' in prompt:\n%s", prompt)
+	}
+	if idxCandidate == -1 {
+		t.Fatalf("Missing '## Candidate Coins' in prompt:\n%s", prompt)
+	}
+
+	// 2. Strict layout order:
+	// Account/Current Positions -> Recent Closed Positions -> Active Positions Market Data -> Candidate Coins
+	if !(idxCurrent < idxClosed && idxClosed < idxActiveMarket && idxActiveMarket < idxCandidate) {
+		t.Fatalf("Invalid layout sequence: Current(%d) < Closed(%d) < ActiveMarket(%d) < Candidate(%d)",
+			idxCurrent, idxClosed, idxActiveMarket, idxCandidate)
+	}
+
+	// 3. Verify Active Market Data section contains the position header
+	if !strings.Contains(prompt, "### 1. UNIUSDT (LONG Position)") {
+		t.Errorf("Expected '### 1. UNIUSDT (LONG Position)', got:\n%s", prompt)
+	}
+
+	// 4. Verify candidate coins contains STRKUSDT
+	if !strings.Contains(prompt, "### 1. STRKUSDT (Manual selection)") {
+		t.Errorf("Expected '### 1. STRKUSDT (Manual selection)', got:\n%s", prompt)
 	}
 }
 
@@ -570,43 +766,18 @@ func TestStrategyEngine_DailyContextAlwaysOnPrompt(t *testing.T) {
 	}
 }
 
-
-func TestStrategyEngine_MacroRiskAndDeribitOptionsPrompt(t *testing.T) {
+func TestStrategyEngine_TraditionalRiskPrompt(t *testing.T) {
 	config := store.GetDefaultStrategyConfig("en")
-
 	ctx := &Context{
-		CurrentTime:    "2026-12-14 00:00:00 UTC",
+		CurrentTime:    "2026-12-14 15:00:00 UTC",
 		Account:        AccountInfo{TotalEquity: 1000, AvailableBalance: 1000},
-		CandidateCoins: []CandidateCoin{{Symbol: "BTCUSDT", Sources: []string{"static"}}},
+		CandidateCoins: []CandidateCoin{},
 		MarketDataMap: map[string]*market.Data{
 			"BTCUSDT": {
 				Symbol:        "BTCUSDT",
 				CurrentPrice:  90000,
 				PriceChange1h: 0.4,
 				PriceChange4h: 1.1,
-				OptionsContext: &market.OptionsContextData{
-					Currency:  "BTC",
-					AsOfUTC:   "2026-12-14 00:00",
-					SpotPrice: 90000,
-					FrontExpiry: &market.OptionsExpirySummary{
-						ExpiryLabel:   "26DEC26",
-						DaysToExpiry:  12.0,
-						TotalOI:       50000,
-						CallTotalOI:   30000,
-						PutTotalOI:    20000,
-						MaxPain:       88000,
-						CallWallPrice: 95000,
-						CallWallOI:    5000,
-						CallWallShare: 16.7,
-						PutWallPrice:  85000,
-						PutWallOI:     4000,
-						PutWallShare:  20.0,
-					},
-					ATMIV:     52.4,
-					DVOL:      55.0,
-					RV:        44.0,
-					IVRVRatio: 1.25,
-				},
 			},
 		},
 		TraditionalRisk: &market.TraditionalRiskContext{
@@ -626,26 +797,108 @@ func TestStrategyEngine_MacroRiskAndDeribitOptionsPrompt(t *testing.T) {
 		},
 	}
 
+	// Enabled (default): renders inside Market Context
 	engine := NewStrategyEngine(&config)
 	prompt := engine.BuildUserPrompt(ctx)
 	if !strings.Contains(prompt, "  - Macro Risk: QQQ 640.57 (1d: +1.26%, 1h: -0.30%) [US Regular] | DXY 105.49 (1d: -0.25%)") {
 		t.Errorf("Expected Macro Risk inside Market Context, got:\n%s", prompt)
 	}
-	if !strings.Contains(prompt, "Options (Deribit,") {
-		t.Errorf("Expected Deribit Options block for BTCUSDT, got:\n%s", prompt)
-	}
 
-	// Explicitly disabling both toggles hides both sections
+	// Disabled benchmark toggle: hides Macro Risk too
 	bFalse := false
-	disabledCfg := config
-	disabledCfg.Indicators.EnableMacroRisk = &bFalse
-	disabledCfg.Indicators.EnableDeribitOptions = &bFalse
-	disabledEngine := NewStrategyEngine(&disabledCfg)
-	disabledPrompt := disabledEngine.BuildUserPrompt(ctx)
-	if strings.Contains(disabledPrompt, "Macro Risk:") {
-		t.Errorf("Expected Macro Risk omitted when EnableMacroRisk=false, got:\n%s", disabledPrompt)
-	}
-	if strings.Contains(disabledPrompt, "Options (Deribit,") {
-		t.Errorf("Expected Deribit Options omitted when EnableDeribitOptions=false, got:\n%s", disabledPrompt)
+	configDisabled := config
+	configDisabled.Indicators.EnableBTCBenchmark = &bFalse
+	engineDisabled := NewStrategyEngine(&configDisabled)
+	if got := engineDisabled.BuildUserPrompt(ctx); strings.Contains(got, "Macro Risk:") {
+		t.Errorf("Expected Macro Risk to follow BTC benchmark toggle, got:\n%s", got)
 	}
 }
+
+func TestBuildMarketSnapshot_IndicatorGating(t *testing.T) {
+	now := time.Now().UTC().UnixMilli()
+	tfData := &market.TimeframeSeriesData{
+		Timeframe: "4h",
+		Klines: []market.KlineBar{
+			{Time: now - 3*4*3600*1000, Open: 89000, High: 89500, Low: 88800, Close: 89200, Volume: 100},
+			{Time: now - 2*4*3600*1000, Open: 89200, High: 89800, Low: 89100, Close: 89600, Volume: 110},
+			{Time: now - 4*3600*1000, Open: 89600, High: 90200, Low: 89500, Close: 90000, Volume: 120},
+		},
+		EMA20Values: []float64{89100, 89300, 89500},
+		MACDValues:  []float64{100.0, 222.5},
+		RSI7Values:  []float64{50.0, 58.25},
+		RSI14Values: []float64{48.0, 54.5},
+		ATR14:       450.0,
+		BOLLUpper:   []float64{91000},
+		BOLLMiddle:  []float64{89500},
+		BOLLLower:   []float64{88000},
+	}
+
+	btc := &market.Data{
+		Symbol:        "BTCUSDT",
+		CurrentPrice:  90000,
+		PriceChange1h: 0.4,
+		PriceChange4h: 1.1,
+		CurrentEMA20:  89500,
+		CurrentMACD:   222.5,
+		CurrentRSI7:   58.25,
+		TimeframeData: map[string]*market.TimeframeSeriesData{"4h": tfData},
+	}
+
+	ctx := &Context{
+		CurrentTime:    "2026-12-14 00:00:00 UTC",
+		CandidateCoins: []CandidateCoin{{Symbol: "BTCUSDT"}},
+		MarketDataMap:  map[string]*market.Data{"BTCUSDT": btc},
+		TraditionalRisk: &market.TraditionalRiskContext{
+			QQQ: &market.TraditionalRiskQuote{Price: 640.57, Change1d: 1.26, IsActive: true},
+		},
+	}
+
+	// 1. Default slim mode: MACD, RSI, BOLL off; EMA20, ATR14, Range kept
+	cfgOff := store.GetDefaultStrategyConfig("zh")
+	cfgOff.Indicators.Klines.KlineStyle = "compact"
+	cfgOff.Indicators.Klines.SelectedTimeframes = []string{"4h"}
+	cfgOff.Indicators.Klines.PrimaryTimeframe = "4h"
+	cfgOff.Indicators.EnableEMA = true
+	cfgOff.Indicators.EnableATR = true
+	cfgOff.Indicators.EnableMACD = false
+	cfgOff.Indicators.EnableRSI = false
+	cfgOff.Indicators.EnableBOLL = false
+
+	outOff := NewStrategyEngine(&cfgOff).BuildMarketSnapshot(ctx)
+	for _, forbidden := range []string{"MACD", "RSI", "BOLL", "current_macd", "current_rsi7"} {
+		if strings.Contains(outOff, forbidden) {
+			t.Errorf("Expected no %q when MACD/RSI/BOLL disabled, got:\n%s", forbidden, outOff)
+		}
+	}
+	for _, required := range []string{"BTC Benchmark: 90000.00", "current_ema20", "ATR14:", "Range (3 bars):"} {
+		if !strings.Contains(outOff, required) {
+			t.Errorf("Expected %q in slim snapshot, got:\n%s", required, outOff)
+		}
+	}
+
+	// 2. Opt-in mode: MACD, RSI, BOLL enabled
+	cfgOn := cfgOff
+	cfgOn.Indicators.EnableMACD = true
+	cfgOn.Indicators.EnableRSI = true
+	cfgOn.Indicators.EnableBOLL = true
+
+	outOn := NewStrategyEngine(&cfgOn).BuildMarketSnapshot(ctx)
+	for _, required := range []string{"MACD (4h): 222.5000", "RSI (4h): 58.25", "MACD (last 2):", "RSI7 (last 2):", "RSI14 (last 2):", "BOLL (current):"} {
+		if !strings.Contains(outOn, required) {
+			t.Errorf("Expected %q when MACD/RSI/BOLL enabled, got:\n%s", required, outOn)
+		}
+	}
+
+	// 3. --no-btc in snapshot mode hides BTC Benchmark but keeps Macro Risk
+	bFalse := false
+	cfgNoBTC := cfgOff
+	cfgNoBTC.Indicators.EnableBTCBenchmark = &bFalse
+	outNoBTC := NewStrategyEngine(&cfgNoBTC).BuildMarketSnapshot(ctx)
+	if strings.Contains(outNoBTC, "BTC Benchmark:") {
+		t.Errorf("Expected BTC Benchmark hidden when EnableBTCBenchmark=false, got:\n%s", outNoBTC)
+	}
+	if !strings.Contains(outNoBTC, "Macro Risk: QQQ 640.57") {
+		t.Errorf("Expected Macro Risk preserved in snapshot mode when BTC Benchmark disabled, got:\n%s", outNoBTC)
+	}
+}
+

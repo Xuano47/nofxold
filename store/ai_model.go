@@ -22,12 +22,23 @@ type AIModel struct {
 	UserID          string          `gorm:"column:user_id;not null;default:default;index" json:"user_id"`
 	Name            string          `gorm:"not null" json:"name"`
 	Provider        string          `gorm:"not null" json:"provider"`
+	Protocol        string          `gorm:"column:protocol;default:'openai'" json:"protocol"`
 	Enabled         bool            `gorm:"default:false" json:"enabled"`
 	APIKey          crypto.EncryptedString `gorm:"column:api_key;default:''" json:"apiKey"`
 	CustomAPIURL    string          `gorm:"column:custom_api_url;default:''" json:"customApiUrl"`
 	CustomModelName string          `gorm:"column:custom_model_name;default:''" json:"customModelName"`
 	CreatedAt       time.Time       `json:"created_at"`
 	UpdatedAt       time.Time       `json:"updated_at"`
+}
+
+func (m *AIModel) Normalize() {
+	if m.Protocol == "" {
+		if m.Provider == "claude" {
+			m.Protocol = "anthropic"
+		} else {
+			m.Protocol = "openai"
+		}
+	}
 }
 
 func (AIModel) TableName() string { return "ai_models" }
@@ -43,6 +54,11 @@ func (s *AIModelStore) initTables() error {
 		var tableExists int64
 		s.db.Raw(`SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'ai_models'`).Scan(&tableExists)
 		if tableExists > 0 {
+			var colExists int64
+			s.db.Raw(`SELECT COUNT(*) FROM information_schema.columns WHERE table_name = 'ai_models' AND column_name = 'protocol'`).Scan(&colExists)
+			if colExists == 0 {
+				_ = s.db.Exec(`ALTER TABLE ai_models ADD COLUMN protocol VARCHAR(64) DEFAULT 'openai'`).Error
+			}
 			return nil
 		}
 	}
@@ -60,6 +76,9 @@ func (s *AIModelStore) List(userID string) ([]*AIModel, error) {
 	err := s.db.Where("user_id = ?", userID).Order("id").Find(&models).Error
 	if err != nil {
 		return nil, err
+	}
+	for _, m := range models {
+		m.Normalize()
 	}
 	return models, nil
 }
@@ -85,6 +104,7 @@ func (s *AIModelStore) Get(userID, modelID string) (*AIModel, error) {
 		var model AIModel
 		err := s.db.Where("user_id = ? AND id = ?", uid, modelID).First(&model).Error
 		if err == nil {
+			model.Normalize()
 			return &model, nil
 		}
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -105,6 +125,7 @@ func (s *AIModelStore) GetByID(modelID string) (*AIModel, error) {
 	if err != nil {
 		return nil, err
 	}
+	model.Normalize()
 	return &model, nil
 }
 
@@ -134,12 +155,21 @@ func (s *AIModelStore) firstEnabled(userID string) (*AIModel, error) {
 	if err != nil {
 		return nil, err
 	}
+	model.Normalize()
 	return &model, nil
 }
 
 // Update updates AI model, creates if not exists
 // IMPORTANT: If apiKey is empty string, the existing API key will be preserved (not overwritten)
-func (s *AIModelStore) Update(userID, id, customName string, enabled bool, apiKey, customAPIURL, customModelName string) error {
+func (s *AIModelStore) Update(userID, id, customName, protocol string, enabled bool, apiKey, customAPIURL, customModelName string) error {
+	if protocol == "" {
+		if id == "claude" || strings.HasSuffix(id, "_claude") {
+			protocol = "anthropic"
+		} else {
+			protocol = "openai"
+		}
+	}
+
 	// Try exact ID match first
 	var existingModel AIModel
 	err := s.db.Where("user_id = ? AND id = ?", userID, id).First(&existingModel).Error
@@ -147,6 +177,7 @@ func (s *AIModelStore) Update(userID, id, customName string, enabled bool, apiKe
 		// Update existing model
 		updates := map[string]interface{}{
 			"enabled":           enabled,
+			"protocol":          protocol,
 			"custom_api_url":    customAPIURL,
 			"custom_model_name": customModelName,
 			"updated_at":        time.Now().UTC(),
@@ -168,6 +199,7 @@ func (s *AIModelStore) Update(userID, id, customName string, enabled bool, apiKe
 		logger.Warnf("⚠️ Using legacy provider matching to update model: %s -> %s", provider, existingModel.ID)
 		updates := map[string]interface{}{
 			"enabled":           enabled,
+			"protocol":          protocol,
 			"custom_api_url":    customAPIURL,
 			"custom_model_name": customModelName,
 			"updated_at":        time.Now().UTC(),
@@ -215,12 +247,13 @@ func (s *AIModelStore) Update(userID, id, customName string, enabled bool, apiKe
 		newModelID = fmt.Sprintf("%s_%s", userID, provider)
 	}
 
-	logger.Infof("✓ Creating new AI model configuration: ID=%s, Provider=%s, Name=%s", newModelID, provider, name)
+	logger.Infof("✓ Creating new AI model configuration: ID=%s, Provider=%s, Protocol=%s, Name=%s", newModelID, provider, protocol, name)
 	newModel := &AIModel{
 		ID:              newModelID,
 		UserID:          userID,
 		Name:            name,
 		Provider:        provider,
+		Protocol:        protocol,
 		Enabled:         enabled,
 		APIKey:          crypto.EncryptedString(apiKey),
 		CustomAPIURL:    customAPIURL,

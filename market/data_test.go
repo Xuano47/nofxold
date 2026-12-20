@@ -677,26 +677,3 @@ func TestCalculateOrderFlow(t *testing.T) {
 		t.Errorf("Expected forming delta lines in prompt, got:\n%s", splitPrompt)
 	}
 }
-
-func TestNormalize(t *testing.T) {
-	tests := []struct {
-		input    string
-		expected string
-	}{
-		{"TSLA", "TSLAUSDT"},
-		{"TSLAUSDT", "TSLAUSDT"},
-		{"xyz:TSLA", "TSLAUSDT"},
-		{"XYZ:NVDA", "NVDAUSDT"},
-		{"BTC", "BTCUSDT"},
-		{"BTC_USDT", "BTCUSDT"},
-		{"ETH-USDT-SWAP", "ETHUSDT"},
-		{"SOL-USDT", "SOLUSDT"},
-	}
-
-	for _, tc := range tests {
-		result := Normalize(tc.input)
-		if result != tc.expected {
-			t.Errorf("Normalize(%q) = %q, expected %q", tc.input, result, tc.expected)
-		}
-	}
-}

@@ -31,8 +31,10 @@ jobs:
 
       - name: 统一镜像名称为小写
         run: |
-          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/nofxold" >> $GITHUB_ENV
-          echo "IMAGE_LEGACY=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/nofx-backend" >> $GITHUB_ENV
+          REPO_NAME="${GITHUB_REPOSITORY,,}"
+          PKG_NAME="${GITHUB_REPOSITORY##*/}"
+          echo "IMAGE=ghcr.io/${REPO_NAME}" >> $GITHUB_ENV
+          echo "PACKAGE_NAME=${PKG_NAME,,}" >> $GITHUB_ENV
 
       - name: 构建并推送单容器镜像（后端 + 前端）
         uses: docker/build-push-action@v5
@@ -45,29 +47,13 @@ jobs:
           tags: |
             ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:${{ github.sha }}
-            ${{ env.IMAGE_LEGACY }}:latest
-            ${{ env.IMAGE_LEGACY }}:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: 清理旧版 nofxold 镜像（仅保留最近 3 个版本）
+      - name: 清理 GHCR 旧镜像（仅保留最近 3 个版本）
         uses: actions/delete-package-versions@v5
-        continue-on-error: true
         with:
-          package-name: nofxold
+          package-name: ${{ env.PACKAGE_NAME }}
           package-type: container
           min-versions-to-keep: 3
-          delete-only-untagged-versions: 'false'
-          ignore-versions: '^latest$'
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: 清理旧版 nofx-backend 兼容镜像（仅保留最近 3 个版本）
-        uses: actions/delete-package-versions@v5
-        continue-on-error: true
-        with:
-          package-name: nofx-backend
-          package-type: container
-          min-versions-to-keep: 3
-          delete-only-untagged-versions: 'false'
-          ignore-versions: '^latest$'
-          token: ${{ secrets.GITHUB_TOKEN }}
+          delete-only-untagged-versions: false

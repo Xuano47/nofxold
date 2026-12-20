@@ -1,8 +1,10 @@
+name: bunnytrade
+
 services:
-  # Single container: Go backend serves both /api and the built web UI on :8080
-  nofx:
-    container_name: nofxold
-    image: ghcr.io/xuano47/nofxold:latest
+  # Single container: Go backend serves the API and the built web UI on :8080
+  bunnytrade:
+    image: ghcr.io/xuano47/bunny-trade:latest
+    container_name: bunnytrade
     build:
       context: .
       dockerfile: ./docker/Dockerfile
@@ -18,7 +20,7 @@ services:
       - .env
     environment:
       - TZ=${TZ:-Asia/Shanghai}
-      - AI_MAX_TOKENS=8000
+      - AI_MAX_TOKENS=16000
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/api/health"]
       interval: 30s

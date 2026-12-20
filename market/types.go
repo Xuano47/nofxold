@@ -12,12 +12,12 @@ type Data struct {
 	CurrentMACD       float64
 	CurrentRSI7       float64
 	OpenInterest      *OIData
-	FundingRate          float64                   // current funding rate (fraction, e.g. 0.0001 = 0.01%)
-	Funding              *FundingStats
+	FundingRate         float64                   // current funding rate (fraction, e.g. 0.0001 = 0.01%)
+	Funding             *FundingStats
 	CrossExchangeFunding *CrossExchangeFundingData `json:"cross_exchange_funding,omitempty"`
-	OrderFlow            *OrderFlowData            // order flow statistics (taker buy/sell delta)
-	SpotPerp             *SpotPerpData             // spot vs perp volume, basis & taker delta divergence
-	LiqFlow              *LiqFlowSnapshot          `json:"liq_flow,omitempty"`
+	OrderFlow           *OrderFlowData            // order flow statistics (taker buy/sell delta)
+	SpotPerp            *SpotPerpData             // spot vs perp volume, basis & taker delta divergence
+	LiqFlow             *LiqFlowSnapshot          `json:"liq_flow,omitempty"`
 	DailyContext      *DailyContextData   // closed 1D range & EMA20/EMA50 context (always-on, no 1D ATR)
 	OptionsContext    *OptionsContextData `json:"options_context,omitempty"` // Deribit options context (BTC/ETH only)
 	IntradaySeries    *IntradayData

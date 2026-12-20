@@ -112,8 +112,12 @@ export function TraderConfigViewModal({
                 value={traderData.is_cross_margin ? p('全仓', 'Cross', 'クロス', '교차') : p('逐仓', 'Isolated', '分離', '격리')}
               />
               <InfoRow
-                label={p('扫描间隔', 'Scan Interval', 'スキャン間隔', '스캔 간격')}
+                label={p('持仓扫描间隔', 'Scan w/ Position', 'ポジション時間隔', '포지션 보유 시 주기')}
                 value={`${traderData.scan_interval_minutes || 3} ${p('分钟', 'min', '分', '분')}`}
+              />
+              <InfoRow
+                label={p('空仓扫描间隔', 'Scan When Flat', 'ノーポジション時間隔', '무포지션 시 주기')}
+                value={`${traderData.idle_scan_interval_minutes || 15} ${p('分钟', 'min', '分', '분')}`}
               />
             </div>
           </div>

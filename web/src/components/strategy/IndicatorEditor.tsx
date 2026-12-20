@@ -1,4 +1,5 @@
-import { Clock, Activity, TrendingUp, BarChart2, Info, Lock } from 'lucide-react'
+import { useState } from 'react'
+import { Clock, Activity, TrendingUp, BarChart2, Info, Lock, Eye, EyeOff } from 'lucide-react'
 import { pickLang } from '../../i18n/translations'
 import type { IndicatorConfig } from '../../types'
 
@@ -33,6 +34,7 @@ export function IndicatorEditor({
   disabled,
   language,
 }: IndicatorEditorProps) {
+  const [showApiKey, setShowApiKey] = useState(false)
   const t = (key: string) => {
     const translations: Record<string, { zh: string; en: string; ja: string; ko: string }> = {
       // Section titles
@@ -40,8 +42,20 @@ export function IndicatorEditor({
       marketDataDesc: { zh: 'AI 分析所需的核心价格数据', en: 'Core price data for AI analysis', ja: 'AI分析に必要なコア価格データ', ko: 'AI 분석에 필요한 핵심 가격 데이터' },
       technicalIndicators: { zh: '技术指标', en: 'Technical Indicators', ja: 'テクニカル指標', ko: '기술적 지표' },
       technicalIndicatorsDesc: { zh: '可选的技术分析指标，AI 可自行计算', en: 'Optional indicators, AI can calculate them', ja: '任意のテクニカル指標（AIが自動計算可）', ko: '선택적 기술 지표 (AI가 자체 계산 가능)' },
-      marketSentiment: { zh: '市场情绪', en: 'Market Sentiment', ja: '市場センチメント', ko: '시장 심리' },
-      marketSentimentDesc: { zh: '持仓量、资金费率等市场情绪数据', en: 'OI, funding rate and market sentiment data', ja: '建玉残高・資金調達率などのセンチメント指標', ko: '미결제약정, 펀딩비 등 시장 심리 지표' },
+      marketSentiment: { zh: '市场情绪与大盘风向', en: 'Market Sentiment & Benchmark', ja: '市場センチメント＆ベンチマーク', ko: '시장 심리 및 벤치마크' },
+      marketSentimentDesc: { zh: 'BTC 大盘风向标、持仓量、资金费率等宏观与情绪数据', en: 'BTC benchmark, OI, funding rate and sentiment data', ja: 'BTC基準・建玉残高・資金調達率などのマクロ＆センチメント指標', ko: 'BTC 벤치마크, 미결제약정, 펀딩비 등 매크로 및 심리 데이터' },
+      btcBenchmark: {
+        zh: 'BTC 大盘风向标 & BTC/ETH 期权 (Benchmark & Options)',
+        en: 'BTC Benchmark & BTC/ETH Options',
+        ja: 'BTC ベンチマーク＆BTC/ETH オプション',
+        ko: 'BTC 벤치마크 & BTC/ETH 옵션',
+      },
+      btcBenchmarkDesc: {
+        zh: '在提示词头部注入 BTC 基准、QQQ/DXY 宏观风险，并为 BTC/ETH 附带 Deribit 期权结构（OI 墙/IV/GEX）。交易股票代币/合成资产（如 NVDA）或纯独立价格行为时建议关闭。',
+        en: 'Injects BTC benchmark, QQQ/DXY macro risk, and BTC/ETH Deribit options structure (OI walls/IV/GEX). Recommended to disable when trading stock tokens/synthetic assets (e.g. NVDA) or pure standalone price action.',
+        ja: 'プロンプト先頭に BTC 基準と QQQ/DXY マクロリスクを注入し、BTC/ETH には Deribit オプション構造（OIウォール/IV/GEX）を付与します。株式トークン（NVDA 等）や単独の値動き分析時はオフ推奨。',
+        ko: '프롬프트 상단에 BTC 벤치마크와 QQQ/DXY 매크로 리스크를 주입하고 BTC/ETH에는 Deribit 옵션 구조(OI 월/IV/GEX)를 첨부합니다. 주식 토큰(NVDA 등)이나 독립적인 가격 분석 시에는 끄는 것을 권장합니다.',
+      },
 
       // Timeframes
       timeframes: { zh: '时间周期', en: 'Timeframes', ja: '時間足', ko: '타임프레임' },
@@ -58,23 +72,14 @@ export function IndicatorEditor({
       rawKlines: { zh: 'OHLCV 原始 K 线', en: 'Raw OHLCV K-lines', ja: 'OHLCV 生ローソク足', ko: 'OHLCV 원본 캔들' },
       rawKlinesDesc: { zh: '必须 - 开高低收量原始数据，AI 核心分析依据', en: 'Required - Open/High/Low/Close/Volume data for AI', ja: '必須 - 四本値・出来高の基本データ（AI分析の根拠）', ko: '필수 - 시가·고가·저가·종가·거래량 원본 데이터 (AI 핵심 분석 근거)' },
       required: { zh: '必须', en: 'Required', ja: '必須', ko: '필수' },
-      klineMode: { zh: 'K 线呈现模式', en: 'K-line Presentation Mode', ja: 'ローソク足表示モード', ko: '캔들 표시 모드' },
-      klineModeDesc: { zh: '控制注入 Prompt 的 K 线数据精细度', en: 'Control K-line granularity injected into prompt', ja: 'プロンプトへ注入するローソク足データの粒度を調整', ko: '프롬프트에 주입되는 캔들 데이터의 정밀도 제어' },
-      compactMode: { zh: '精简模式 (推荐)', en: 'Compact Mode (Recommended)', ja: 'コンパクトモード（推奨）', ko: '컴팩트 모드 (권장)' },
-      compactModeDesc: {
-        zh: '提炼价格区间与数学分位，仅输出最新 5 根微观 K 线，缩减 ~75% Token 并保留极值',
-        en: 'Extracts range & quantile, outputs last 5 bars, saves ~75% tokens',
-        ja: '価格レンジと分位点を抽出し直近5本のみ出力（トークン約75%削減）',
-        ko: '가격 범위와 분위수를 추출해 최근 5개 봉만 출력 (토큰 약 75% 절감)',
+      fullKlines: { zh: '完整 K 线', en: 'Full K-lines', ja: 'フルK線', ko: '전체 캔들' },
+      compactKlines: { zh: '精简 K 线', en: 'Compact K-lines', ja: 'コンパクトK線', ko: '컴팩트 캔들' },
+      compactTip: {
+        zh: '💡 精简模式：每个周期仅保留最近 5 根详细 K 线表格与指标关键值（EMA 均线在各模式下均保持 8 个点位），并提炼价格区间 [Low ~ High] 与当前 Position 分位（以选择的 K 线根数为准）。',
+        en: '💡 Compact Mode: Keeps last 5 detailed bar table & key indicators (EMA keeps 8 points in all modes), extracting [Low ~ High] range & Position % (based on selected K-line count).',
+        ja: '💡 コンパクトモード：各時間足で直近5本の詳細K線テーブルと主要指標値のみを保持し（EMAは全モードで8点保持）、価格レンジ [Low ~ High] と現在 Position 分位を抽出します。',
+        ko: '💡 컴팩트 모드: 각 주기별로 최근 5개의 상세 캔들 표와 주요 지표 값만 유지하고(EMA는 모든 모드에서 8개 포인트 유지), 가격 범위 [Low ~ High]와 현재 Position 백분위를 추출합니다.',
       },
-      fullMode: { zh: '完整模式', en: 'Full Mode', ja: 'フルモード', ko: '전체 모드' },
-      fullModeDesc: {
-        zh: '输出所选周期的全量 K 线矩阵 (30~100 根)，适合需要长序列原始历史做全局推演',
-        en: 'Outputs full K-line matrix (30~100 bars) for long-sequence global reasoning',
-        ja: '選択した時間足の全量マトリクス (30〜100本) を出力（長系列の全体推論向け）',
-        ko: '선택한 주기의 전체 캔들 매트릭스(30~100개) 출력 (장기 시계열 전체 추론용)',
-      },
-      fullData: { zh: '全量矩阵', en: 'Full Matrix', ja: '全量マトリクス', ko: '전체 매트릭스' },
 
       // Indicators
       ema: { zh: 'EMA 均线', en: 'EMA', ja: 'EMA 指数平滑移動平均', ko: 'EMA 지수이동평균' },
@@ -89,41 +94,17 @@ export function IndicatorEditor({
       bollDesc: { zh: '布林带指标（上中下轨）', en: 'Upper/Middle/Lower Bands', ja: '上限・中央・下限バンド指標', ko: '볼린저 밴드 (상단·중단·하단선)' },
       orderFlow: { zh: '订单流 (Order Flow)', en: 'Order Flow', ja: 'オーダーフロー', ko: '오더플로우 (Order Flow)' },
       orderFlowDesc: {
-        zh: '1h/15m/4h/24h 主动买卖净流 + 现合约背离 + 实时多所强平流',
-        en: '1h/15m/4h/24h taker delta + Spot vs Perp divergence + Live Liq Flow',
-        ja: '1h/15m/4h/24h テイカー純売買 + 現物先物乖離 + リアルタイム清算フロー',
-        ko: '1h/15m/4h/24h 테이커 순델타 + 현물·선물 괴리 + 실시간 강제청산 플로우',
+        zh: '1h/15m 主动买卖差 (Bar Delta，订单流数据基于币安)',
+        en: '1h/15m taker buy/sell delta (Order flow data based on Binance)',
+        ja: '1h/15m テイカー売買差（Bar Delta、オーダーフローは Binance 基準）',
+        ko: '1h/15m 테이커 매수·매도 차 (Bar Delta, 오더플로우 데이터 Binance 기준)',
       },
       volume: { zh: '成交量', en: 'Volume', ja: '出来高', ko: '거래량' },
       volumeDesc: { zh: '交易量分析', en: 'Trading volume analysis', ja: '出来高分析', ko: '거래량 분석' },
       oi: { zh: '持仓量', en: 'Open Interest', ja: '建玉残高 (OI)', ko: '미결제약정 (OI)' },
       oiDesc: { zh: '合约未平仓量', en: 'Futures open interest', ja: '先物未決済建玉残高', ko: '선물 미결제약정 규모' },
       fundingRate: { zh: '资金费率', en: 'Funding Rate', ja: '資金調達率 (FR)', ko: '펀딩비 (FR)' },
-      fundingRateDesc: {
-        zh: '永续资金费率、BN/BYB/OKX 跨所对比与交割季度基差',
-        en: 'Perpetual funding rate, BN/BYB/OKX cross-exchange spread & quarterly basis',
-        ja: '無期限資金調達率、BN/BYB/OKX 取引所間比較・四半期ベーシス',
-        ko: '무기한 펀딩비, BN/BYB/OKX 거래소 간 스프레드 및 분기물 베이시스',
-      },
-      macroRisk: {
-        zh: '宏观风险 (QQQ/DXY/VIX/US10Y + 轮动)',
-        en: 'Macro Risk (QQQ/DXY/VIX/US10Y + Rotation)',
-        ja: 'マクロリスク (QQQ/DXY/VIX/US10Y + ローテーション)',
-        ko: '매크로 리스크 (QQQ/DXY/VIX/US10Y + 로테이션)',
-      },
-      macroRiskDesc: {
-        zh: 'QQQ、DXY、VIX、美债10Y与 BTC.D / ETH/BTC 轮动（免 Key，休市标注）',
-        en: 'QQQ, DXY, VIX, US10Y plus BTC.D / ETH/BTC rotation (keyless)',
-        ja: 'QQQ・DXY・VIX・米10年債と BTC.D / ETH/BTC ローテーション（キー不要）',
-        ko: 'QQQ·DXY·VIX·미국 10년물 및 BTC.D / ETH/BTC 로테이션 (키 불필요)',
-      },
-      deribitOptions: { zh: 'Deribit BTC/ETH 期权', en: 'Deribit BTC/ETH Options', ja: 'Deribit BTC/ETH オプション', ko: 'Deribit BTC/ETH 옵션' },
-      deribitOptionsDesc: {
-        zh: 'OI 墙、最大痛点、DVOL / IV-RV / 25d Skew 与 Est. GEX（仅 BTC/ETH）',
-        en: 'OI walls, Max Pain, DVOL / IV-RV / 25d Skew & Est. GEX (BTC/ETH only)',
-        ja: 'OIウォール・Max Pain・DVOL / IV-RV / 25d Skew・Est. GEX（BTC/ETHのみ）',
-        ko: 'OI 월·Max Pain·DVOL / IV-RV / 25d Skew 및 Est. GEX (BTC/ETH 전용)',
-      },
+      fundingRateDesc: { zh: '永续合约资金费率', en: 'Perpetual funding rate', ja: '無期限先物の資金調達率', ko: '무기한 선물 펀딩 비율' },
 
       // Common settings
       duration: { zh: '周期', en: 'Duration', ja: '期間', ko: '기간' },
@@ -131,10 +112,10 @@ export function IndicatorEditor({
 
       // Tips
       aiCanCalculate: {
-        zh: '💡 提示：指标采用行业标准参数预计算，开启后直接注入上下文供 AI 决策',
-        en: '💡 Tip: Indicators are pre-calculated with industry-standard parameters and injected into context for AI',
-        ja: '💡 ヒント：各指標は標準パラメータで事前計算され、AIの判断コンテキストへ直接注入されます',
-        ko: '💡 팁: 지표는 업계 표준 파라미터로 사전 계산되어 AI 판단 컨텍스트에 직접 주입됩니다',
+        zh: '💡 提示：AI 可自行计算这些指标，开启可减少 AI 计算量',
+        en: '💡 Tip: AI can calculate these, enabling reduces AI workload',
+        ja: '💡 ヒント：AIがこれらの指標を計算できるため、有効にするとAIの負荷を減らせます',
+        ko: '💡 팁: AI가 지표를 직접 계산할 수 있으며, 활성화 시 AI 연산 부하를 줄여줍니다',
       },
     }
     const entry = translations[key]
@@ -189,13 +170,6 @@ export function IndicatorEditor({
     })
   }
 
-  const categoryColors: Record<string, string> = {
-    scalp: '#F6465D',
-    intraday: '#F0B90B',
-    swing: '#0ECB81',
-    position: '#60a5fa',
-  }
-
   // Ensure enable_raw_klines is always true
   const ensureRawKlines = () => {
     if (!config.enable_raw_klines) {
@@ -221,98 +195,88 @@ export function IndicatorEditor({
           <span className="text-xs text-[#737373]">- {t('marketDataDesc')}</span>
         </div>
 
-        <div className="p-3 space-y-4">
-          {/* Raw Klines - Required, Always On */}
-          <div className="flex items-center justify-between p-3 rounded-lg bg-[#FAFAF9] border border-[#E5E5E2]">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-[#F3F3F1]">
-                <TrendingUp className="w-4 h-4 text-[#111111]" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-semibold text-[#111111]">{t('rawKlines')}</span>
-                  <span className="px-1.5 py-0.5 rounded text-[10px] font-medium flex items-center gap-1 bg-[#F3F3F1] text-[#525252] border border-[#E5E5E2]">
-                    <Lock className="w-2.5 h-2.5" />
-                    {t('required')}
-                  </span>
-                </div>
-                <p className="text-xs mt-0.5 text-[#737373]">{t('rawKlinesDesc')}</p>
-              </div>
-            </div>
-            <input
-              type="checkbox"
-              checked={true}
-              disabled={true}
-              className="w-5 h-5 rounded accent-[#111111] cursor-not-allowed"
-            />
-          </div>
+        <div className="p-3.5 space-y-4">
+          {/* Raw Klines - Required, Always On, with Full vs Compact vs Quant Option */}
+          {(() => {
+            const currentStyle = config.klines.kline_style || (config.klines.compact_mode ? 'compact' : 'full')
+            return (
+              <div className="p-3 rounded-lg bg-[#FAFAF9] border border-[#E5E5E2] space-y-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-md flex items-center justify-center bg-[#ECECE8] flex-shrink-0">
+                      <TrendingUp className="w-4 h-4 text-[#111111]" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold text-[#111111]">{t('rawKlines')}</span>
+                        <span className="px-1.5 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 bg-white text-[#525252] border border-[#E5E5E2]">
+                          <Lock className="w-2.5 h-2.5" />
+                          {t('required')}
+                        </span>
+                      </div>
+                      <p className="text-xs mt-0.5 text-[#737373]">{t('rawKlinesDesc')}</p>
+                    </div>
+                  </div>
 
-          {/* Kline Presentation Mode (Full vs Compact) */}
-          <div className="p-3 rounded-lg bg-[#FAFAF9] border border-[#E5E5E2]">
-            <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-semibold text-[#111111]">{t('klineMode')}</span>
-                <span className="text-[10px] text-[#737373]">- {t('klineModeDesc')}</span>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => !disabled && onChange({ ...config, kline_mode: 'compact' })}
-                disabled={disabled}
-                className={`p-2.5 rounded-lg text-left border transition-all ${
-                  (config.kline_mode || 'full') === 'compact'
-                    ? 'bg-[#F3F3F1] border-[#111111] ring-1 ring-[#111111]'
-                    : 'bg-white border-[#E5E5E2] hover:border-[#A3A3A3]'
-                }`}
-              >
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-xs font-bold text-[#111111]">
-                    {t('compactMode')}
-                  </span>
-                  <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]">
-                    -75% Token
-                  </span>
+                  {/* Mode switch: Full vs Compact */}
+                  <div className="flex items-center bg-white border border-[#E5E5E2] rounded-md p-0.5 text-xs font-medium flex-shrink-0 self-start sm:self-auto">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        !disabled &&
+                        onChange({
+                          ...config,
+                          klines: { ...config.klines, kline_style: 'full', compact_mode: false },
+                        })
+                      }
+                      disabled={disabled}
+                      className={`px-2.5 py-1 rounded transition-colors ${
+                        currentStyle === 'full'
+                          ? 'bg-[#111111] text-white'
+                          : 'text-[#525252] hover:text-[#111111]'
+                      }`}
+                    >
+                      {t('fullKlines')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        !disabled &&
+                        onChange({
+                          ...config,
+                          klines: { ...config.klines, kline_style: 'compact', compact_mode: true },
+                        })
+                      }
+                      disabled={disabled}
+                      className={`px-2.5 py-1 rounded transition-colors ${
+                        currentStyle === 'compact'
+                          ? 'bg-[#111111] text-white'
+                          : 'text-[#525252] hover:text-[#111111]'
+                      }`}
+                    >
+                      {t('compactKlines')}
+                    </button>
+                  </div>
                 </div>
-                <p className="text-[10px] text-[#737373] leading-relaxed">
-                  {t('compactModeDesc')}
-                </p>
-              </button>
 
-              <button
-                type="button"
-                onClick={() => !disabled && onChange({ ...config, kline_mode: 'full' })}
-                disabled={disabled}
-                className={`p-2.5 rounded-lg text-left border transition-all ${
-                  (config.kline_mode || 'full') === 'full'
-                    ? 'bg-[#F3F3F1] border-[#111111] ring-1 ring-[#111111]'
-                    : 'bg-white border-[#E5E5E2] hover:border-[#A3A3A3]'
-                }`}
-              >
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-xs font-bold text-[#111111]">
-                    {t('fullMode')}
-                  </span>
-                  <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[#F3F3F1] text-[#525252] border border-[#E5E5E2]">
-                    {t('fullData')}
-                  </span>
-                </div>
-                <p className="text-[10px] text-[#737373] leading-relaxed">
-                  {t('fullModeDesc')}
-                </p>
-              </button>
-            </div>
-          </div>
+                {currentStyle === 'compact' && (
+                  <p className="text-xs text-[#525252] bg-white p-2.5 rounded-md leading-relaxed border border-[#E5E5E2]">
+                    {t('compactTip')}
+                  </p>
+                )}
+              </div>
+            )
+          })()}
 
           {/* Timeframe Selection */}
           <div>
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
-                <Clock className="w-3.5 h-3.5 text-[#737373]" />
+                <Clock className="w-3.5 h-3.5 text-[#525252]" />
                 <span className="text-xs font-semibold text-[#111111]">{t('timeframes')}</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-[10px] text-[#737373]">{t('klineCount')}:</span>
+                <span className="text-xs text-[#737373]">{t('klineCount')}:</span>
                 <input
                   type="number"
                   value={config.klines.primary_count}
@@ -326,44 +290,43 @@ export function IndicatorEditor({
                   disabled={disabled}
                   min={10}
                   max={200}
-                  className="w-16 px-2 py-1 rounded text-xs text-center font-mono bg-white border border-[#E5E5E2] text-[#111111] focus:border-[#111111] focus:outline-none"
+                  className="w-16 px-2 py-1 rounded-md text-xs text-center font-mono bg-white border border-[#E5E5E2] text-[#111111] focus:border-[#111111] focus:outline-none"
                 />
               </div>
             </div>
-            <p className="text-[10px] mb-2 text-[#737373]">{t('timeframesDesc')}</p>
+            <p className="text-xs mb-2.5 text-[#737373]">{t('timeframesDesc')}</p>
 
             {/* Timeframe Grid */}
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               {(['scalp', 'intraday', 'swing', 'position'] as const).map((category) => {
                 const categoryTfs = allTimeframes.filter((tf) => tf.category === category)
                 return (
                   <div key={category} className="flex items-center gap-2">
-                    <span className="text-[10px] w-10 flex-shrink-0 font-medium" style={{ color: categoryColors[category] }}>
+                    <span className="text-xs w-12 flex-shrink-0 font-medium text-[#737373]">
                       {t(category)}
                     </span>
-                    <div className="flex flex-wrap gap-1">
+                    <div className="flex flex-wrap gap-1.5">
                       {categoryTfs.map((tf) => {
                         const isSelected = selectedTimeframes.includes(tf.value)
                         const isPrimary = config.klines.primary_timeframe === tf.value
                         return (
                           <button
                             key={tf.value}
+                            type="button"
                             onClick={() => toggleTimeframe(tf.value)}
                             onDoubleClick={() => setPrimaryTimeframe(tf.value)}
                             disabled={disabled}
-                            className={`px-2 py-1 rounded text-xs font-medium transition-all ${
-                              isSelected ? '' : 'opacity-60 hover:opacity-100 bg-white'
+                            className={`px-2.5 py-1 rounded-md text-xs font-mono font-medium border transition-colors ${
+                              isPrimary
+                                ? 'bg-[#111111] text-white border-[#111111]'
+                                : isSelected
+                                  ? 'bg-[#F5F5F3] text-[#111111] border-[#111111]'
+                                  : 'bg-white text-[#737373] border-[#E5E5E2] hover:border-[#D4D4D0] hover:text-[#111111]'
                             }`}
-                            style={{
-                              background: isSelected ? `${categoryColors[category]}15` : '#FFFFFF',
-                              border: `1px solid ${isSelected ? categoryColors[category] : '#E5E5E2'}`,
-                              color: isSelected ? categoryColors[category] : '#737373',
-                              boxShadow: isPrimary ? `0 0 0 2px ${categoryColors[category]}` : undefined,
-                            }}
                             title={isPrimary ? `${tf.label} (Primary)` : tf.label}
                           >
                             {tf.label}
-                            {isPrimary && <span className="ml-0.5 text-[8px]">★</span>}
+                            {isPrimary && <span className="ml-1 text-[10px]">★</span>}
                           </button>
                         )
                       })}
@@ -373,18 +336,18 @@ export function IndicatorEditor({
               })}
             </div>
 
-            <div className="mt-3 pt-3 border-t border-[#E5E5E2]">
+            <div className="mt-3.5 pt-3 border-t border-[#E5E5E2]">
               <div className="flex items-center gap-2 mb-2">
-                <span className="text-[10px] font-semibold text-[#111111]">{t('perTimeframeCount')}</span>
-                <span className="text-[10px] text-[#737373]">{t('perTimeframeCountDesc')}</span>
+                <span className="text-xs font-semibold text-[#111111]">{t('perTimeframeCount')}</span>
+                <span className="text-xs text-[#737373]">{t('perTimeframeCountDesc')}</span>
               </div>
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-3 gap-2">
                 {selectedTimeframes.map((tf) => (
                   <div
                     key={tf}
-                    className="flex items-center justify-between gap-1 px-2 py-1 rounded bg-[#FAFAF9] border border-[#E5E5E2]"
+                    className="flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-md bg-[#FAFAF9] border border-[#E5E5E2]"
                   >
-                    <span className="text-[10px] font-medium text-[#525252]">{tf}</span>
+                    <span className="text-xs font-mono font-medium text-[#525252]">{tf}</span>
                     <input
                       type="number"
                       value={config.klines.counts_by_timeframe?.[tf] ?? ''}
@@ -403,7 +366,7 @@ export function IndicatorEditor({
                       disabled={disabled}
                       min={10}
                       max={200}
-                      className="w-12 px-1 py-0.5 rounded text-[10px] text-center font-mono bg-white border border-[#E5E5E2] text-[#111111] focus:border-[#111111] focus:outline-none"
+                      className="w-12 px-1 py-0.5 rounded text-xs font-mono text-center bg-white border border-[#E5E5E2] text-[#111111] focus:border-[#111111] focus:outline-none"
                     />
                   </div>
                 ))}
@@ -423,57 +386,66 @@ export function IndicatorEditor({
           <span className="text-xs text-[#737373]">- {t('technicalIndicatorsDesc')}</span>
         </div>
 
-        <div className="p-3">
+        <div className="p-3.5">
           {/* Tip */}
-          <div className="flex items-start gap-2 mb-3 p-2 rounded bg-[#F0FDF4] border border-[#BBF7D0]">
-            <Info className="w-3.5 h-3.5 mt-0.5 flex-shrink-0 text-[#15803D]" />
-            <p className="text-[10px] text-[#15803D]">{t('aiCanCalculate')}</p>
+          <div className="flex items-start gap-2 mb-3 p-2.5 rounded-md bg-[#FAFAF9] border border-[#E5E5E2]">
+            <Info className="w-3.5 h-3.5 mt-0.5 flex-shrink-0 text-[#525252]" />
+            <p className="text-xs text-[#525252]">{t('aiCanCalculate')}</p>
           </div>
 
           {/* Indicator Grid */}
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2.5">
             {[
-              { key: 'enable_ema', label: 'ema', desc: 'emaDesc', color: '#2563EB', params: '20, 50' },
-              { key: 'enable_macd', label: 'macd', desc: 'macdDesc', color: '#8B5CF6', params: '12, 26, 9' },
-              { key: 'enable_rsi', label: 'rsi', desc: 'rsiDesc', color: '#DC2626', params: '7, 14' },
-              { key: 'enable_atr', label: 'atr', desc: 'atrDesc', color: '#0284C7', params: '14' },
-              { key: 'enable_boll', label: 'boll', desc: 'bollDesc', color: '#DB2777', params: '20, 2.0' },
-              { key: 'enable_order_flow', label: 'orderFlow', desc: 'orderFlowDesc', color: '#F59E0B', params: '1h, 15m' },
-            ].map(({ key, label, desc, color, params }) => (
-              <div
-                key={key}
-                className="p-2.5 rounded-lg transition-all"
-                style={{
-                  background: config[key as keyof IndicatorConfig] ? `${color}08` : '#FFFFFF',
-                  border: `1px solid ${config[key as keyof IndicatorConfig] ? `${color}40` : '#E5E5E2'}`,
-                }}
-              >
-                <div className="flex items-center justify-between mb-1.5">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: color }} />
-                    <span className="text-xs font-semibold text-[#111111] truncate">{t(label)}</span>
-                    <span className="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#FAFAF9] text-[#737373] border border-[#E5E5E2] flex-shrink-0">
-                      <Lock className="w-2.5 h-2.5" />
-                      {params}
-                    </span>
+              { key: 'enable_ema', label: 'ema', desc: 'emaDesc', fixedPeriods: '20, 50' },
+              { key: 'enable_macd', label: 'macd', desc: 'macdDesc', fixedPeriods: '12, 26, 9' },
+              { key: 'enable_rsi', label: 'rsi', desc: 'rsiDesc', fixedPeriods: '7, 14' },
+              { key: 'enable_atr', label: 'atr', desc: 'atrDesc', fixedPeriods: '14' },
+              { key: 'enable_boll', label: 'boll', desc: 'bollDesc', fixedPeriods: '20, 2' },
+              { key: 'enable_order_flow', label: 'orderFlow', desc: 'orderFlowDesc' },
+            ].map(({ key, label, desc, fixedPeriods }) => {
+              const enabled = Boolean(config[key as keyof IndicatorConfig])
+              return (
+                <div
+                  key={key}
+                  className={`p-3 rounded-lg border transition-colors ${
+                    enabled
+                      ? 'bg-[#FAFAF9] border-[#111111]'
+                      : 'bg-white border-[#E5E5E2]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1">
+                    <div className="flex items-center gap-2">
+                      <div className={`w-2 h-2 rounded-full ${enabled ? 'bg-[#111111]' : 'bg-[#D4D4D0]'}`} />
+                      <span className="text-xs font-semibold text-[#111111]">{t(label)}</span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={enabled}
+                      onChange={(e) => !disabled && onChange({ ...config, [key]: e.target.checked })}
+                      disabled={disabled}
+                      className="w-4 h-4 rounded accent-[#111111] cursor-pointer"
+                    />
                   </div>
-                  <input
-                    type="checkbox"
-                    checked={config[key as keyof IndicatorConfig] as boolean || false}
-                    onChange={(e) => !disabled && onChange({ ...config, [key]: e.target.checked })}
-                    disabled={disabled}
-                    className="w-4 h-4 rounded accent-[#111111] flex-shrink-0 ml-2"
-                  />
+                  <p className="text-xs mb-1.5 text-[#737373]">{t(desc)}</p>
+                  {fixedPeriods && enabled && (
+                    <div className="flex items-center justify-between gap-1.5 px-2 py-1 rounded text-[11px] bg-white border border-[#E5E5E2] text-[#525252]">
+                      <span className="inline-flex items-center gap-1 text-[#737373]">
+                        <Lock className="w-2.5 h-2.5" />
+                        {pickLang(language, { zh: '固定周期', en: 'Fixed', ja: '固定期間', ko: '고정 주기' })}
+                      </span>
+                      <span className="font-mono font-semibold text-[#111111]">{fixedPeriods}</span>
+                    </div>
+                  )}
                 </div>
-                <p className="text-[10px] text-[#737373] leading-relaxed">{t(desc)}</p>
-              </div>
-            ))}
+              )
+            })}
           </div>
+
         </div>
       </div>
 
       {/* ============================================ */}
-      {/* Section 3: Market Sentiment                 */}
+      {/* Section 3: Market Sentiment & Benchmark     */}
       {/* ============================================ */}
       <div className="rounded-lg overflow-hidden bg-white border border-[#E5E5E2]">
         <div className="px-4 py-2.5 flex items-center gap-2 bg-[#FAFAF9] border-b border-[#E5E5E2]">
@@ -482,39 +454,63 @@ export function IndicatorEditor({
           <span className="text-xs text-[#737373]">- {t('marketSentimentDesc')}</span>
         </div>
 
-        <div className="p-3">
-          <div className="grid grid-cols-2 gap-2">
+        <div className="p-3.5 space-y-2.5">
+          {/* BTC Benchmark */}
+          <div
+            className={`p-3 rounded-lg border transition-colors ${
+              config.enable_btc_benchmark !== false
+                ? 'bg-[#FAFAF9] border-[#111111]'
+                : 'bg-white border-[#E5E5E2]'
+            }`}
+          >
+            <div className="flex items-center justify-between mb-1">
+              <div className="flex items-center gap-2">
+                <div className={`w-2 h-2 rounded-full ${config.enable_btc_benchmark !== false ? 'bg-[#111111]' : 'bg-[#D4D4D0]'}`} />
+                <span className="text-xs font-semibold text-[#111111]">{t('btcBenchmark')}</span>
+                <span className="text-[11px] px-1.5 py-0.5 rounded font-mono font-medium bg-[#F5F5F3] text-[#525252] border border-[#E5E5E2]">
+                  BTC Benchmark
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                checked={config.enable_btc_benchmark !== false}
+                onChange={(e) => !disabled && onChange({ ...config, enable_btc_benchmark: e.target.checked })}
+                disabled={disabled}
+                className="w-4 h-4 rounded accent-[#111111] cursor-pointer"
+              />
+            </div>
+            <p className="text-xs text-[#737373]">{t('btcBenchmarkDesc')}</p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
             {[
-              { key: 'enable_oi', label: 'oi', desc: 'oiDesc', color: '#059669', defaultOn: false },
-              { key: 'enable_funding_rate', label: 'fundingRate', desc: 'fundingRateDesc', color: '#D97706', defaultOn: false },
-              { key: 'enable_macro_risk', label: 'macroRisk', desc: 'macroRiskDesc', color: '#2563EB', defaultOn: true },
-              { key: 'enable_deribit_options', label: 'deribitOptions', desc: 'deribitOptionsDesc', color: '#7C3AED', defaultOn: true },
-            ].map(({ key, label, desc, color, defaultOn }) => {
-              const rawVal = config[key as keyof IndicatorConfig] as boolean | undefined
-              const isChecked = defaultOn ? rawVal !== false : Boolean(rawVal)
+              { key: 'enable_oi', label: 'oi', desc: 'oiDesc' },
+              { key: 'enable_funding_rate', label: 'fundingRate', desc: 'fundingRateDesc' },
+            ].map(({ key, label, desc }) => {
+              const enabled = Boolean(config[key as keyof IndicatorConfig])
               return (
                 <div
                   key={key}
-                  className="p-2.5 rounded-lg transition-all"
-                  style={{
-                    background: isChecked ? `${color}08` : '#FFFFFF',
-                    border: `1px solid ${isChecked ? `${color}40` : '#E5E5E2'}`,
-                  }}
+                  className={`p-3 rounded-lg border transition-colors ${
+                    enabled
+                      ? 'bg-[#FAFAF9] border-[#111111]'
+                      : 'bg-white border-[#E5E5E2]'
+                  }`}
                 >
                   <div className="flex items-center justify-between mb-1">
                     <div className="flex items-center gap-2">
-                      <div className="w-2 h-2 rounded-full" style={{ background: color }} />
+                      <div className={`w-2 h-2 rounded-full ${enabled ? 'bg-[#111111]' : 'bg-[#D4D4D0]'}`} />
                       <span className="text-xs font-semibold text-[#111111]">{t(label)}</span>
                     </div>
                     <input
                       type="checkbox"
-                      checked={isChecked}
+                      checked={enabled}
                       onChange={(e) => !disabled && onChange({ ...config, [key]: e.target.checked })}
                       disabled={disabled}
-                      className="w-4 h-4 rounded accent-[#111111]"
+                      className="w-4 h-4 rounded accent-[#111111] cursor-pointer"
                     />
                   </div>
-                  <p className="text-[10px] text-[#737373]">{t(desc)}</p>
+                  <p className="text-xs text-[#737373]">{t(desc)}</p>
                 </div>
               )
             })}

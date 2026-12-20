@@ -35,6 +35,7 @@ interface FormState {
   is_cross_margin: boolean
   show_in_competition: boolean
   scan_interval_minutes: number
+  idle_scan_interval_minutes: number
   initial_balance?: number
 }
 
@@ -67,6 +68,7 @@ export function TraderConfigModal({
     is_cross_margin: true,
     show_in_competition: true,
     scan_interval_minutes: 3,
+    idle_scan_interval_minutes: 15,
   })
   const [isSaving, setIsSaving] = useState(false)
   const [strategies, setStrategies] = useState<Strategy[]>([])
@@ -102,6 +104,7 @@ export function TraderConfigModal({
         strategy_id: traderData.strategy_id || '',
         fallback_ai_model: traderData.fallback_ai_model || '',
         show_in_competition: traderData.show_in_competition ?? true,
+        idle_scan_interval_minutes: traderData.idle_scan_interval_minutes ?? 15,
       })
     } else if (!isEditMode) {
       setFormData({
@@ -113,6 +116,7 @@ export function TraderConfigModal({
         is_cross_margin: true,
         show_in_competition: true,
         scan_interval_minutes: 3,
+        idle_scan_interval_minutes: 15,
       })
     }
   }, [traderData, isEditMode, availableModels, availableExchanges])
@@ -168,6 +172,7 @@ export function TraderConfigModal({
         is_cross_margin: formData.is_cross_margin,
         show_in_competition: formData.show_in_competition,
         scan_interval_minutes: formData.scan_interval_minutes,
+        idle_scan_interval_minutes: formData.idle_scan_interval_minutes,
       }
 
       // 只在编辑模式时包含initial_balance
@@ -441,7 +446,7 @@ export function TraderConfigModal({
               <span className="flex items-center justify-center w-6 h-6 rounded-full bg-[#111111] text-white text-xs font-mono">3</span> {t('tradingParams', language)}
             </h3>
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="text-sm font-medium text-slate-700 block mb-2">
                     {t('marginMode', language)}
@@ -450,7 +455,7 @@ export function TraderConfigModal({
                     <button
                       type="button"
                       onClick={() => handleInputChange('is_cross_margin', true)}
-                      className={`flex-1 px-3 py-2 rounded text-sm font-medium transition-colors ${
+                      className={`flex-1 min-w-0 px-2 py-2 rounded text-sm font-medium transition-colors ${
                         formData.is_cross_margin
                           ? 'bg-[#111111] text-white'
                           : 'bg-white text-[#525252] border border-[#E5E5E2] hover:bg-[#FAFAF9]'
@@ -463,7 +468,7 @@ export function TraderConfigModal({
                       onClick={() =>
                         handleInputChange('is_cross_margin', false)
                       }
-                      className={`flex-1 px-3 py-2 rounded text-sm font-medium transition-colors ${
+                      className={`flex-1 min-w-0 px-2 py-2 rounded text-sm font-medium transition-colors ${
                         !formData.is_cross_margin
                           ? 'bg-[#111111] text-white'
                           : 'bg-white text-[#525252] border border-[#E5E5E2] hover:bg-[#FAFAF9]'
@@ -475,26 +480,56 @@ export function TraderConfigModal({
                 </div>
                 <div>
                   <label className="text-sm font-medium text-slate-700 block mb-2">
-                    {t('aiScanInterval', language)}
+                    {t('scanIntervalGroup', language)}
                   </label>
-                  <input
-                    type="number"
-                    value={formData.scan_interval_minutes}
-                    onChange={(e) => {
-                      const parsedValue = Number(e.target.value)
-                      const safeValue = Number.isFinite(parsedValue)
-                        ? Math.max(3, parsedValue)
-                        : 3
-                      handleInputChange('scan_interval_minutes', safeValue)
-                    }}
-                    className="w-full px-3 py-2 bg-white border border-[#E5E5E2] rounded-md text-[#111111] focus:border-[#111111] focus:outline-none"
-                    min="3"
-                    max="60"
-                    step="1"
-                  />
-                  <p className="text-xs text-slate-500 mt-1">
-                    {t('scanIntervalRecommend', language)}
-                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-sm text-slate-700 whitespace-nowrap shrink-0">
+                        {t('intervalPosition', language)}
+                      </span>
+                      <input
+                        type="number"
+                        value={formData.scan_interval_minutes}
+                        onChange={(e) => {
+                          const parsedValue = Number(e.target.value)
+                          const safeValue = Number.isFinite(parsedValue)
+                            ? Math.max(3, parsedValue)
+                            : 3
+                          handleInputChange('scan_interval_minutes', safeValue)
+                        }}
+                        className="flex-1 min-w-0 w-full px-2 py-2 bg-white border border-[#E5E5E2] rounded-md text-[#111111] focus:border-[#111111] focus:outline-none"
+                        min="3"
+                        max="60"
+                        step="1"
+                      />
+                      <span className="text-sm text-slate-500 whitespace-nowrap shrink-0">
+                        {t('minutesUnit', language)}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-sm text-slate-700 whitespace-nowrap shrink-0">
+                        {t('intervalFlat', language)}
+                      </span>
+                      <input
+                        type="number"
+                        value={formData.idle_scan_interval_minutes}
+                        onChange={(e) => {
+                          const parsedValue = Number(e.target.value)
+                          const safeValue = Number.isFinite(parsedValue)
+                            ? Math.max(1, parsedValue)
+                            : 15
+                          handleInputChange('idle_scan_interval_minutes', safeValue)
+                        }}
+                        className="flex-1 min-w-0 w-full px-2 py-2 bg-white border border-[#E5E5E2] rounded-md text-[#111111] focus:border-[#111111] focus:outline-none"
+                        min="1"
+                        max="120"
+                        step="1"
+                      />
+                      <span className="text-sm text-slate-500 whitespace-nowrap shrink-0">
+                        {t('minutesUnit', language)}
+                      </span>
+                    </div>
+                  </div>
                 </div>
               </div>
 

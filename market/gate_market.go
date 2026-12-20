@@ -7,188 +7,163 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
-	"bunnytrade/logger"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 )
 
-const (
-	gateFuturesBaseURL = "https://api.gateio.ws/api/v4/futures/usdt"
-	gateMaxKlineLimit  = 1000
+const gatePublicBaseURL = "https://api.gateio.ws/api/v4/futures/usdt"
+
+var (
+	errGateSymbolNotListed      = errors.New("symbol not listed on gate")
+	errGateUnsupportedInterval  = errors.New("interval not supported by gate")
+	gateUnlistedCache           sync.Map // symbol -> time.Time
+	gateHTTPClient              = &http.Client{Timeout: 15 * time.Second}
+	gateSupportedKlineIntervals = map[string]bool{
+		"1m": true, "5m": true, "15m": true, "30m": true,
+		"1h": true, "4h": true, "8h": true, "1d": true,
+	}
 )
 
-var errGateSymbolNotListed = errors.New("symbol not listed on gate")
-
-var gateUnlistedCache sync.Map // map[string]time.Time
-
-var gateHTTPClient = &http.Client{Timeout: 15 * time.Second}
-
 func isGateUnlisted(symbol string) bool {
-	ts, ok := gateUnlistedCache.Load(symbol)
+	v, ok := gateUnlistedCache.Load(symbol)
 	if !ok {
 		return false
 	}
-	return time.Since(ts.(time.Time)) < unlistedSymbolTTL
+	return time.Since(v.(time.Time)) < unlistedSymbolTTL
 }
 
 func markGateUnlisted(symbol string) {
 	gateUnlistedCache.Store(symbol, time.Now())
 }
 
-// toGateContract converts normalized symbol (e.g. "BTCUSDT") to Gate contract format ("BTC_USDT").
+// toGateContract converts "BTCUSDT" -> "BTC_USDT".
 func toGateContract(symbol string) string {
-	norm := Normalize(symbol)
-	if strings.Contains(norm, "_") {
-		return norm
+	s := strings.ToUpper(strings.TrimSpace(symbol))
+	if strings.Contains(s, "_") {
+		return s
 	}
-	base := strings.TrimSuffix(norm, "USDT")
-	return base + "_USDT"
+	if strings.HasSuffix(s, "USDT") {
+		base := strings.TrimSuffix(s, "USDT")
+		return base + "_USDT"
+	}
+	return s + "_USDT"
 }
 
-// toGateInterval maps standard timeframe strings to Gate futures intervals and duration in ms.
-// Gate futures supports 1m, 5m, 15m, 30m, 1h, 4h, 8h, 1d (not 3m, 2h, 6h, 12h).
-func toGateInterval(interval string) (string, int64, error) {
-	switch strings.ToLower(strings.TrimSpace(interval)) {
-	case "1m":
-		return "1m", 60 * 1000, nil
-	case "5m":
-		return "5m", 5 * 60 * 1000, nil
-	case "15m":
-		return "15m", 15 * 60 * 1000, nil
-	case "30m":
-		return "30m", 30 * 60 * 1000, nil
-	case "1h":
-		return "1h", 60 * 60 * 1000, nil
-	case "4h":
-		return "4h", 4 * 60 * 60 * 1000, nil
-	case "8h":
-		return "8h", 8 * 60 * 60 * 1000, nil
-	case "1d":
-		return "1d", 24 * 60 * 60 * 1000, nil
-	default:
-		return "", 0, fmt.Errorf("unsupported Gate kline interval: %s", interval)
-	}
-}
-
-func gateGetJSON(rawURL string, out interface{}) error {
+func gateDoGET(path string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, gatePublicBaseURL+path, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
-
 	resp, err := gateHTTPClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("gate request failed: %w", err)
+		return nil, fmt.Errorf("gate request failed: %w", err)
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
-		return fmt.Errorf("gate response read failed: %w", err)
+		return nil, fmt.Errorf("gate response read failed: %w", err)
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		var apiErr struct {
+		var errBody struct {
 			Label   string `json:"label"`
 			Message string `json:"message"`
 		}
-		if json.Unmarshal(body, &apiErr) == nil && apiErr.Label == "CONTRACT_NOT_FOUND" {
-			return fmt.Errorf("%w: %s", errGateSymbolNotListed, apiErr.Message)
+		if json.Unmarshal(body, &errBody) == nil && errBody.Label == "CONTRACT_NOT_FOUND" {
+			return nil, fmt.Errorf("%w: %s", errGateSymbolNotListed, errBody.Message)
 		}
-		return fmt.Errorf("gate HTTP %d", resp.StatusCode)
+		return nil, fmt.Errorf("gate HTTP %d", resp.StatusCode)
 	}
-
-	if err := json.Unmarshal(body, out); err != nil {
-		return fmt.Errorf("gate JSON decode failed: %w", err)
-	}
-	return nil
+	return body, nil
 }
 
-type gateCandlestickRow struct {
-	T   int64   `json:"t"`
-	V   float64 `json:"v"`
-	O   string  `json:"o"`
-	H   string  `json:"h"`
-	L   string  `json:"l"`
-	C   string  `json:"c"`
-	Sum string  `json:"sum"`
-}
-
-// getKlinesFromGate fetches USDT perpetual candlesticks from Gate public API in chronological order.
+// getKlinesFromGate fetches futures candlesticks from Gate public API in ascending chronological order.
 func getKlinesFromGate(symbol, interval string, limit int) ([]Kline, error) {
-	iv, intervalMs, err := toGateInterval(interval)
-	if err != nil {
-		return nil, err
+	symbol = Normalize(symbol)
+	tf := strings.ToLower(strings.TrimSpace(interval))
+	if !gateSupportedKlineIntervals[tf] {
+		return nil, fmt.Errorf("%w: %s", errGateUnsupportedInterval, interval)
 	}
-	if limit <= 0 || limit > gateMaxKlineLimit {
-		limit = gateMaxKlineLimit
+	if isGateUnlisted(symbol) {
+		return nil, errGateSymbolNotListed
+	}
+	if limit <= 0 || limit > 2000 {
+		limit = 200
 	}
 
 	contract := toGateContract(symbol)
-	reqURL := fmt.Sprintf("%s/candlesticks?contract=%s&interval=%s&limit=%d",
-		gateFuturesBaseURL, url.QueryEscape(contract), url.QueryEscape(iv), limit)
-
-	var rows []gateCandlestickRow
-	if err := gateGetJSON(reqURL, &rows); err != nil {
+	path := fmt.Sprintf("/candlesticks?contract=%s&interval=%s&limit=%d", contract, tf, limit)
+	body, err := gateDoGET(path)
+	if err != nil {
+		if errors.Is(err, errGateSymbolNotListed) {
+			markGateUnlisted(symbol)
+		}
 		return nil, err
 	}
+
+	var rows []struct {
+		T   int64  `json:"t"`   // Unix seconds
+		O   string `json:"o"`
+		H   string `json:"h"`
+		L   string `json:"l"`
+		C   string `json:"c"`
+		V   int64  `json:"v"`   // Contract count
+		Sum string `json:"sum"` // Quote volume (USDT)
+	}
+	if err := json.Unmarshal(body, &rows); err != nil {
+		return nil, fmt.Errorf("gate candlesticks decode failed: %w", err)
+	}
 	if len(rows) == 0 {
-		return nil, errors.New("gate returned an empty kline list")
+		return nil, errors.New("gate returned empty candlesticks")
 	}
 
-	return parseGateCandles(rows, intervalMs, symbol)
-}
-
-func parseGateCandles(rows []gateCandlestickRow, intervalMs int64, symbol string) ([]Kline, error) {
-	klines := make([]Kline, 0, len(rows))
-	skipped := 0
-
-	// Ensure chronological order (Gate candlesticks are oldest-first, guard against reversed payloads).
-	reverse := len(rows) >= 2 && rows[0].T > rows[len(rows)-1].T
-	for idx := 0; idx < len(rows); idx++ {
-		i := idx
-		if reverse {
-			i = len(rows) - 1 - idx
+	// Defensive check for ascending order
+	if len(rows) > 1 && rows[0].T > rows[len(rows)-1].T {
+		for i, j := 0, len(rows)-1; i < j; i, j = i+1, j-1 {
+			rows[i], rows[j] = rows[j], rows[i]
 		}
-		row := rows[i]
-		open, err1 := strconv.ParseFloat(row.O, 64)
-		high, err2 := strconv.ParseFloat(row.H, 64)
-		low, err3 := strconv.ParseFloat(row.L, 64)
-		closePx, err4 := strconv.ParseFloat(row.C, 64)
+	}
+
+	dur, err := TFDuration(tf)
+	if err != nil {
+		dur = 15 * time.Minute
+	}
+	intervalMs := dur.Milliseconds()
+
+	klines := make([]Kline, 0, len(rows))
+	for _, r := range rows {
+		openPrice, err1 := strconv.ParseFloat(r.O, 64)
+		highPrice, err2 := strconv.ParseFloat(r.H, 64)
+		lowPrice, err3 := strconv.ParseFloat(r.L, 64)
+		closePrice, err4 := strconv.ParseFloat(r.C, 64)
+		quoteVol, _ := strconv.ParseFloat(r.Sum, 64)
 		if err1 != nil || err2 != nil || err3 != nil || err4 != nil {
-			skipped++
 			continue
 		}
-
-		quoteVol, _ := strconv.ParseFloat(row.Sum, 64)
-		baseVol := row.V
-		if quoteVol > 0 && closePx > 0 {
-			baseVol = quoteVol / closePx
+		volBase := float64(r.V)
+		if quoteVol > 0 && closePrice > 0 {
+			volBase = quoteVol / closePrice
 		}
-		openTimeMs := row.T * 1000
+		openTime := r.T * 1000
 		klines = append(klines, Kline{
-			OpenTime:    openTimeMs,
-			Open:        open,
-			High:        high,
-			Low:         low,
-			Close:       closePx,
-			Volume:      baseVol,
-			CloseTime:   openTimeMs + intervalMs - 1,
+			OpenTime:    openTime,
+			Open:        openPrice,
+			High:        highPrice,
+			Low:         lowPrice,
+			Close:       closePrice,
+			Volume:      volBase,
+			CloseTime:   openTime + intervalMs - 1,
 			QuoteVolume: quoteVol,
 		})
 	}
-
-	if skipped > 0 {
-		logger.Warnf("⚠️ Gate kline parse skipped %d invalid rows for %s", skipped, symbol)
-	}
 	if len(klines) == 0 {
-		return nil, errors.New("gate kline list is unparseable")
+		return nil, errors.New("gate candlestick list is unparseable")
 	}
 	return klines, nil
 }
@@ -200,78 +175,60 @@ type gateContractDetail struct {
 	QuantoMultiplier string `json:"quanto_multiplier"`
 }
 
-func fetchGateContractDetail(symbol string) (*gateContractDetail, error) {
-	contract := toGateContract(symbol)
-	reqURL := fmt.Sprintf("%s/contracts/%s", gateFuturesBaseURL, url.QueryEscape(contract))
-
-	var detail gateContractDetail
-	if err := gateGetJSON(reqURL, &detail); err != nil {
+func fetchGateContractDetail(contract string) (*gateContractDetail, error) {
+	body, err := gateDoGET("/contracts/" + contract)
+	if err != nil {
 		return nil, err
+	}
+	var detail gateContractDetail
+	if err := json.Unmarshal(body, &detail); err != nil {
+		return nil, fmt.Errorf("gate contract decode failed: %w", err)
 	}
 	return &detail, nil
 }
 
-// fetchCurrentFundingRateGate fetches current funding rate and next settlement ms from Gate.
-func fetchCurrentFundingRateGate(symbol string) (float64, int64, error) {
-	detail, err := fetchGateContractDetail(symbol)
-	if err != nil {
-		return 0, 0, err
-	}
-	rate, err := strconv.ParseFloat(detail.FundingRate, 64)
-	if err != nil {
-		return 0, 0, err
-	}
-	return rate, detail.FundingNextApply * 1000, nil
-}
-
-// fetchFundingHistoryGate derives 7d/30d funding statistics from Gate funding_rate history.
-func fetchFundingHistoryGate(symbol string, current float64, nextFundingMs int64) *FundingStats {
+func getGateFundingRate(symbol string) (float64, *FundingStats, error) {
+	symbol = Normalize(symbol)
 	contract := toGateContract(symbol)
-	reqURL := fmt.Sprintf("%s/funding_rate?contract=%s&limit=%d",
-		gateFuturesBaseURL, url.QueryEscape(contract), fundingHistoryLimit)
 
-	var rows []struct {
+	detail, err := fetchGateContractDetail(contract)
+	if err != nil {
+		return 0, nil, err
+	}
+	rate, _ := strconv.ParseFloat(detail.FundingRate, 64)
+	nextFundingMs := detail.FundingNextApply * 1000
+
+	histBody, err := gateDoGET(fmt.Sprintf("/funding_rate?contract=%s&limit=%d", contract, fundingHistoryLimit))
+	if err != nil {
+		return rate, &FundingStats{NextFundingMs: nextFundingMs}, nil
+	}
+	var histRows []struct {
 		T int64  `json:"t"`
 		R string `json:"r"`
 	}
-	if err := gateGetJSON(reqURL, &rows); err != nil || len(rows) == 0 {
-		return nil
+	if err := json.Unmarshal(histBody, &histRows); err != nil {
+		return rate, &FundingStats{NextFundingMs: nextFundingMs}, nil
+	}
+	if len(histRows) > 1 && histRows[0].T > histRows[len(histRows)-1].T {
+		for i, j := 0, len(histRows)-1; i < j; i, j = i+1, j-1 {
+			histRows[i], histRows[j] = histRows[j], histRows[i]
+		}
 	}
 
-	reverse := len(rows) >= 2 && rows[0].T > rows[len(rows)-1].T
-	rates := make([]float64, 0, len(rows))
-	for idx := 0; idx < len(rows); idx++ {
-		i := idx
-		if reverse {
-			i = len(rows) - 1 - idx
-		}
-		if v, err := strconv.ParseFloat(rows[i].R, 64); err == nil {
+	rates := make([]float64, 0, len(histRows))
+	for _, row := range histRows {
+		if v, err := strconv.ParseFloat(row.R, 64); err == nil {
 			rates = append(rates, v)
 		}
 	}
-
-	stats := &FundingStats{NextFundingMs: nextFundingMs}
-	if len(rates) >= fundingMinSamples7d {
-		start := len(rates) - fundingSamples7d
-		if start < 0 {
-			start = 0
-		}
-		window := rates[start:]
-		stats.Avg7d = meanOf(window)
-		stats.Pct7d = percentileOf(window, current)
-		stats.Samples7d = len(window)
-	}
-	if len(rates) >= fundingMinSamples30d {
-		stats.Pct30d = percentileOf(rates, current)
-		stats.Samples30d = len(rates)
-	}
-	return stats
+	return rate, buildFundingStats(rates, rate, nextFundingMs), nil
 }
 
-// getOpenInterestDataGate fetches current USDT perpetual OI (in base asset units)
-// and best-effort 15m OI percentage changes from Gate contract_stats.
-func getOpenInterestDataGate(symbol string) (*OIData, error) {
-	detail, err := fetchGateContractDetail(symbol)
+func getGateOpenInterestData(symbol string) (*OIData, error) {
+	symbol = Normalize(symbol)
+	contract := toGateContract(symbol)
+
+	detail, err := fetchGateContractDetail(contract)
 	if err != nil {
 		return nil, err
 	}
@@ -279,39 +236,41 @@ func getOpenInterestDataGate(symbol string) (*OIData, error) {
 	if qm <= 0 {
 		qm = 1.0
 	}
-	latestBase := float64(detail.PositionSize) * qm
-	if latestBase <= 0 {
-		return nil, fmt.Errorf("invalid gate open interest for %s", symbol)
+	latestOI := float64(detail.PositionSize) * qm
+	if latestOI <= 0 {
+		return nil, fmt.Errorf("gate open interest zero for %s", contract)
 	}
 
-	oi := &OIData{Latest: latestBase}
+	oi := &OIData{Latest: latestOI}
 
-	contract := toGateContract(symbol)
-	statsURL := fmt.Sprintf("%s/contract_stats?contract=%s&interval=15m&limit=%d",
-		gateFuturesBaseURL, url.QueryEscape(contract), oiBucketLimit)
-	var statsRows []struct {
+	histBody, err := gateDoGET(fmt.Sprintf("/contract_stats?contract=%s&interval=15m&limit=%d", contract, oiBucketLimit))
+	if err != nil {
+		return oi, nil
+	}
+	var histRows []struct {
 		Time         int64   `json:"time"`
 		OpenInterest float64 `json:"open_interest"`
 	}
-	if err := gateGetJSON(statsURL, &statsRows); err == nil && len(statsRows) >= 2 {
-		reverse := statsRows[0].Time > statsRows[len(statsRows)-1].Time
-		values := make([]float64, 0, len(statsRows))
-		for idx := 0; idx < len(statsRows); idx++ {
-			i := idx
-			if reverse {
-				i = len(statsRows) - 1 - idx
-			}
-			if statsRows[i].OpenInterest > 0 {
-				values = append(values, statsRows[i].OpenInterest)
-			}
-		}
-		if len(values) >= 2 {
-			oi.Change1hPct = oiChangeAgo(values, 1)
-			oi.Change4hPct = oiChangeAgo(values, 4)
-			oi.Change24hPct = oiChangeAgo(values, 24)
-			oi.Samples = len(values)
+	if err := json.Unmarshal(histBody, &histRows); err != nil || len(histRows) < 2 {
+		return oi, nil
+	}
+	if histRows[0].Time > histRows[len(histRows)-1].Time {
+		for i, j := 0, len(histRows)-1; i < j; i, j = i+1, j-1 {
+			histRows[i], histRows[j] = histRows[j], histRows[i]
 		}
 	}
 
+	values := make([]float64, 0, len(histRows))
+	for _, row := range histRows {
+		if row.OpenInterest > 0 {
+			values = append(values, row.OpenInterest)
+		}
+	}
+	if len(values) >= 2 {
+		oi.Change1hPct = oiChangeAgo(values, 1)
+		oi.Change4hPct = oiChangeAgo(values, 4)
+		oi.Change24hPct = oiChangeAgo(values, 24)
+		oi.Samples = len(values)
+	}
 	return oi, nil
 }

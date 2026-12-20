@@ -125,7 +125,7 @@ export interface Exchange {
   enabled: boolean
   apiKey?: string
   secretKey?: string
-  passphrase?: string            // OKX specific
+  passphrase?: string            // OKX / Bitget specific
   testnet?: boolean
   // Hyperliquid specific
   hyperliquidWalletAddr?: string
@@ -150,6 +150,7 @@ export interface CreateTraderRequest {
   strategy_id?: string // 策略ID（新版，使用保存的策略配置）
   initial_balance?: number // 可选：创建时由后端自动获取，编辑时可手动更新
   scan_interval_minutes?: number
+  idle_scan_interval_minutes?: number // 空仓时扫描间隔（分钟）
   is_cross_margin?: boolean
   show_in_competition?: boolean // 是否在竞技场显示
   // 以下字段为向后兼容保留，新版使用策略配置
@@ -219,6 +220,7 @@ export interface TraderConfigData {
   is_cross_margin: boolean
   show_in_competition: boolean  // 是否在竞技场显示
   scan_interval_minutes: number
+  idle_scan_interval_minutes?: number // 空仓时扫描间隔（分钟）
   initial_balance: number
   is_running: boolean
   // 以下为旧版字段（向后兼容）
@@ -235,7 +237,6 @@ export interface Strategy {
   id: string;
   name: string;
   description: string;
-  is_active: boolean;
   is_default: boolean;
   is_public: boolean;           // 是否在策略市场公开
   config_visible: boolean;      // 配置参数是否公开可见
@@ -283,10 +284,12 @@ export interface StrategyConfig {
 }
 
 export interface CoinSourceConfig {
-  source_type: 'static' | 'short_pool' | 'mixed';
+  source_type: 'static' | 'short_pool' | 'mixed' | 'ai500' | 'oi_top' | 'oi_low';
   static_coins?: string[];
-  short_pool_limit?: number;
+  short_pool_limit?: number; // AI 暴露上限（后台池子不设上限；已有持仓无条件占名额）
   excluded_coins?: string[];   // 排除的币种列表
+  use_oi_low: boolean;
+  oi_low_limit?: number;
 }
 
 export interface ShortPoolCandidate {
@@ -329,8 +332,6 @@ export interface ShortPoolSnapshot {
 
 export interface IndicatorConfig {
   klines: KlineConfig;
-  // Kline presentation mode: 'full' (all fetched bars) or 'compact' (5 bars + range summary)
-  kline_mode?: 'full' | 'compact';
   // Raw OHLCV kline data - required for AI analysis
   enable_raw_klines: boolean;
   // Technical indicators (optional)
@@ -343,8 +344,7 @@ export interface IndicatorConfig {
   enable_oi: boolean;
   enable_funding_rate: boolean;
   enable_order_flow?: boolean;
-  enable_macro_risk?: boolean;
-  enable_deribit_options?: boolean;
+  enable_btc_benchmark?: boolean;
   ema_periods?: number[];
   rsi_periods?: number[];
   atr_periods?: number[];
@@ -360,6 +360,10 @@ export interface KlineConfig {
   enable_multi_timeframe: boolean;
   // 新增：支持选择多个时间周期
   selected_timeframes?: string[];
+  // 精简 K 线模式（仅保留最后 5 根 + 提取区间极值与当前分位，大幅缩减 Token）
+  compact_mode?: boolean;
+  // K 线展示风格：'full' 完整 | 'compact' 精简(5根)
+  kline_style?: 'full' | 'compact';
 }
 
 export interface ExternalDataSource {
@@ -392,9 +396,16 @@ export interface RiskControlConfig {
   // Risk Parameters
   max_margin_usage: number;        // Max margin utilization, e.g. 0.9 = 90% (CODE ENFORCED)
   min_position_size: number;       // Min position size in USDT (CODE ENFORCED)
-  reentry_cooldown_minutes?: number; // Same-direction re-entry cooldown in minutes, 0 = disabled (CODE ENFORCED)
-  min_risk_reward_ratio: number;   // Min take_profit / stop_loss ratio (AI guided)
+  min_risk_reward_ratio: number;   // Min reward/risk ratio for opens (code enforced)
   min_confidence: number;          // Min AI confidence to open position (AI guided)
+
+  // Re-entry Cooldown (CODE ENFORCED)
+  enable_reentry_cooldown?: boolean;
+  reentry_cooldown_minutes?: number;
+
+  // Minimum Hold Duration (CODE ENFORCED)
+  enable_min_hold?: boolean;
+  min_hold_minutes?: number;
 }
 
 // Position History Types

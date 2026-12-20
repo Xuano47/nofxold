@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"bunnytrade/logger"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 )
@@ -126,41 +125,26 @@ func parseBinanceErrorCode(body []byte) (int, string, bool) {
 	return apiErr.Code, apiErr.Msg, true
 }
 
-// getKlinesWithFallback routes direct K-line requests by exchange (OKX for "okx",
-// Binance otherwise) and falls back to CoinAnk for non-listed symbols or when
-// the direct exchange endpoint is unreachable.
+// getKlinesWithFallback routes to exchange-native K-lines for OKX/Gate/Binance,
+// and falls back to CoinAnk for non-listed symbols, unsupported timeframes, or transient errors.
 func getKlinesWithFallback(symbol, interval, exchange string, limit int) ([]Kline, error) {
 	symbol = Normalize(symbol)
+	ex := normalizeMarketExchange(exchange)
 
-	if strings.EqualFold(strings.TrimSpace(exchange), "okx") {
-		if !isOKXUnlisted(symbol) {
-			klines, err := getKlinesFromOKX(symbol, interval, limit)
-			if err == nil {
-				return klines, nil
-			}
-			if errors.Is(err, errOKXSymbolNotListed) {
-				markOKXUnlisted(symbol)
-				logger.Warnf("⚠️ %s not listed on OKX, using CoinAnk instead", symbol)
-			} else {
-				logger.Warnf("⚠️ OKX direct kline failed for %s (%s), falling back to CoinAnk: %v", symbol, interval, err)
-			}
+	switch ex {
+	case "okx":
+		klines, err := getKlinesFromOKX(symbol, interval, limit)
+		if err == nil {
+			return klines, nil
 		}
+		logger.Warnf("⚠️ OKX kline failed for %s (%s), falling back to CoinAnk: %v", symbol, interval, err)
 		return getKlinesFromCoinAnk(symbol, interval, exchange, limit)
-	}
-
-	if strings.EqualFold(strings.TrimSpace(exchange), "gate") {
-		if !isGateUnlisted(symbol) {
-			klines, err := getKlinesFromGate(symbol, interval, limit)
-			if err == nil {
-				return klines, nil
-			}
-			if errors.Is(err, errGateSymbolNotListed) {
-				markGateUnlisted(symbol)
-				logger.Warnf("⚠️ %s not listed on Gate, using CoinAnk instead", symbol)
-			} else {
-				logger.Warnf("⚠️ Gate direct kline failed for %s (%s), falling back to CoinAnk: %v", symbol, interval, err)
-			}
+	case "gate":
+		klines, err := getKlinesFromGate(symbol, interval, limit)
+		if err == nil {
+			return klines, nil
 		}
+		logger.Warnf("⚠️ Gate kline failed for %s (%s), falling back to CoinAnk: %v", symbol, interval, err)
 		return getKlinesFromCoinAnk(symbol, interval, exchange, limit)
 	}
 

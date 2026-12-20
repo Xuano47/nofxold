@@ -1,4 +1,4 @@
-import { Shield, AlertTriangle } from 'lucide-react'
+import { Shield, AlertTriangle, Clock } from 'lucide-react'
 import { pickLang } from '../../i18n/translations'
 import type { RiskControlConfig } from '../../types'
 
@@ -25,24 +25,16 @@ export function RiskControlEditor({
         ja: '同時に保有できる最大銘柄数',
         ko: '동시에 보유할 수 있는 최대 코인 수',
       },
-      tradingLeverage: {
-        zh: '交易杠杆（交易所杠杆）',
-        en: 'Trading Leverage (Exchange)',
-        ja: '取引レバレッジ（取引所設定）',
-        ko: '거래 레버리지 (거래소 설정)',
-      },
-      maxLeverage: {
-        zh: '交易杠杆（交易所杠杆）',
-        en: 'Trading Leverage (Exchange)',
-        ja: '取引レバレッジ（取引所設定）',
-        ko: '거래 레버리지 (거래소 설정)',
-      },
+      // Trading leverage (exchange leverage)
+      tradingLeverage: { zh: '交易杠杆（交易所杠杆）', en: 'Trading Leverage (Exchange)', ja: '取引レバレッジ（取引所設定）', ko: '거래 레버리지 (거래소)' },
+      maxLeverage: { zh: '交易杠杆（交易所杠杆）', en: 'Trading Leverage (Exchange)', ja: '取引レバレッジ（取引所設定）', ko: '거래 레버리지 (거래소)' },
       maxLeverageDesc: {
         zh: '交易所开仓使用的最大杠杆倍数',
         en: 'Max exchange leverage for opening positions',
         ja: '取引所での新規建玉に適用する最大レバレッジ倍率',
         ko: '거래소 포지션 진입 시 적용할 최대 레버리지 배율',
       },
+      // Position value ratio (risk control) - CODE ENFORCED
       positionValueRatio: {
         zh: '单币最大持仓倍数（倍净值）',
         en: 'Max Position Multiplier (x Equity)',
@@ -87,18 +79,6 @@ export function RiskControlEditor({
         ja: '証拠金使用率の上限（コードで強制執行）',
         ko: '증거금 사용률 상한 (코드에서 강제 적용)',
       },
-      reentryCooldown: {
-        zh: '同向复入冷静期（代码强制）',
-        en: 'Re-entry Cooldown (CODE ENFORCED)',
-        ja: '同方向再エントリー冷却時間（コード強制）',
-        ko: '동일 방향 재진입 쿨다운 (코드 강제)',
-      },
-      reentryCooldownDesc: {
-        zh: '平仓后同一币种同向再次开仓的冷却分钟数（默认 15，填 0 禁用）',
-        en: 'Minutes before reopening same coin & side (default 15, 0 to disable)',
-        ja: '決済後に同銘柄・同方向へ再エントリーするまでの待機分数（既定15、0で無効）',
-        ko: '청산 후 동일 코인·동일 방향 재진입 대기 시간(분) (기본 15, 0 입력 시 비활성화)',
-      },
       entryRequirements: { zh: '开仓要求', en: 'Entry Requirements', ja: 'エントリー要件', ko: '진입 요건' },
       minPositionSize: { zh: '最小开仓金额', en: 'Min Position Size', ja: '最小建玉金額', ko: '최소 진입 금액' },
       minPositionSizeDesc: {
@@ -113,6 +93,46 @@ export function RiskControlEditor({
         en: 'AI confidence threshold for entry',
         ja: 'AIエントリー確信度のしきい値',
         ko: 'AI 진입 신뢰도 임계값',
+      },
+      reentryCooldown: { zh: '平仓冷静期', en: 'Re-entry Cooldown', ja: '決済後クールダウン', ko: '청산 후 쿨다운' },
+      enableCooldown: {
+        zh: '启用平仓冷静期（代码强制）',
+        en: 'Enable Re-entry Cooldown (CODE ENFORCED)',
+        ja: '決済後クールダウンを有効化（コード強制）',
+        ko: '재진입 쿨다운 활성화 (코드 강제)',
+      },
+      enableCooldownDesc: {
+        zh: '平仓后在冷静期内全向禁止重新开仓，防止假突破插针与左右挨耳光',
+        en: 'Lock all re-entries on a closed symbol during cooldown to prevent whipsaws',
+        ja: '決済後のクールダウン期間中は同銘柄への再エントリーを全方向でロックし、ダマシ・往復ビンタを防ぎます',
+        ko: '청산 후 쿨다운 기간 동안 해당 종목의 모든 방향 재진입을 잠가 휩쏘 손실을 방지합니다',
+      },
+      cooldownDuration: { zh: '冷静期时长', en: 'Cooldown Duration', ja: 'クールダウン時間', ko: '쿨다운 시간' },
+      cooldownDurationDesc: {
+        zh: '平仓后锁定新开仓的等待分钟数（默认 15 分钟）',
+        en: 'Minutes to lock new entries after closing (default: 15 min)',
+        ja: '決済後に新規エントリーをロックする待機分数（既定: 15分）',
+        ko: '청산 후 신규 진입을 잠그는 대기 분 수 (기본: 15분)',
+      },
+      minHoldDuration: { zh: '最低持仓锁定', en: 'Minimum Hold Duration', ja: '最小保有期間ロック', ko: '최소 보유 시간 잠금' },
+      enableMinHold: {
+        zh: '启用开仓最低持仓限制（代码强制）',
+        en: 'Enable Minimum Hold Duration (CODE ENFORCED)',
+        ja: '最小保有時間制限を有効化（コード強制）',
+        ko: '최소 보유 시간 제한 활성화 (코드 강제)',
+      },
+      enableMinHoldDesc: {
+        zh: '开仓后未达到设定时间禁止平仓，防止频繁开平磨损手续费（除非触发 -3% 止损或 +8% 止盈逃生线）',
+        en: 'Prohibit closing before minimum hold time to prevent whipsaws (bypassed if price loss <= -3% or profit >= +8%)',
+        ja: 'エントリー後、設定時間に達するまで決済を禁止し手数料摩耗を防ぎます（-3%損切りまたは+8%利確エスケープ時は例外）',
+        ko: '진입 후 설정 시간 전까지 청산을 금지해 잦은 매매 수수료 손실을 방지합니다 (-3% 손절 또는 +8% 익절 예외)',
+      },
+      minHoldTime: { zh: '最低持仓时长', en: 'Minimum Hold Time', ja: '最小保有時間', ko: '최소 보유 시간' },
+      minHoldTimeDesc: {
+        zh: '开仓后强制锁定的持仓分钟数（默认 15 分钟）',
+        en: 'Minutes position must be held before closing (default: 15 min)',
+        ja: '決済可能になるまでの強制保有分数（既定: 15分）',
+        ko: '청산 전까지 강제로 유지해야 하는 보유 분 수 (기본: 15분)',
       },
     }
     const entry = translations[key]
@@ -227,7 +247,7 @@ export function RiskControlEditor({
                 <label className="block text-sm font-semibold text-[#111111]">
                   {t('maxPositionValueRatio')}
                 </label>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#F5F5F3] text-[#262626] font-semibold border border-[#D4D4D0]">
+                <span className="text-[11px] px-1.5 py-0.5 rounded bg-[#F5F5F3] text-[#262626] font-semibold border border-[#D4D4D0]">
                   {pickLang(language, {
                     zh: '代码强制',
                     en: 'CODE ENFORCED',
@@ -244,14 +264,12 @@ export function RiskControlEditor({
             <p className="text-xs mb-2.5 text-[#737373]">
               {t('maxPositionValueRatioDesc')}
               <span className="text-[#737373] ml-1">
-                (
-                {pickLang(language, {
+                ({pickLang(language, {
                   zh: `受限于当前 ${currentLeverage}x 交易杠杆，上限为 ${currentLeverage}× 净值`,
                   en: `Capped at current ${currentLeverage}x leverage`,
-                  ja: `現在の ${currentLeverage}倍 レバレッジにより上限 ${currentLeverage}× 純資産に制限`,
-                  ko: `현재 ${currentLeverage}x 레버리지로 인해 상한이 ${currentLeverage}× 순자산으로 제한됨`,
-                })}
-                )
+                  ja: `現在の取引レバレッジ ${currentLeverage}x により上限 ${currentLeverage}× 純資産に制限`,
+                  ko: `현재 거래 레버리지 ${currentLeverage}x에 따라 최대 ${currentLeverage}× 순자산으로 제한`,
+                })})
               </span>
             </p>
             <div className="flex items-center gap-2">
@@ -273,13 +291,13 @@ export function RiskControlEditor({
       {/* Risk Parameters */}
       <div>
         <div className="flex items-center gap-2 mb-3">
-          <AlertTriangle className="w-4 h-4 text-[#111111]" />
+          <AlertTriangle className="w-4 h-4 text-[#A16207]" />
           <h3 className="text-sm font-semibold text-[#111111]">
             {t('riskParameters')}
           </h3>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 gap-3">
           <div className="p-4 rounded-lg bg-white border border-[#E5E5E2]">
             <label className="block text-sm font-semibold mb-1 text-[#111111]">
               {t('minRiskReward')}
@@ -288,7 +306,7 @@ export function RiskControlEditor({
               {t('minRiskRewardDesc')}
             </p>
             <div className="flex items-center">
-              <span className="text-[#525252] font-semibold">1:</span>
+              <span className="text-[#525252] font-semibold font-mono">1:</span>
               <input
                 type="number"
                 value={config.min_risk_reward_ratio ?? 3}
@@ -323,40 +341,8 @@ export function RiskControlEditor({
                 max={100}
                 className="flex-1 accent-[#111111]"
               />
-              <span className="w-12 text-center font-mono font-bold text-[#111111]">
+              <span className="w-12 text-center font-mono font-bold text-[#111111] text-sm">
                 {Math.round((config.max_margin_usage ?? 0.9) * 100)}%
-              </span>
-            </div>
-          </div>
-
-          <div className="p-4 rounded-lg bg-white border border-[#E5E5E2]">
-            <label className="block text-sm font-semibold mb-1 text-[#111111]">
-              {t('reentryCooldown')}
-            </label>
-            <p className="text-xs mb-2 text-[#737373]">
-              {t('reentryCooldownDesc')}
-            </p>
-            <div className="flex items-center">
-              <input
-                type="number"
-                value={config.reentry_cooldown_minutes ?? 15}
-                onChange={(e) => {
-                  const val = parseInt(e.target.value)
-                  updateField('reentry_cooldown_minutes', isNaN(val) || val < 0 ? 0 : val)
-                }}
-                disabled={disabled}
-                min={0}
-                max={1440}
-                step={1}
-                className="w-20 px-3 py-2 rounded-md bg-white border border-[#E5E5E2] text-[#111111] font-mono focus:border-[#111111] focus:outline-none text-sm"
-              />
-              <span className="ml-2 text-[#737373] text-xs font-semibold">
-                {pickLang(language, {
-                  zh: '分钟 (0=关闭)',
-                  en: 'min (0=off)',
-                  ja: '分 (0=無効)',
-                  ko: '분 (0=비활성)',
-                })}
               </span>
             </div>
           </div>
@@ -392,7 +378,7 @@ export function RiskControlEditor({
                 max={1000}
                 className="w-24 px-3 py-2 rounded-md bg-white border border-[#E5E5E2] text-[#111111] font-mono focus:border-[#111111] focus:outline-none text-sm"
               />
-              <span className="ml-2 text-[#737373] text-xs font-semibold">
+              <span className="ml-2 text-[#525252] text-xs font-mono font-semibold">
                 USDT
               </span>
             </div>
@@ -417,11 +403,117 @@ export function RiskControlEditor({
                 max={100}
                 className="flex-1 accent-[#111111]"
               />
-              <span className="w-12 text-center font-mono font-bold text-[#111111]">
+              <span className="w-12 text-center font-mono font-bold text-[#111111] text-sm">
                 {config.min_confidence ?? 75}
               </span>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Re-entry Cooldown */}
+      <div>
+        <div className="flex items-center gap-2 mb-3">
+          <Clock className="w-4 h-4 text-[#111111]" />
+          <h3 className="text-sm font-semibold text-[#111111]">
+            {t('reentryCooldown')}
+          </h3>
+        </div>
+
+        <div className="p-4 rounded-lg bg-white border border-[#E5E5E2]">
+          <div className="flex items-center justify-between mb-1">
+            <div className="pr-4">
+              <label className="text-sm font-semibold text-[#111111]">
+                {t('enableCooldown')}
+              </label>
+              <p className="text-xs text-[#737373] mt-0.5">
+                {t('enableCooldownDesc')}
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              checked={config.enable_reentry_cooldown ?? true}
+              onChange={(e) => updateField('enable_reentry_cooldown', e.target.checked)}
+              disabled={disabled}
+              className="w-4 h-4 rounded accent-[#111111] cursor-pointer flex-shrink-0"
+            />
+          </div>
+
+          {(config.enable_reentry_cooldown ?? true) && (
+            <div className="mt-3 pt-3 border-t border-[#E5E5E2] flex items-center justify-between">
+              <div className="pr-4">
+                <span className="text-xs font-semibold text-[#262626]">{t('cooldownDuration')}</span>
+                <p className="text-xs text-[#737373] mt-0.5">{t('cooldownDurationDesc')}</p>
+              </div>
+              <div className="flex items-center gap-1.5 flex-shrink-0">
+                <input
+                  type="number"
+                  value={config.reentry_cooldown_minutes ?? 15}
+                  onChange={(e) =>
+                    updateField('reentry_cooldown_minutes', Math.max(1, parseInt(e.target.value) || 15))
+                  }
+                  disabled={disabled}
+                  min={1}
+                  max={120}
+                  className="w-20 px-2.5 py-1.5 rounded-md bg-white border border-[#E5E5E2] text-[#111111] focus:border-[#111111] focus:outline-none text-sm text-center font-mono font-semibold"
+                />
+                <span className="text-xs text-[#737373] font-mono">min</span>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Minimum Hold Duration */}
+      <div>
+        <div className="flex items-center gap-2 mb-3">
+          <Clock className="w-4 h-4 text-[#111111]" />
+          <h3 className="text-sm font-semibold text-[#111111]">
+            {t('minHoldDuration')}
+          </h3>
+        </div>
+
+        <div className="p-4 rounded-lg bg-white border border-[#E5E5E2]">
+          <div className="flex items-center justify-between mb-1">
+            <div className="pr-4">
+              <label className="text-sm font-semibold text-[#111111]">
+                {t('enableMinHold')}
+              </label>
+              <p className="text-xs text-[#737373] mt-0.5">
+                {t('enableMinHoldDesc')}
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              checked={config.enable_min_hold ?? false}
+              onChange={(e) => updateField('enable_min_hold', e.target.checked)}
+              disabled={disabled}
+              className="w-4 h-4 rounded accent-[#111111] cursor-pointer flex-shrink-0"
+            />
+          </div>
+
+          {(config.enable_min_hold ?? false) && (
+            <div className="mt-3 pt-3 border-t border-[#E5E5E2] flex items-center justify-between">
+              <div className="pr-4">
+                <span className="text-xs font-semibold text-[#262626]">{t('minHoldTime')}</span>
+                <p className="text-xs text-[#737373] mt-0.5">{t('minHoldTimeDesc')}</p>
+              </div>
+              <div className="flex items-center gap-1.5 flex-shrink-0">
+                <input
+                  type="number"
+                  value={config.min_hold_minutes ?? 15}
+                  onChange={(e) =>
+                    updateField('min_hold_minutes', Math.max(1, parseInt(e.target.value) || 15))
+                  }
+                  disabled={disabled}
+                  min={1}
+                  max={120}
+                  className="w-20 px-2.5 py-1.5 rounded-md bg-white border border-[#E5E5E2] text-[#111111] focus:border-[#111111] focus:outline-none text-sm text-center font-mono font-semibold"
+                />
+                <span className="text-xs text-[#737373] font-mono">min</span>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

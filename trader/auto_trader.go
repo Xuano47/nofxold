@@ -1,9 +1,6 @@
 package trader
 
 import (
-	"encoding/json"
-	"fmt"
-	"math"
 	"bunnytrade/kernel"
 	"bunnytrade/logger"
 	"bunnytrade/market"
@@ -15,6 +12,9 @@ import (
 	"bunnytrade/trader/hyperliquid"
 	"bunnytrade/trader/okx"
 	"bunnytrade/trader/syncctl"
+	"encoding/json"
+	"fmt"
+	"math"
 	"strings"
 	"sync"
 	"time"
@@ -23,9 +23,10 @@ import (
 // AutoTraderConfig auto trading configuration (simplified version - AI makes all decisions)
 type AutoTraderConfig struct {
 	// Trader identification
-	ID      string // Trader unique identifier (for log directory, etc.)
-	Name    string // Trader display name
-	AIModel string // AI model: "qwen" or "deepseek"
+	ID         string // Trader unique identifier (for log directory, etc.)
+	Name       string // Trader display name
+	AIModel    string // AI model: "qwen" or "deepseek"
+	AIProtocol string // Protocol: "openai" or "anthropic"
 
 	// PrimaryModelLabel is the display name of the selected model (the ai_models
 	// row name); empty falls back to the provider key. Recorded per decision so
@@ -75,7 +76,8 @@ type AutoTraderConfig struct {
 	CustomModelName string
 
 	// Scan configuration
-	ScanInterval time.Duration // Scan interval (recommended 3 minutes)
+	ScanInterval     time.Duration // 有持仓时的扫描间隔（建议 3-10 分钟）
+	IdleScanInterval time.Duration // 空仓时的扫描间隔；<=0 时回退为 ScanInterval
 
 	// Account configuration
 	InitialBalance float64 // Initial balance (for P&L calculation, must be set manually)
@@ -122,6 +124,7 @@ type AutoTrader struct {
 	isRunningMutex        sync.RWMutex       // Mutex to protect isRunning, isLoopRunning, stopMonitorCh, syncGen
 	startTime             time.Time          // System start time
 	callCount             int                // AI call count
+	lastCycleHasPosition  bool               // 最近一轮结束时是否持有仓位（仅 Run 循环 goroutine 读写，用于选择下一轮间隔）
 	positionFirstSeenTime map[string]int64   // Position first seen time (symbol_side -> timestamp in milliseconds)
 	stopMonitorCh         chan struct{}      // Used to stop monitoring goroutine
 	loopDoneCh            chan struct{}      // Closed when Run() and its monitor goroutines finish
@@ -156,6 +159,7 @@ type positionMemoryEntry struct {
 // AIClientSpec describes one AI endpoint: the primary model or the fallback.
 type AIClientSpec struct {
 	Provider  string // "deepseek", "qwen", "claude", "kimi", "gemini", "grok", "openai", "minimax", "custom"
+	Protocol  string // "openai" or "anthropic"
 	APIKey    string
 	APIURL    string
 	ModelName string
@@ -176,29 +180,35 @@ func buildAIClient(spec AIClientSpec, traderName string) (mcp.AIClient, error) {
 	one := mcp.WithMaxRetries(1)
 
 	var client mcp.AIClient
-	switch spec.Provider {
-	case "claude":
+	if spec.Protocol == "anthropic" || (spec.Protocol == "" && spec.Provider == "claude") {
 		client = mcp.NewClaudeClientWithOptions(one)
-	case "kimi":
-		client = mcp.NewKimiClientWithOptions(one)
-	case "gemini":
-		client = mcp.NewGeminiClientWithOptions(one)
-	case "grok":
-		client = mcp.NewGrokClientWithOptions(one)
-	case "openai":
-		client = mcp.NewOpenAIClientWithOptions(one)
-	case "minimax":
-		client = mcp.NewMiniMaxClientWithOptions(one)
-	case "qwen":
-		client = mcp.NewQwenClientWithOptions(one)
-	case "custom":
-		client = mcp.New()
-	default: // deepseek or empty
-		client = mcp.NewDeepSeekClientWithOptions(one)
+	} else {
+		switch spec.Provider {
+		case "claude", "openai":
+			client = mcp.NewOpenAIClientWithOptions(one)
+		case "kimi":
+			client = mcp.NewKimiClientWithOptions(one)
+		case "gemini":
+			client = mcp.NewGeminiClientWithOptions(one)
+		case "grok":
+			client = mcp.NewGrokClientWithOptions(one)
+		case "minimax":
+			client = mcp.NewMiniMaxClientWithOptions(one)
+		case "qwen":
+			client = mcp.NewQwenClientWithOptions(one)
+		case "custom":
+			client = mcp.New()
+		default: // deepseek or empty
+			client = mcp.NewDeepSeekClientWithOptions(one)
+		}
 	}
 
 	client.SetAPIKey(spec.APIKey, spec.APIURL, spec.ModelName)
-	logger.Infof("🤖 [%s] Using %s AI", traderName, aiProviderLabel(spec.Provider))
+	protoLabel := "OpenAI"
+	if spec.Protocol == "anthropic" || (spec.Protocol == "" && spec.Provider == "claude") {
+		protoLabel = "Anthropic"
+	}
+	logger.Infof("🤖 [%s] Using %s AI (Protocol: %s)", traderName, spec.Label, protoLabel)
 	return client, nil
 }
 
@@ -272,6 +282,7 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 	var buildErr error
 	mcpClient, buildErr = buildAIClient(AIClientSpec{
 		Provider:  aiModel,
+		Protocol:  config.AIProtocol,
 		APIKey:    primaryKey,
 		APIURL:    config.CustomAPIURL,
 		ModelName: config.CustomModelName,
@@ -470,7 +481,7 @@ func (at *AutoTrader) Run() error {
 
 	logger.Info("🚀 AI-driven automatic trading system started")
 	logger.Infof("💰 Initial balance: %.2f USDT", at.initialBalance)
-	logger.Infof("⚙️  Scan interval: %v", at.config.ScanInterval)
+	logger.Infof("⚙️  Scan interval: %v (with positions) / %v (flat)", at.config.ScanInterval, at.nextScanInterval(false))
 	logger.Info("🤖 AI will make full decisions on leverage, position size, stop loss/take profit, etc.")
 	at.monitorWg.Add(1)
 	defer func() {
@@ -529,13 +540,15 @@ func (at *AutoTrader) Run() error {
 	at.syncGen = syncctl.CurrentGen(at.id)
 	at.isRunningMutex.Unlock()
 
-	ticker := time.NewTicker(at.config.ScanInterval)
-	defer ticker.Stop()
-
-	// Execute immediately on first run
-	if err := at.runCycle(); err != nil {
-		logger.Infof("❌ Execution failed: %v", err)
+	// 首轮立即执行
+	cycleErr := at.runCycle()
+	if cycleErr != nil {
+		logger.Infof("❌ Execution failed: %v", cycleErr)
 	}
+
+	// 动态间隔：有持仓用 ScanInterval（盯盘/移止损），空仓用 IdleScanInterval（省 AI 调用）
+	timer := time.NewTimer(at.nextScanInterval(cycleErr != nil))
+	defer timer.Stop()
 
 	for {
 		at.isRunningMutex.RLock()
@@ -547,10 +560,14 @@ func (at *AutoTrader) Run() error {
 		}
 
 		select {
-		case <-ticker.C:
-			if err := at.runCycle(); err != nil {
-				logger.Infof("❌ Execution failed: %v", err)
+		case <-timer.C:
+			cycleErr = at.runCycle()
+			if cycleErr != nil {
+				logger.Infof("❌ Execution failed: %v", cycleErr)
 			}
+			interval := at.nextScanInterval(cycleErr != nil)
+			logger.Infof("⏱ Next AI cycle in %v (open_positions=%v)", interval, at.lastCycleHasPosition)
+			timer.Reset(interval)
 		case <-stopCh:
 			logger.Infof("[%s] ⏹ Stop signal received, exiting automatic trading main loop", at.name)
 			return nil
@@ -560,12 +577,25 @@ func (at *AutoTrader) Run() error {
 	return nil
 }
 
+// nextScanInterval 返回下一轮 cycle 前的等待时间。
+// 出错时保守使用持仓间隔（更快恢复风控响应）；IdleScanInterval<=0 时回退到 ScanInterval。
+func (at *AutoTrader) nextScanInterval(cycleFailed bool) time.Duration {
+	active := at.config.ScanInterval
+	if active <= 0 {
+		active = 3 * time.Minute
+	}
+	if cycleFailed || at.lastCycleHasPosition {
+		return active
+	}
+	if at.config.IdleScanInterval > 0 {
+		return at.config.IdleScanInterval
+	}
+	return active
+}
+
 // Stop signals the automatic trading loop and its generation-matched OrderSync to stop
 // without blocking on an in-flight AI HTTP call. Use WaitStopped to wait for loop exit.
 func (at *AutoTrader) Stop() {
-	if at == nil {
-		return
-	}
 	at.isRunningMutex.Lock()
 	wasRunning := at.isRunning
 	at.isRunning = false
@@ -734,6 +764,10 @@ func (at *AutoTrader) runCycle() error {
 	// Save equity snapshot independently (decoupled from AI decision, used for drawing profit curve)
 	// NOTE: Must be called BEFORE candidate coins check to ensure equity is always recorded
 	at.saveEquitySnapshot(ctx)
+
+	// 记录本轮结束时的真实持仓状态，供 Run 主循环选择下一轮扫描间隔。
+	// 覆盖全部平仓路径（AI 平仓 / 手动平仓 / 交易所止损失效同步 / 紧急平仓）。
+	at.lastCycleHasPosition = len(ctx.Positions) > 0
 
 	// 如果既没有候选币种也没有当前持仓，记录但不报错；只要有持仓就必须继续跑周期做风控
 	if len(ctx.CandidateCoins) == 0 && len(ctx.Positions) == 0 {
@@ -996,14 +1030,21 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 		// Calculate P&L percentage (based on margin, considering leverage)
 		pnlPct := calculatePnLPercentage(unrealizedPnl, marginUsed)
 
-		// Get position open time from exchange (preferred) or fallback to local tracking
-		posKey := symbol + "_" + strings.ToLower(side)
+		// Normalize symbol for consistent internal key lookup (e.g. SOL -> SOLUSDT)
+		normSymbol := market.Normalize(symbol)
+		posKey := normSymbol + "_" + strings.ToLower(side)
+		rawPosKey := symbol + "_" + strings.ToLower(side)
 		currentPositionKeys[posKey] = true
+		currentPositionKeys[rawPosKey] = true
 
 		var updateTime int64
 		// Priority 1: Get from database (trader_positions table) - most accurate
 		if at.store != nil {
-			if dbPos, err := at.store.Position().GetOpenPositionBySymbol(at.id, symbol, side); err == nil && dbPos != nil {
+			if dbPos, err := at.store.Position().GetOpenPositionBySymbol(at.id, normSymbol, side); err == nil && dbPos != nil {
+				if dbPos.EntryTime > 0 {
+					updateTime = dbPos.EntryTime
+				}
+			} else if dbPos, err := at.store.Position().GetOpenPositionBySymbol(at.id, symbol, side); err == nil && dbPos != nil {
 				if dbPos.EntryTime > 0 {
 					updateTime = dbPos.EntryTime
 				}
@@ -1017,15 +1058,25 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 		}
 		// Priority 3: Fallback to local tracking
 		if updateTime == 0 {
-			if _, exists := at.positionFirstSeenTime[posKey]; !exists {
-				at.positionFirstSeenTime[posKey] = time.Now().UnixMilli()
+			if firstSeen, exists := at.positionFirstSeenTime[posKey]; exists && firstSeen > 0 {
+				updateTime = firstSeen
+			} else if firstSeen, exists := at.positionFirstSeenTime[rawPosKey]; exists && firstSeen > 0 {
+				updateTime = firstSeen
+				at.positionFirstSeenTime[posKey] = firstSeen
+			} else {
+				nowMs := time.Now().UnixMilli()
+				at.positionFirstSeenTime[posKey] = nowMs
+				at.positionFirstSeenTime[rawPosKey] = nowMs
+				updateTime = nowMs
 			}
-			updateTime = at.positionFirstSeenTime[posKey]
 		}
 
 		// Get peak profit rate for this position
 		at.peakPnLCacheMutex.RLock()
 		peakPnlPct := at.peakPnLCache[posKey]
+		if peakPnlPct == 0 {
+			peakPnlPct = at.peakPnLCache[rawPosKey]
+		}
 		at.peakPnLCacheMutex.RUnlock()
 
 		// Current exchange-side protection orders (best-effort; omitted from
@@ -1043,12 +1094,18 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 		if mem, exists := at.positionMemory[posKey]; exists && mem != nil {
 			memThesis = mem.Thesis
 			memStatusNote = mem.StatusNote
+		} else if mem, exists := at.positionMemory[rawPosKey]; exists && mem != nil {
+			memThesis = mem.Thesis
+			memStatusNote = mem.StatusNote
 		}
 		at.positionMemoryMutex.RUnlock()
 
 		// Fallback to database if thesis is missing (e.g. trader or container restart)
 		if memThesis == "" && at.store != nil {
-			memThesis, memStatusNote = at.restorePositionMemory(symbol, side, memStatusNote)
+			memThesis, memStatusNote = at.restorePositionMemory(normSymbol, side, memStatusNote)
+			if memThesis == "" && normSymbol != symbol {
+				memThesis, memStatusNote = at.restorePositionMemory(symbol, side, memStatusNote)
+			}
 		}
 
 		positionInfos = append(positionInfos, kernel.PositionInfo{
@@ -1145,6 +1202,38 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 	leverage := strategyConfig.RiskControl.GetMaxLeverage()
 	logger.Infof("📋 [%s] Strategy leverage config: %dx", at.name, leverage)
 
+	// Query recent closed positions (up to 5) for AI context reflection & cooldown
+	var recentClosed []kernel.ClosedPositionInfo
+	if at.store != nil {
+		closedPositions, err := at.store.Position().GetClosedPositions(at.id, 5)
+		if err == nil {
+			for _, cp := range closedPositions {
+				if cp == nil {
+					continue
+				}
+				pnlPct := 0.0
+				if cp.EntryPrice > 0 {
+					if strings.ToUpper(cp.Side) == "LONG" {
+						pnlPct = ((cp.ExitPrice - cp.EntryPrice) / cp.EntryPrice) * 100
+					} else {
+						pnlPct = ((cp.EntryPrice - cp.ExitPrice) / cp.EntryPrice) * 100
+					}
+				}
+				recentClosed = append(recentClosed, kernel.ClosedPositionInfo{
+					Symbol:      cp.Symbol,
+					Side:        cp.Side,
+					EntryPrice:  cp.EntryPrice,
+					ExitPrice:   cp.ExitPrice,
+					PnL:         cp.RealizedPnL,
+					PnLPct:      pnlPct,
+					Reason:      cp.CloseReason,
+					EntryTimeMs: cp.EntryTime,
+					ExitTimeMs:  cp.ExitTime,
+				})
+			}
+		}
+	}
+
 	// 6. Build context
 	ctx := &kernel.Context{
 		CurrentTime:     time.Now().UTC().Format("2006-01-02 15:04:05 UTC"),
@@ -1163,8 +1252,9 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 			MarginUsedPct:    marginUsedPct,
 			PositionCount:    len(positionInfos),
 		},
-		Positions:      positionInfos,
-		CandidateCoins: candidateCoins,
+		Positions:             positionInfos,
+		RecentClosedPositions: recentClosed,
+		CandidateCoins:        candidateCoins,
 	}
 
 	// 7. Log trading statistics (for system monitoring, not passed to AI prompt)
@@ -1232,8 +1322,9 @@ func (at *AutoTrader) executeDecisionWithRecord(decision *kernel.Decision, actio
 				actionRecord.Action = "close_short"
 			}
 			return at.executeCloseShortWithRecord(decision, actionRecord)
+		} else {
+			return fmt.Errorf("cannot resolve generic close action: no active position found for %s", decision.Symbol)
 		}
-		return fmt.Errorf("cannot resolve generic close action %q for %s (no unambiguous single-sided position found)", decision.Action, decision.Symbol)
 	case "update_stop_loss":
 		return at.executeUpdateStopLossWithRecord(decision, actionRecord)
 	case "hold", "wait":
@@ -1300,6 +1391,9 @@ func (at *AutoTrader) executeOpenLongWithRecord(decision *kernel.Decision, actio
 		return err
 	}
 	if err := validateProtectionPrices(decision.Action, marketData.CurrentPrice, decision.StopLoss, decision.TakeProfit); err != nil {
+		return err
+	}
+	if err := validateRiskReward(decision.Action, marketData.CurrentPrice, decision.StopLoss, decision.TakeProfit, at.effectiveMinRiskReward()); err != nil {
 		return err
 	}
 
@@ -1395,16 +1489,20 @@ func (at *AutoTrader) executeOpenLongWithRecord(decision *kernel.Decision, actio
 	at.recordAndConfirmOrder(order, decision.Symbol, "open_long", quantity, marketData.CurrentPrice, decision.Leverage, 0)
 
 	// Record position opening time
+	nowMs := time.Now().UnixMilli()
 	posKey := decision.Symbol + "_long"
-	at.positionFirstSeenTime[posKey] = time.Now().UnixMilli()
+	normPosKey := market.Normalize(decision.Symbol) + "_long"
+	at.positionFirstSeenTime[posKey] = nowMs
+	at.positionFirstSeenTime[normPosKey] = nowMs
 
 	// Store the entry thesis in the position memory so the AI can refer back
 	// to why it opened this trade in every subsequent decision cycle.
 	if decision.Thesis != "" {
 		at.positionMemoryMutex.Lock()
 		at.positionMemory[posKey] = &positionMemoryEntry{Thesis: decision.Thesis}
+		at.positionMemory[normPosKey] = &positionMemoryEntry{Thesis: decision.Thesis}
 		at.positionMemoryMutex.Unlock()
-		logger.Infof("  📌 Position memory saved for %s: %s", posKey, decision.Thesis)
+		logger.Infof("  📌 Position memory saved for %s: %s", normPosKey, decision.Thesis)
 	}
 
 	// Keep a protective stop on the exchange; if it cannot be placed the
@@ -1449,6 +1547,9 @@ func (at *AutoTrader) executeOpenShortWithRecord(decision *kernel.Decision, acti
 		return err
 	}
 	if err := validateProtectionPrices(decision.Action, marketData.CurrentPrice, decision.StopLoss, decision.TakeProfit); err != nil {
+		return err
+	}
+	if err := validateRiskReward(decision.Action, marketData.CurrentPrice, decision.StopLoss, decision.TakeProfit, at.effectiveMinRiskReward()); err != nil {
 		return err
 	}
 
@@ -1544,16 +1645,20 @@ func (at *AutoTrader) executeOpenShortWithRecord(decision *kernel.Decision, acti
 	at.recordAndConfirmOrder(order, decision.Symbol, "open_short", quantity, marketData.CurrentPrice, decision.Leverage, 0)
 
 	// Record position opening time
+	nowMs := time.Now().UnixMilli()
 	posKey := decision.Symbol + "_short"
-	at.positionFirstSeenTime[posKey] = time.Now().UnixMilli()
+	normPosKey := market.Normalize(decision.Symbol) + "_short"
+	at.positionFirstSeenTime[posKey] = nowMs
+	at.positionFirstSeenTime[normPosKey] = nowMs
 
 	// Store the entry thesis in the position memory so the AI can refer back
 	// to why it opened this trade in every subsequent decision cycle.
 	if decision.Thesis != "" {
 		at.positionMemoryMutex.Lock()
 		at.positionMemory[posKey] = &positionMemoryEntry{Thesis: decision.Thesis}
+		at.positionMemory[normPosKey] = &positionMemoryEntry{Thesis: decision.Thesis}
 		at.positionMemoryMutex.Unlock()
-		logger.Infof("  📌 Position memory saved for %s: %s", posKey, decision.Thesis)
+		logger.Infof("  📌 Position memory saved for %s: %s", normPosKey, decision.Thesis)
 	}
 
 	// Keep a protective stop on the exchange; if it cannot be placed the
@@ -2208,6 +2313,16 @@ func (at *AutoTrader) executeCloseLongWithRecord(decision *kernel.Decision, acti
 		logger.Infof("  📊 Using exchange position data: qty=%.8f, entry=%.2f", quantity, entryPrice)
 	}
 
+	// Safety check: if quantity is still 0, check if we have a short position that needs closing
+	if quantity == 0 && at.shouldAutoCorrectCloseDirection(decision.Symbol, "long") {
+		logger.Warnf("⚠️ [%s] executeCloseLongWithRecord: no long position found for %s, but found active SHORT position. Auto-correcting to executeCloseShortWithRecord.", at.name, decision.Symbol)
+		decision.Action = "close_short"
+		if actionRecord != nil {
+			actionRecord.Action = "close_short"
+		}
+		return at.executeCloseShortWithRecord(decision, actionRecord)
+	}
+
 	// Close position
 	order, err := at.trader.CloseLong(decision.Symbol, 0) // 0 = close all
 	if err != nil {
@@ -2275,6 +2390,16 @@ func (at *AutoTrader) executeCloseShortWithRecord(decision *kernel.Decision, act
 		logger.Infof("  📊 Using exchange position data: qty=%.8f, entry=%.2f", quantity, entryPrice)
 	}
 
+	// Safety check: if quantity is still 0, check if we have a long position that needs closing
+	if quantity == 0 && at.shouldAutoCorrectCloseDirection(decision.Symbol, "short") {
+		logger.Warnf("⚠️ [%s] executeCloseShortWithRecord: no short position found for %s, but found active LONG position. Auto-correcting to executeCloseLongWithRecord.", at.name, decision.Symbol)
+		decision.Action = "close_long"
+		if actionRecord != nil {
+			actionRecord.Action = "close_long"
+		}
+		return at.executeCloseLongWithRecord(decision, actionRecord)
+	}
+
 	// Close position
 	order, err := at.trader.CloseShort(decision.Symbol, 0) // 0 = close all
 	if err != nil {
@@ -2310,13 +2435,6 @@ func (at *AutoTrader) GetUnderlyingTrader() Trader {
 // GetName gets trader name
 func (at *AutoTrader) GetName() string {
 	return at.name
-}
-
-// IsRunning returns true while the trader is marked active or its Run() loop is still executing.
-func (at *AutoTrader) IsRunning() bool {
-	at.isRunningMutex.RLock()
-	defer at.isRunningMutex.RUnlock()
-	return at.isRunning || at.isLoopRunning
 }
 
 // GetAIModel gets AI model
@@ -2942,8 +3060,8 @@ func (at *AutoTrader) deletePositionMemory(symbol, side string) {
 	delete(at.positionMemory, market.Normalize(symbol)+"_"+strings.ToLower(side))
 }
 
-// getActivePositionSides inspects live exchange positions (and local DB as fallback)
-// to determine whether a symbol currently holds an open long and/or short position.
+// getActivePositionSides checks both exchange and local store to detect whether
+// a long or short position currently exists for the given symbol.
 func (at *AutoTrader) getActivePositionSides(symbol string) (hasLong bool, hasShort bool) {
 	normSymbol := market.Normalize(symbol)
 
@@ -2991,8 +3109,10 @@ func (at *AutoTrader) getActivePositionSides(symbol string) (hasLong bool, hasSh
 func (at *AutoTrader) shouldAutoCorrectCloseDirection(symbol string, requestedSide string) bool {
 	hasLong, hasShort := at.getActivePositionSides(symbol)
 	if requestedSide == "long" {
+		// Requested close_long, but no long position exists while a short position DOES exist
 		return !hasLong && hasShort
 	} else if requestedSide == "short" {
+		// Requested close_short, but no short position exists while a long position DOES exist
 		return !hasShort && hasLong
 	}
 	return false

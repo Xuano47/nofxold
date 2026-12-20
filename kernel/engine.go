@@ -22,7 +22,7 @@ import (
 // ============================================================================
 
 var (
-	// Safe regex: precisely match ```json code blocks (including empty [])
+	// Safe regex: precisely match ```json code blocks
 	reJSONFence      = regexp.MustCompile(`(?is)` + "```json\\s*(\\[(?:\\s*\\{.*?\\}\\s*|\\s*)\\])\\s*```")
 	reJSONArray      = regexp.MustCompile(`(?is)\[(?:\s*\{.*?\}\s*|\s*)\]`)
 	reArrayHead      = regexp.MustCompile(`^\[\s*\{`)
@@ -106,24 +106,38 @@ type RecentOrder struct {
 	HoldDuration string  `json:"hold_duration"` // Hold duration, e.g. "2h30m"
 }
 
+// ClosedPositionInfo represents a recently closed position passed to AI for reflection and cooldown
+type ClosedPositionInfo struct {
+	Symbol      string  `json:"symbol"`
+	Side        string  `json:"side"` // "long" or "short"
+	EntryPrice  float64 `json:"entry_price"`
+	ExitPrice   float64 `json:"exit_price"`
+	PnL         float64 `json:"pnl"`
+	PnLPct      float64 `json:"pnl_pct"` // Price move percentage
+	Reason      string  `json:"reason"`
+	EntryTimeMs int64   `json:"entry_time_ms"`
+	ExitTimeMs  int64   `json:"exit_time_ms"`
+}
+
 // Context trading context (complete information passed to AI)
 type Context struct {
-	CurrentTime        string                             `json:"current_time"`
-	RuntimeMinutes     int                                `json:"runtime_minutes"`
-	CallCount          int                                `json:"call_count"`
-	Exchange           string                             `json:"exchange,omitempty"`
-	Account            AccountInfo                        `json:"account"`
-	Positions          []PositionInfo                     `json:"positions"`
-	CandidateCoins     []CandidateCoin                    `json:"candidate_coins"`
-	PromptVariant      string                             `json:"prompt_variant,omitempty"`
-	TradingStats       *TradingStats                      `json:"trading_stats,omitempty"`
-	RecentOrders       []RecentOrder                      `json:"recent_orders,omitempty"`
-	MarketDataMap      map[string]*market.Data            `json:"-"`
-	MultiTFMarket      map[string]map[string]*market.Data `json:"-"`
-	TraditionalRisk    *market.TraditionalRiskContext     `json:"traditional_risk,omitempty"`
-	BTCETHLeverage     int                                `json:"-"`
-	AltcoinLeverage    int                                `json:"-"`
-	Timeframes         []string                           `json:"-"`
+	CurrentTime            string                             `json:"current_time"`
+	RuntimeMinutes         int                                `json:"runtime_minutes"`
+	CallCount              int                                `json:"call_count"`
+	Exchange               string                             `json:"exchange,omitempty"`
+	Account                AccountInfo                        `json:"account"`
+	Positions              []PositionInfo                     `json:"positions"`
+	RecentClosedPositions  []ClosedPositionInfo               `json:"recent_closed_positions,omitempty"`
+	CandidateCoins         []CandidateCoin                    `json:"candidate_coins"`
+	PromptVariant          string                             `json:"prompt_variant,omitempty"`
+	TradingStats           *TradingStats                      `json:"trading_stats,omitempty"`
+	RecentOrders           []RecentOrder                      `json:"recent_orders,omitempty"`
+	MarketDataMap          map[string]*market.Data            `json:"-"`
+	MultiTFMarket          map[string]map[string]*market.Data `json:"-"`
+	TraditionalRisk        *market.TraditionalRiskContext     `json:"-"`
+	BTCETHLeverage         int                                `json:"-"`
+	AltcoinLeverage        int                                `json:"-"`
+	Timeframes             []string                           `json:"-"`
 }
 
 // Decision AI trading decision
@@ -280,7 +294,7 @@ func GetFullDecisionWithStrategy(ctx *Context, mcpClient mcp.AIClient, engine *S
 // ============================================================================
 
 // FetchMarketDataWithStrategy fetches the full production multi-timeframe and enrichment market data
-// (Order Flow, Spot/Perp, Liq Flow, 1D Context/VP/RV, Options, Macro) for dry-run testing.
+// (Order Flow, Spot/Perp, Liq Flow, Liquidation Map, 1D Context/VP/RV, Options, Macro) for dry-run testing.
 func FetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 	if ctx == nil {
 		return fmt.Errorf("context is nil")
@@ -368,10 +382,11 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 			continue
 		}
 
-		// Liquidity filter (skip for existing positions and validated short pool picks)
+		// Liquidity filter (skip for existing positions, xyz dex assets, and validated short pool picks)
 		isExistingPosition := positionSymbols[coin.Symbol]
+		isXyzAsset := market.IsXyzDexAsset(coin.Symbol)
 		isShortPool := hasSource(coin.Sources, "short_pool")
-		if !isExistingPosition && !isShortPool && data.OpenInterest != nil && data.CurrentPrice > 0 {
+		if !isExistingPosition && !isXyzAsset && !isShortPool && data.OpenInterest != nil && data.CurrentPrice > 0 {
 			oiValue := data.OpenInterest.Latest * data.CurrentPrice
 			oiValueInMillions := oiValue / 1_000_000
 			if oiValueInMillions < minOIThresholdMillions {
@@ -384,17 +399,27 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 		ctx.MarketDataMap[coin.Symbol] = data
 	}
 
-	logger.Infof("📊 Successfully fetched multi-timeframe market data for %d coins", len(ctx.MarketDataMap))
+	// 3. Fetch BTC benchmark data if enabled and not already fetched
+	if config.Indicators.IsBTCBenchmarkEnabled() {
+		_, hasBTCUSDT := ctx.MarketDataMap["BTCUSDT"]
+		_, hasBTC := ctx.MarketDataMap["BTC"]
+		if !hasBTCUSDT && !hasBTC {
+			btcData, err := market.GetWithTimeframeCountsForExchange("BTCUSDT", ctx.Exchange, timeframes, primaryTimeframe, config.Indicators.Klines.CountsByTimeframe, klineCount)
+			if err != nil {
+				logger.Infof("⚠️  Failed to fetch BTC benchmark data: %v", err)
+			} else {
+				ctx.MarketDataMap["BTCUSDT"] = btcData
+			}
+		}
+	}
 
 	var globalWG sync.WaitGroup
-	if config.Indicators.IsMacroRiskEnabled() {
+	if config.Indicators.IsBTCBenchmarkEnabled() {
 		globalWG.Add(1)
 		go func() {
 			defer globalWG.Done()
 			ctx.TraditionalRisk = market.GetTraditionalRiskContext()
 		}()
-	}
-	if config.Indicators.IsDeribitOptionsEnabled() {
 		for sym, data := range ctx.MarketDataMap {
 			if data == nil {
 				continue
@@ -406,8 +431,10 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 			}(sym, data)
 		}
 	}
+
 	globalWG.Wait()
 
+	logger.Infof("📊 Successfully fetched multi-timeframe market data for %d coins", len(ctx.MarketDataMap))
 	return nil
 }
 
@@ -657,22 +684,31 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 		accountEquity*posValueRatio, accountEquity, posValueRatio))
 	sb.WriteString(fmt.Sprintf("- Min Position Size: ≥%.0f USDT\n", riskControl.MinPositionSize))
 	sb.WriteString(fmt.Sprintf("- Max Total Margin Usage: ≤%.0f%% of equity (existing positions + new position)\n", riskControl.MaxMarginUsage*100))
-	// Mirrors autopilotMinHoldDuration / early-close bypass thresholds and
-	// reentryCooldown in trader/auto_trader_throttle.go.
-	sb.WriteString("- Min Hold Before Close: 15 minutes (the throttle is bypassed only when price loss ≤ -3% or price profit ≥ +8%)\n")
-	reentryMins := riskControl.GetReentryCooldownMinutes()
-	if reentryMins > 0 {
-		sb.WriteString(fmt.Sprintf("- Re-entry Cooldown: %d minutes after closing a symbol in the same direction (same symbol cannot be reopened immediately; opposite reversal is allowed)\n", reentryMins))
-	} else {
-		sb.WriteString("- Re-entry Cooldown: Disabled (same symbol can be reopened immediately)\n")
+	// Mirrors autopilotMinHoldDuration / early-close bypass thresholds in trader/auto_trader_throttle.go.
+	minHoldMins := riskControl.GetEffectiveMinHoldMinutes()
+	if minHoldMins > 0 {
+		sb.WriteString(fmt.Sprintf("- Min Hold Before Close: %d minutes (the throttle is bypassed only when price loss ≤ -3%% or price profit ≥ +8%%)\n", minHoldMins))
 	}
+	cooldownMins := riskControl.GetEffectiveReentryCooldownMinutes()
+	if cooldownMins > 0 {
+		sb.WriteString(fmt.Sprintf("- Re-entry Cooldown: %d minutes after closing a symbol (all new positions on this symbol are strictly locked during cooldown)\n", cooldownMins))
+	} else {
+		sb.WriteString("- Re-entry Cooldown: Disabled\n")
+	}
+	sb.WriteString(fmt.Sprintf("- Risk-Reward floor on open (code enforced): (take_profit - current_price) / (current_price - stop_loss) ≥ %.1f — an entry FILTER, not a target: place take_profit at a real structural level; if the ratio doesn't fit, skip the trade or move the stop beyond invalidation, never stretch the target\n", riskControl.MinRiskRewardRatio))
 	sb.WriteString("</Code_Enforced>\n\n")
 
 	sb.WriteString("<AI_Guided>\n")
 	sb.WriteString("## AI GUIDED (Recommended, you should follow):\n")
 	sb.WriteString(fmt.Sprintf("- Trading Leverage: max %dx\n", maxLeverage))
-	sb.WriteString(fmt.Sprintf("- Risk-Reward Ratio: (take_profit - entry) / (entry - stop_loss) ≥ %.1f\n", riskControl.MinRiskRewardRatio))
 	sb.WriteString(fmt.Sprintf("- Min Confidence: ≥%d to open position\n", riskControl.MinConfidence))
+	if minHoldMins > 0 {
+		sb.WriteString(fmt.Sprintf("- Min Hold Compliance: Hold positions for at least %d minutes unless hitting hard stop-loss (≤-3%%) or take-profit (≥+8%%) bypass thresholds\n", minHoldMins))
+	}
+	if cooldownMins > 0 {
+		sb.WriteString("- Cooldown Compliance: Do NOT issue open orders for symbols marked with `[🚨 COOLDOWN]` in Recent Closed Positions\n")
+	}
+	sb.WriteString("- Trade Reflection: Review recent closed positions to evaluate market regime and avoid revenge trading on symbols that recently stopped out\n")
 	sb.WriteString("</AI_Guided>\n\n")
 
 	// Position sizing guidance
@@ -738,7 +774,7 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 
 	sb.WriteString("<Field_Descriptions>\n")
 	sb.WriteString("## Field Description\n\n")
-	sb.WriteString("- **Decision Array Scope**: Every held position must have exactly one entry (use `hold` if unchanged); candidates may be omitted when taking no action, or if taking no action across all symbols with no positions held, output `[{\"symbol\": \"ALL\", \"action\": \"wait\"}]` (an empty `[]` is also valid)\n")
+	sb.WriteString("- **Decision Array Scope**: Every held position must have exactly one entry (use `hold` if unchanged); candidates may be omitted when taking no action, or if taking no action across all symbols with no positions held, output `[{\"symbol\": \"ALL\", \"action\": \"wait\"}]`\n")
 	sb.WriteString("- `action`: open_long | open_short | add_long | add_short | reduce_long | reduce_short | close_long | close_short | hold | wait | update_stop_loss\n")
 	sb.WriteString("- **Action Direction Matching (CRITICAL)**: When closing a held LONG position, you MUST use `close_long`. When closing a held SHORT position, you MUST use `close_short`. Never use close_long for a short position or close_short for a long position!\n")
 	sb.WriteString(fmt.Sprintf("- `confidence`: 0-100 (opening recommended ≥ %d)\n", riskControl.MinConfidence))
@@ -765,7 +801,7 @@ func (e *StrategyEngine) writeAvailableIndicators(sb *strings.Builder) {
 	// Timeframes are labelled on each data block in the user prompt, so naming
 	// them here only risks contradicting the data actually fetched (the fetch
 	// uses SelectedTimeframes while this used PrimaryTimeframe/LongerTimeframe).
-	sb.WriteString("- Multi-timeframe K-line data (periods labeled in the data below)\n")
+	sb.WriteString("- Multi-timeframe K-line summaries (lookback range, last 3 closed bars + forming bar, and indicator series; periods labeled below)\n")
 
 	if indicators.EnableEMA {
 		sb.WriteString("- EMA indicators")
@@ -820,12 +856,8 @@ func (e *StrategyEngine) writeAvailableIndicators(sb *strings.Builder) {
 		sb.WriteString("- Order Flow (Bar Delta taker buy/sell net volume in USDT)\n")
 	}
 
-	if indicators.IsMacroRiskEnabled() {
-		sb.WriteString("- Traditional Macro Risk (QQQ Nasdaq-100 ETF & DXY US Dollar Index in Market Context when active)\n")
-	}
-
-	if indicators.IsDeribitOptionsEnabled() {
-		sb.WriteString("- Deribit Options Structure for BTC/ETH (OI Walls, Max Pain, DVOL/IV/RV, 25d Skew, Est. GEX)\n")
+	if indicators.IsBTCBenchmarkEnabled() {
+		sb.WriteString("- Market Context (BTC market benchmark, QQQ & DXY macro risk (when open))\n")
 	}
 }
 
@@ -841,36 +873,8 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 	sb.WriteString(fmt.Sprintf("Time: %s | Period: #%d | Runtime: %d minutes\n\n",
 		ctx.CurrentTime, ctx.CallCount, ctx.RuntimeMinutes))
 
-	// Market Context: BTC benchmark (prefer 4h MACD/RSI so short-term noise
-	// doesn't whip-saw altcoin filtering; fall back to primary timeframe) + QQQ/DXY Macro Risk.
-	btcData, hasBTC := ctx.MarketDataMap["BTCUSDT"]
-	if !hasBTC {
-		btcData, hasBTC = ctx.MarketDataMap["BTC"]
-	}
-	macroRiskLine := ""
-	if e.config.Indicators.IsMacroRiskEnabled() {
-		macroRiskLine = market.FormatTraditionalRiskContext(ctx.TraditionalRisk)
-	}
-	if (hasBTC && btcData != nil) || macroRiskLine != "" {
-		sb.WriteString("Market Context:\n")
-		if hasBTC && btcData != nil {
-			btcTF := e.resolvePrimaryTimeframe()
-			btcMACD := btcData.CurrentMACD
-			btcRSI := btcData.CurrentRSI7
-			if tf4h, ok := btcData.TimeframeData["4h"]; ok && tf4h != nil && len(tf4h.MACDValues) > 0 && len(tf4h.RSI7Values) > 0 {
-				btcTF = "4h"
-				btcMACD = tf4h.MACDValues[len(tf4h.MACDValues)-1]
-				btcRSI = tf4h.RSI7Values[len(tf4h.RSI7Values)-1]
-			}
-			sb.WriteString(fmt.Sprintf("  - BTC Benchmark: %.2f (1h: %+.2f%%, 4h: %+.2f%%) | MACD (%s): %.4f | RSI (%s): %.2f\n",
-				btcData.CurrentPrice, btcData.PriceChange1h, btcData.PriceChange4h,
-				btcTF, btcMACD, btcTF, btcRSI))
-		}
-		if macroRiskLine != "" {
-			sb.WriteString(macroRiskLine)
-		}
-		sb.WriteString("\n")
-	}
+	// Market Context: BTC benchmark + Macro & ETF (omit entire section if nothing enabled)
+	e.writeMarketContext(&sb, ctx, false)
 
 	// Account information
 	sb.WriteString(fmt.Sprintf("Account: Equity %.2f | Balance %.2f (%.1f%%) | PnL %+.2f%% | Margin %.1f%% | Positions %d\n\n",
@@ -891,6 +895,64 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 		sb.WriteString("\n")
 	} else {
 		sb.WriteString("Current Positions: None\n\n")
+	}
+
+	// Recent closed positions (last 5)
+	if len(ctx.RecentClosedPositions) > 0 {
+		sb.WriteString(fmt.Sprintf("## Recent Closed Positions (Last %d)\n", len(ctx.RecentClosedPositions)))
+		nowMs := time.Now().UTC().UnixMilli()
+		cooldownMinutes := 0
+		if e.config != nil {
+			cooldownMinutes = e.config.RiskControl.GetEffectiveReentryCooldownMinutes()
+		}
+
+		for i, pos := range ctx.RecentClosedPositions {
+			openedAgo := ""
+			heldDuration := ""
+			closedAgo := ""
+			cooldownTag := ""
+
+			if pos.EntryTimeMs > 0 {
+				openedAgo = FormatDurationHuman(time.Duration(nowMs-pos.EntryTimeMs)*time.Millisecond) + " ago"
+			}
+			if pos.ExitTimeMs > 0 && pos.EntryTimeMs > 0 && pos.ExitTimeMs >= pos.EntryTimeMs {
+				heldDuration = FormatDurationHuman(time.Duration(pos.ExitTimeMs - pos.EntryTimeMs)*time.Millisecond)
+			}
+			if pos.ExitTimeMs > 0 {
+				closedDur := time.Duration(nowMs-pos.ExitTimeMs) * time.Millisecond
+				closedAgo = FormatDurationHuman(closedDur) + " ago"
+
+				if cooldownMinutes > 0 {
+					cooldownDur := time.Duration(cooldownMinutes) * time.Minute
+					if closedDur < cooldownDur {
+						remaining := cooldownDur - closedDur
+						cooldownTag = fmt.Sprintf(" [🚨 COOLDOWN: %s remaining - DO NOT TRADE]", FormatDurationHuman(remaining))
+					}
+				}
+			}
+
+			reason := pos.Reason
+			if reason == "" {
+				reason = "closed"
+			}
+
+			sb.WriteString(fmt.Sprintf("%d. %s (%s) | Entry: $%s -> Exit: $%s (%+.2f%%) | PnL: %+.2f USDT | Reason: %s",
+				i+1, pos.Symbol, strings.ToUpper(pos.Side), fmtPrice(pos.EntryPrice), fmtPrice(pos.ExitPrice), pos.PnLPct, pos.PnL, reason))
+			if openedAgo != "" {
+				sb.WriteString(fmt.Sprintf(" | Opened: %s", openedAgo))
+			}
+			if heldDuration != "" {
+				sb.WriteString(fmt.Sprintf(" | Held: %s", heldDuration))
+			}
+			if closedAgo != "" {
+				sb.WriteString(fmt.Sprintf(" | Closed: %s", closedAgo))
+			}
+			if cooldownTag != "" {
+				sb.WriteString(cooldownTag)
+			}
+			sb.WriteString("\n")
+		}
+		sb.WriteString("\n")
 	}
 
 	// Active positions market data
@@ -925,7 +987,18 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 		positionSymbols[normalizedSymbol] = true
 	}
 
-	sb.WriteString(fmt.Sprintf("## Candidate Coins (%d coins)\n\n", len(ctx.MarketDataMap)))
+	candidateCount := 0
+	for _, coin := range ctx.CandidateCoins {
+		normalizedCoinSymbol := market.Normalize(coin.Symbol)
+		if positionSymbols[normalizedCoinSymbol] {
+			continue
+		}
+		if _, hasData := ctx.MarketDataMap[coin.Symbol]; hasData {
+			candidateCount++
+		}
+	}
+
+	sb.WriteString(fmt.Sprintf("## Candidate Coins (%d coins)\n\n", candidateCount))
 	displayedCount := 0
 	for _, coin := range ctx.CandidateCoins {
 		// Skip if this coin is already a position (data already shown in positions section)
@@ -956,14 +1029,81 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 	return sb.String()
 }
 
+func (e *StrategyEngine) writeMarketContext(sb *strings.Builder, ctx *Context, snapshotMode bool) {
+	var marketCtx strings.Builder
+	btcEnabled := e.config == nil || e.config.Indicators.IsBTCBenchmarkEnabled()
+	if btcEnabled {
+		btcData, hasBTC := ctx.MarketDataMap["BTCUSDT"]
+		if !hasBTC {
+			btcData, hasBTC = ctx.MarketDataMap["BTC"]
+		}
+		if hasBTC && btcData != nil {
+			// Prefer 4h MACD/RSI as the market benchmark so 1h noise doesn't whip-saw
+			// altcoin filtering; fall back to primary timeframe when 4h isn't loaded.
+			btcTF := e.resolvePrimaryTimeframe()
+			btcMACD := btcData.CurrentMACD
+			btcRSI := btcData.CurrentRSI7
+			if tf4h, ok := btcData.TimeframeData["4h"]; ok && tf4h != nil && len(tf4h.MACDValues) > 0 && len(tf4h.RSI7Values) > 0 {
+				btcTF = "4h"
+				btcMACD = tf4h.MACDValues[len(tf4h.MACDValues)-1]
+				btcRSI = tf4h.RSI7Values[len(tf4h.RSI7Values)-1]
+			}
+			marketCtx.WriteString(fmt.Sprintf("  - BTC Benchmark: %.2f (1h: %+.2f%%, 4h: %+.2f%%)",
+				btcData.CurrentPrice, btcData.PriceChange1h, btcData.PriceChange4h))
+			if !snapshotMode || e.config == nil || e.config.Indicators.EnableMACD {
+				marketCtx.WriteString(fmt.Sprintf(" | MACD (%s): %.4f", btcTF, btcMACD))
+			}
+			if !snapshotMode || e.config == nil || e.config.Indicators.EnableRSI {
+				marketCtx.WriteString(fmt.Sprintf(" | RSI (%s): %.2f", btcTF, btcRSI))
+			}
+			marketCtx.WriteString("\n")
+		}
+	}
+	if snapshotMode || btcEnabled {
+		if riskLine := market.FormatTraditionalRiskContext(ctx.TraditionalRisk); riskLine != "" {
+			marketCtx.WriteString(riskLine)
+		}
+	}
+	if marketCtx.Len() > 0 {
+		sb.WriteString("Market Context:\n")
+		sb.WriteString(marketCtx.String())
+		sb.WriteString("\n")
+	}
+}
+
+// BuildMarketSnapshot renders pure market context and per-symbol technical/microstructure
+// data without account state, position instructions, or trading JSON mandates.
+func (e *StrategyEngine) BuildMarketSnapshot(ctx *Context) string {
+	var sb strings.Builder
+	sb.WriteString(fmt.Sprintf("Time: %s\n\n", ctx.CurrentTime))
+	e.writeMarketContext(&sb, ctx, true)
+
+	for i, coin := range ctx.CandidateCoins {
+		marketData, ok := ctx.MarketDataMap[coin.Symbol]
+		if !ok || marketData == nil {
+			continue
+		}
+		sb.WriteString(fmt.Sprintf("### %d. %s\n\n", i+1, coin.Symbol))
+		sb.WriteString(e.formatMarketData(marketData))
+		sb.WriteString("\n")
+	}
+	return sb.String()
+}
+
 func (e *StrategyEngine) formatPositionInfo(index int, pos PositionInfo, ctx *Context) string {
 	var sb strings.Builder
 
 	holdingDuration := ""
 	if pos.UpdateTime > 0 {
 		durationMs := time.Now().UnixMilli() - pos.UpdateTime
+		if durationMs < 0 {
+			durationMs = 0
+		}
+		durationSec := durationMs / 1000
 		durationMin := durationMs / (1000 * 60)
-		if durationMin < 60 {
+		if durationSec < 60 {
+			holdingDuration = fmt.Sprintf(" | Holding Duration < 1 min (%ds)", durationSec)
+		} else if durationMin < 60 {
 			holdingDuration = fmt.Sprintf(" | Holding Duration %d min", durationMin)
 		} else {
 			durationHour := durationMin / 60
@@ -1105,10 +1245,7 @@ func (e *StrategyEngine) formatMarketData(data *market.Data) string {
 	sb.WriteString("\n\n")
 
 	dailyLine := market.FormatDailyContextPromptLine(data.DailyContext, data.CurrentPrice)
-	var optionsBlock string
-	if indicators.IsDeribitOptionsEnabled() {
-		optionsBlock = market.FormatOptionsContextPrompt(data.OptionsContext)
-	}
+	optionsBlock := market.FormatOptionsContextPrompt(data.OptionsContext)
 	if dailyLine != "" || optionsBlock != "" || indicators.EnableOI || indicators.EnableFundingRate || indicators.EnableOrderFlow {
 		sb.WriteString(fmt.Sprintf("Additional data for %s:\n\n", data.Symbol))
 
@@ -1148,7 +1285,7 @@ func (e *StrategyEngine) formatMarketData(data *market.Data) string {
 				sb.WriteString("\n\n")
 			}
 		}
-		if indicators.EnableOrderFlow && data.LiqFlow != nil {
+		if (indicators.EnableOrderFlow) && data.LiqFlow != nil {
 			if lfLine := market.FormatLiqFlowPrompt(data.LiqFlow); lfLine != "" {
 				sb.WriteString(lfLine)
 				sb.WriteString("\n\n")
@@ -1172,7 +1309,11 @@ func (e *StrategyEngine) formatMarketData(data *market.Data) string {
 				}
 			}
 			if tfData, ok := data.TimeframeData[tf]; ok {
-				sb.WriteString(fmt.Sprintf("=== %s Timeframe (oldest → latest, last row = current) ===\n\n", strings.ToUpper(tf)))
+				title := fmt.Sprintf("=== %s Timeframe (oldest → latest, last row = current) ===\n\n", strings.ToUpper(tf))
+				if indicators.Klines.IsCompactMode() {
+					title = fmt.Sprintf("=== %s Timeframe (Compact Mode: last 5 bars) ===\n\n", strings.ToUpper(tf))
+				}
+				sb.WriteString(title)
 				e.formatTimeframeSeriesData(&sb, tfData, indicators)
 			}
 		}
@@ -1244,71 +1385,207 @@ func (e *StrategyEngine) formatMarketData(data *market.Data) string {
 }
 
 func (e *StrategyEngine) formatTimeframeSeriesData(sb *strings.Builder, data *market.TimeframeSeriesData, indicators store.IndicatorConfig) {
+	if indicators.Klines.IsCompactMode() {
+		e.formatCompactTimeframeSeriesData(sb, data, indicators)
+		return
+	}
+	e.formatFullTimeframeSeriesData(sb, data, indicators)
+}
+
+func (e *StrategyEngine) formatCompactTimeframeSeriesData(sb *strings.Builder, data *market.TimeframeSeriesData, indicators store.IndicatorConfig) {
+	if len(data.Klines) == 0 {
+		if len(data.MidPrices) > 0 {
+			sb.WriteString(fmt.Sprintf("Mid prices: %s\n\n", formatFloatSlice(data.MidPrices)))
+		}
+		return
+	}
+
+	lastBar := data.Klines[len(data.Klines)-1]
+	priceDec := market.PriceDecimals(lastBar.Close)
+	volDec := market.VolumeDecimals(lastBar.Volume)
+	closedKlines, formingBar, elapsedPct, _, _ := splitQuantBars(data.Klines, time.Now().UnixMilli())
+
+	// 1. Calculate Range (High / Low across closed lookback bars) and Position in Range percentage
+	sb.WriteString(formatClosedRangeLine(data.Klines, closedKlines, lastBar.Close, priceDec))
+
+	// 2. Volatility & Bands (ATR & BOLL current values)
+	if indicators.EnableATR && data.ATR14 > 0 {
+		sb.WriteString(fmt.Sprintf("ATR14: %s", market.FormatCompact(data.ATR14, market.PriceDecimals(data.ATR14))))
+		if indicators.EnableBOLL && len(data.BOLLUpper) > 0 {
+			lastIdx := len(data.BOLLUpper) - 1
+			sb.WriteString(fmt.Sprintf(" | BOLL (current): Upper %s, Middle %s, Lower %s",
+				market.FormatCompact(data.BOLLUpper[lastIdx], priceDec),
+				market.FormatCompact(data.BOLLMiddle[lastIdx], priceDec),
+				market.FormatCompact(data.BOLLLower[lastIdx], priceDec),
+			))
+		}
+		sb.WriteString("\n")
+	} else if indicators.EnableBOLL && len(data.BOLLUpper) > 0 {
+		lastIdx := len(data.BOLLUpper) - 1
+		sb.WriteString(fmt.Sprintf("BOLL (current): Upper %s, Middle %s, Lower %s\n",
+			market.FormatCompact(data.BOLLUpper[lastIdx], priceDec),
+			market.FormatCompact(data.BOLLMiddle[lastIdx], priceDec),
+			market.FormatCompact(data.BOLLLower[lastIdx], priceDec),
+		))
+	}
+
+	// 3. Micro Candlesticks: last 5 bars (tag trailing forming bar if unclosed)
+	bars := data.Klines
+	const compactBarCount = 5
+	if len(bars) > compactBarCount {
+		bars = bars[len(bars)-compactBarCount:]
+	}
+	writeOHLCVRows(sb, bars, priceDec, volDec, formingBar != nil, elapsedPct)
+
+	// 4. Moving Averages: EMA stays at 8 closed points
+	if indicators.EnableEMA {
+		writeClosedEMAs(sb, data, formingBar != nil)
+	}
+
+	// 5. Momentum: MACD & RSI (tail 5 points in compact mode)
+	const compactIndicatorTail = 5
+	if indicators.EnableMACD && len(data.MACDValues) > 0 {
+		vals := data.MACDValues
+		if len(vals) > compactIndicatorTail {
+			vals = vals[len(vals)-compactIndicatorTail:]
+		}
+		sb.WriteString(fmt.Sprintf("MACD (last %d): %s\n", len(vals), formatFloatSlice(vals)))
+	}
+
+	if indicators.EnableRSI {
+		if len(data.RSI7Values) > 0 {
+			vals := data.RSI7Values
+			if len(vals) > compactIndicatorTail {
+				vals = vals[len(vals)-compactIndicatorTail:]
+			}
+			sb.WriteString(fmt.Sprintf("RSI7 (last %d): %s\n", len(vals), formatFloatSlice(vals)))
+		}
+		if len(data.RSI14Values) > 0 {
+			vals := data.RSI14Values
+			if len(vals) > compactIndicatorTail {
+				vals = vals[len(vals)-compactIndicatorTail:]
+			}
+			sb.WriteString(fmt.Sprintf("RSI14 (last %d): %s\n", len(vals), formatFloatSlice(vals)))
+		}
+	}
+
+	sb.WriteString("\n")
+}
+
+func writeOHLCVRows(sb *strings.Builder, bars []market.KlineBar, priceDec, volDec int, hasForming bool, elapsedPct int) {
+	sb.WriteString("\nTime,O,H,L,C,V\n")
+	for i, k := range bars {
+		t := time.Unix(k.Time/1000, 0).UTC()
+		timeLabel := t.Format("01-02 15:04")
+		if hasForming && i == len(bars)-1 {
+			timeLabel = fmt.Sprintf("%s [forming elapsed %d%%]", timeLabel, elapsedPct)
+		}
+		sb.WriteString(fmt.Sprintf("%s,%s,%s,%s,%s,%s\n",
+			timeLabel,
+			market.FormatCompact(k.Open, priceDec),
+			market.FormatCompact(k.High, priceDec),
+			market.FormatCompact(k.Low, priceDec),
+			market.FormatCompact(k.Close, priceDec),
+			market.FormatCompact(k.Volume, volDec),
+		))
+	}
+	sb.WriteString("\n")
+}
+
+func writeClosedEMAs(sb *strings.Builder, data *market.TimeframeSeriesData, hasForming bool) {
+	ema20 := data.EMA20Values
+	ema50 := data.EMA50Values
+	if hasForming {
+		if len(ema20) == len(data.Klines) && len(ema20) > 1 {
+			ema20 = ema20[:len(ema20)-1]
+		}
+		if len(ema50) == len(data.Klines) && len(ema50) > 1 {
+			ema50 = ema50[:len(ema50)-1]
+		}
+	}
+	sb.WriteString(formatTailEMA("EMA20", ema20, emaTailPoints))
+	sb.WriteString(formatTailEMA("EMA50", ema50, emaTailPoints))
+}
+
+// splitQuantBars separates an unclosed trailing bar from closed bars and computes the trailing
+// 20-bar closed volume average and elapsed percentage of the forming bar.
+func splitQuantBars(klines []market.KlineBar, nowMs int64) (closed []market.KlineBar, forming *market.KlineBar, elapsedPct int, avgVol float64, volWindow int) {
+	closed = klines
+	if len(klines) >= 2 {
+		intervalMs := klines[1].Time - klines[0].Time
+		last := klines[len(klines)-1]
+		if intervalMs > 0 && last.Time > 0 && nowMs < last.Time+intervalMs {
+			closed = klines[:len(klines)-1]
+			forming = &last
+			elapsedMs := nowMs - last.Time
+			if elapsedMs < 0 {
+				elapsedMs = 0
+			}
+			elapsedPct = int((elapsedMs * 100) / intervalMs)
+			if elapsedPct > 100 {
+				elapsedPct = 100
+			}
+		}
+	}
+	if len(closed) == 0 {
+		return closed, forming, elapsedPct, 0, 0
+	}
+
+	volWindow = len(closed)
+	if volWindow > 20 {
+		volWindow = 20
+	}
+	totalVol := 0.0
+	for i := len(closed) - volWindow; i < len(closed); i++ {
+		totalVol += closed[i].Volume
+	}
+	avgVol = totalVol / float64(volWindow)
+	return closed, forming, elapsedPct, avgVol, volWindow
+}
+
+// formatClosedRangeLine computes the [Low ~ High] range strictly over closed
+// bars (falling back to all bars if none are closed) and expresses liveClose's
+// position without clamping to [0, 100] so live breakouts stay visible.
+func formatClosedRangeLine(allBars, closedBars []market.KlineBar, liveClose float64, priceDec int) string {
+	rangeBars := closedBars
+	if len(rangeBars) == 0 {
+		rangeBars = allBars
+	}
+	if len(rangeBars) == 0 {
+		return ""
+	}
+	low := rangeBars[0].Low
+	high := rangeBars[0].High
+	for _, k := range rangeBars[1:] {
+		if k.Low < low {
+			low = k.Low
+		}
+		if k.High > high {
+			high = k.High
+		}
+	}
+	posPct := 50.0
+	if high > low {
+		posPct = ((liveClose - low) / (high - low)) * 100.0
+	}
+	return fmt.Sprintf("Range (%d bars): [%s ~ %s] | Position in Range: %.1f%%\n",
+		len(rangeBars),
+		market.FormatCompact(low, priceDec),
+		market.FormatCompact(high, priceDec),
+		posPct,
+	)
+}
+
+func (e *StrategyEngine) formatFullTimeframeSeriesData(sb *strings.Builder, data *market.TimeframeSeriesData, indicators store.IndicatorConfig) {
 	hasForming := false
 	if len(data.Klines) > 0 {
 		// 每个块统一取一次小数位：保证 OHLC 列精度一致，且低价币（SHIB/PEPE）不会被四舍五入成 0。
 		lastBar := data.Klines[len(data.Klines)-1]
 		priceDec := market.PriceDecimals(lastBar.Close)
 		volDec := market.VolumeDecimals(lastBar.Volume)
-		var elapsedPct int
-		hasForming, elapsedPct = detectFormingBar(data.Klines, time.Now().UnixMilli())
-
-		if indicators.KlineMode == "compact" {
-			// Compact mode: compute Range strictly over closed bars (excluding trailing forming bar)
-			// so live breakouts show as <0% or >100% instead of distorting the lookback window.
-			rangeBars := data.Klines
-			if hasForming && len(data.Klines) > 1 {
-				rangeBars = data.Klines[:len(data.Klines)-1]
-			}
-			low := rangeBars[0].Low
-			high := rangeBars[0].High
-			for _, k := range rangeBars[1:] {
-				if k.Low < low {
-					low = k.Low
-				}
-				if k.High > high {
-					high = k.High
-				}
-			}
-
-			// Range amplitude: (high - low) / low * 100
-			amp := 0.0
-			if low > 0 {
-				amp = ((high - low) / low) * 100.0
-			}
-
-			// Position in range: live close vs closed range (unclamped so <0% / >100% flags breakouts)
-			position := 50.0
-			if high > low {
-				position = ((lastBar.Close - low) / (high - low)) * 100.0
-			}
-
-			// Net change over the closed window: (lastClose - firstClosedOpen) / firstClosedOpen * 100
-			firstBar := rangeBars[0]
-			netChange := 0.0
-			if firstBar.Open > 0 {
-				netChange = ((lastBar.Close - firstBar.Open) / firstBar.Open) * 100.0
-			}
-
-			sb.WriteString(fmt.Sprintf("Range (%d bars): [%s ~ %s] (Amp: %.2f%%) | Position in Range: %.1f%% | Net Change: %+.2f%%\n",
-				len(rangeBars),
-				market.FormatCompact(low, priceDec),
-				market.FormatCompact(high, priceDec),
-				amp,
-				position,
-				netChange,
-			))
-
-			// Only output the last 5 bars
-			displayBars := data.Klines
-			if len(displayBars) > 5 {
-				displayBars = displayBars[len(displayBars)-5:]
-			}
-
-			writeOHLCVRows(sb, displayBars, priceDec, volDec, hasForming, elapsedPct)
-		} else {
-			writeOHLCVRows(sb, data.Klines, priceDec, volDec, hasForming, elapsedPct)
-		}
+		_, formingBar, elapsedPct, _, _ := splitQuantBars(data.Klines, time.Now().UnixMilli())
+		hasForming = formingBar != nil
+		writeOHLCVRows(sb, data.Klines, priceDec, volDec, hasForming, elapsedPct)
 	} else if len(data.MidPrices) > 0 {
 		sb.WriteString(fmt.Sprintf("Mid prices: %s\n\n", formatFloatSlice(data.MidPrices)))
 		if indicators.EnableVolume && len(data.Volume) > 0 {
@@ -1346,66 +1623,30 @@ func (e *StrategyEngine) formatTimeframeSeriesData(sb *strings.Builder, data *ma
 	sb.WriteString("\n")
 }
 
-func detectFormingBar(klines []market.KlineBar, nowMs int64) (hasForming bool, elapsedPct int) {
-	if len(klines) < 2 {
-		return false, 0
-	}
-	intervalMs := klines[1].Time - klines[0].Time
-	last := klines[len(klines)-1]
-	if intervalMs > 0 && last.Time > 0 && nowMs < last.Time+intervalMs {
-		elapsedMs := nowMs - last.Time
-		if elapsedMs < 0 {
-			elapsedMs = 0
-		}
-		pct := int((elapsedMs * 100) / intervalMs)
-		if pct > 100 {
-			pct = 100
-		}
-		return true, pct
-	}
-	return false, 0
-}
-
-func writeOHLCVRows(sb *strings.Builder, bars []market.KlineBar, priceDec, volDec int, hasForming bool, elapsedPct int) {
-	sb.WriteString("Time,O,H,L,C,V\n")
-	for i, k := range bars {
-		t := time.Unix(k.Time/1000, 0).UTC()
-		timeLabel := t.Format("01-02 15:04")
-		if hasForming && i == len(bars)-1 {
-			timeLabel = fmt.Sprintf("%s [forming elapsed %d%%]", timeLabel, elapsedPct)
-		}
-		sb.WriteString(fmt.Sprintf("%s,%s,%s,%s,%s,%s\n",
-			timeLabel,
-			market.FormatCompact(k.Open, priceDec),
-			market.FormatCompact(k.High, priceDec),
-			market.FormatCompact(k.Low, priceDec),
-			market.FormatCompact(k.Close, priceDec),
-			market.FormatCompact(k.Volume, volDec),
-		))
-	}
-	sb.WriteString("\n")
-}
-
-func writeClosedEMAs(sb *strings.Builder, data *market.TimeframeSeriesData, hasForming bool) {
-	ema20 := data.EMA20Values
-	ema50 := data.EMA50Values
-	if hasForming {
-		if len(ema20) == len(data.Klines) && len(ema20) > 1 {
-			ema20 = ema20[:len(ema20)-1]
-		}
-		if len(ema50) == len(data.Klines) && len(ema50) > 1 {
-			ema50 = ema50[:len(ema50)-1]
-		}
-	}
-	sb.WriteString(formatTailEMA("EMA20", ema20, emaTailPoints))
-	sb.WriteString(formatTailEMA("EMA50", ema50, emaTailPoints))
-}
-
 // fmtPrice renders a price-scale value with a precision derived from the value
 // itself. A hardcoded %.4f silently flattened low-priced instruments (SHIB/PEPE)
 // to 0.0000 everywhere prices appear in the prompt.
 func fmtPrice(v float64) string {
 	return market.FormatCompact(v, market.PriceDecimals(v))
+}
+
+// FormatDurationHuman formats a duration to human readable format (e.g., "45m", "2h 10m", "<1m")
+func FormatDurationHuman(d time.Duration) string {
+	if d <= 0 {
+		return "0m"
+	}
+	if d < time.Minute {
+		return "<1m"
+	}
+	d = d.Round(time.Minute)
+	h := int(d.Hours())
+	m := int(d.Minutes()) % 60
+	if h > 0 && m > 0 {
+		return fmt.Sprintf("%dh %dm", h, m)
+	} else if h > 0 {
+		return fmt.Sprintf("%dh", h)
+	}
+	return fmt.Sprintf("%dm", m)
 }
 
 // emaTailPoints is how many trailing values are kept per EMA series in the
@@ -1772,32 +2013,9 @@ func validateDecision(d *Decision, accountEquity float64, maxLeverage int, maxPo
 			return err
 		}
 
-		var entryPrice float64
-		if d.Action == "open_long" {
-			entryPrice = d.StopLoss + (d.TakeProfit-d.StopLoss)*0.2
-		} else {
-			entryPrice = d.StopLoss - (d.StopLoss-d.TakeProfit)*0.2
-		}
-
-		var riskPercent, rewardPercent, riskRewardRatio float64
-		if d.Action == "open_long" {
-			riskPercent = (entryPrice - d.StopLoss) / entryPrice * 100
-			rewardPercent = (d.TakeProfit - entryPrice) / entryPrice * 100
-			if riskPercent > 0 {
-				riskRewardRatio = rewardPercent / riskPercent
-			}
-		} else {
-			riskPercent = (d.StopLoss - entryPrice) / entryPrice * 100
-			rewardPercent = (entryPrice - d.TakeProfit) / entryPrice * 100
-			if riskPercent > 0 {
-				riskRewardRatio = rewardPercent / riskPercent
-			}
-		}
-
-		if riskRewardRatio < 3.0 {
-			return fmt.Errorf("risk/reward ratio too low (%.2f:1), must be ≥3.0:1 [risk: %.2f%% reward: %.2f%%] [stop loss: %.2f take profit: %.2f]",
-				riskRewardRatio, riskPercent, rewardPercent, d.StopLoss, d.TakeProfit)
-		}
+		// The reward/risk floor is enforced at the execution layer
+		// (validateRiskReward in trader/auto_trader_protection.go) against the
+		// live market price instead of a synthetic entry derived from SL/TP.
 	}
 
 	if d.Action == "add_long" || d.Action == "add_short" {

@@ -17,9 +17,38 @@ import (
 )
 
 var (
-	gateSyncState      = make(map[string]int64) // exchangeID -> lastSyncTimeMs (Unix ms)
-	gateSyncStateMutex sync.RWMutex
+	gateSyncMu    sync.Mutex
+	gateSyncState = make(map[string]int64) // exchangeID -> last synced fill timestamp (Unix ms)
 )
+
+func resolveGateSyncStartMs(exchangeID string, orderStore *store.OrderStore) int64 {
+	gateSyncMu.Lock()
+	defer gateSyncMu.Unlock()
+
+	if ts, ok := gateSyncState[exchangeID]; ok && ts > 0 {
+		return ts
+	}
+	if orderStore != nil {
+		if lastMs, err := orderStore.GetLastFillTimeByExchange(exchangeID); err == nil && lastMs > 0 {
+			gateSyncState[exchangeID] = lastMs
+			return lastMs
+		}
+	}
+	nowMs := time.Now().UTC().UnixMilli()
+	gateSyncState[exchangeID] = nowMs
+	return nowMs
+}
+
+func updateGateSyncWatermark(exchangeID string, lastMs int64) {
+	if lastMs <= 0 {
+		return
+	}
+	gateSyncMu.Lock()
+	defer gateSyncMu.Unlock()
+	if lastMs > gateSyncState[exchangeID] {
+		gateSyncState[exchangeID] = lastMs
+	}
+}
 
 // GateTrade represents a trade record from Gate fill history
 type GateTrade struct {
@@ -37,169 +66,119 @@ type GateTrade struct {
 	OrderAction string // open_long, open_short, close_long, close_short
 }
 
-// GetTrades retrieves trade/fill records from Gate since startTime (paginating up to 500 trades).
+// GetTrades retrieves trade/fill records from Gate with offset pagination (up to 5 pages x 100 = 500 trades).
 func (t *GateTrader) GetTrades(startTime time.Time, limit int) ([]GateTrade, error) {
-	if limit <= 0 || limit > 100 {
-		limit = 100 // Gate max limit per page
+	if limit <= 0 {
+		limit = 100
+	}
+	if limit > 100 {
+		limit = 100 // Gate max limit
 	}
 
+	const maxPages = 5
 	startUnix := int64(0)
 	if !startTime.IsZero() {
 		startUnix = startTime.Unix()
 	}
 
-	var trades []gateapi.MyFuturesTrade
-	const maxPages = 5
+	var result []GateTrade
+
 	for page := 0; page < maxPages; page++ {
 		opts := &gateapi.GetMyTradesOpts{
 			Limit:  optional.NewInt32(int32(limit)),
 			Offset: optional.NewInt32(int32(page * limit)),
 		}
 
-		pageTrades, _, err := t.client.FuturesApi.GetMyTrades(t.ctx, "usdt", opts)
+		trades, _, err := t.client.FuturesApi.GetMyTrades(t.ctx, "usdt", opts)
 		if err != nil {
+			if page > 0 {
+				break
+			}
 			return nil, fmt.Errorf("failed to get trade history: %w", err)
 		}
-		if len(pageTrades) == 0 {
+		if len(trades) == 0 {
 			break
 		}
-		trades = append(trades, pageTrades...)
 
-		if len(pageTrades) < limit {
-			break
+		hitOlderThanStart := false
+		for _, trade := range trades {
+			createTime := int64(trade.CreateTime)
+			if startUnix > 0 && createTime < startUnix {
+				hitOlderThanStart = true
+				continue
+			}
+
+			fillPrice, err := strconv.ParseFloat(trade.Price, 64)
+			if err != nil || fillPrice == 0 {
+				logger.Infof("⚠️  Gate trade %d: fillPrice parse issue - raw='%s' parsed=%.8f err=%v",
+					trade.Id, trade.Price, fillPrice, err)
+			}
+
+			quantoMultiplier := 1.0
+			contract, err := t.getContract(trade.Contract)
+			if err == nil && contract != nil {
+				qm, _ := strconv.ParseFloat(contract.QuantoMultiplier, 64)
+				if qm > 0 {
+					quantoMultiplier = qm
+				}
+			}
+
+			absSize := trade.Size
+			if absSize < 0 {
+				absSize = -absSize
+			}
+			fillQty := float64(absSize) * quantoMultiplier
+
+			side := "BUY"
+			orderAction := "open_long"
+
+			if trade.Size > 0 {
+				side = "BUY"
+				if trade.CloseSize > 0 {
+					orderAction = "close_short"
+				} else {
+					orderAction = "open_long"
+				}
+			} else if trade.Size < 0 {
+				side = "SELL"
+				if trade.CloseSize < 0 {
+					orderAction = "close_long"
+				} else {
+					orderAction = "open_short"
+				}
+			}
+
+			fee, _ := strconv.ParseFloat(trade.Fee, 64)
+			if fee < 0 {
+				fee = -fee
+			}
+
+			result = append(result, GateTrade{
+				Symbol:      trade.Contract,
+				TradeID:     fmt.Sprintf("%d", trade.Id),
+				OrderID:     trade.OrderId,
+				Side:        side,
+				FillPrice:   fillPrice,
+				FillQty:     fillQty,
+				Fee:         fee,
+				FeeAsset:    "USDT",
+				ExecTime:    time.Unix(createTime, 0).UTC(),
+				ProfitLoss:  0,
+				OrderType:   "MARKET",
+				OrderAction: orderAction,
+			})
 		}
-		oldestInPage := int64(pageTrades[len(pageTrades)-1].CreateTime)
-		if startUnix > 0 && oldestInPage < startUnix {
+
+		if hitOlderThanStart || len(trades) < limit {
 			break
 		}
 	}
 
-	logger.Infof("📥 Received %d trades from Gate", len(trades))
-
-	result := make([]GateTrade, 0, len(trades))
-
-	for _, trade := range trades {
-		// Filter by start time
-		createTime := int64(trade.CreateTime)
-		if startUnix > 0 && createTime < startUnix {
-			continue
-		}
-
-		fillPrice, err := strconv.ParseFloat(trade.Price, 64)
-		if err != nil || fillPrice == 0 {
-			logger.Infof("⚠️  Gate trade %d: fillPrice parse issue - raw='%s' parsed=%.8f err=%v",
-				trade.Id, trade.Price, fillPrice, err)
-		}
-
-		// Get quanto_multiplier for this contract to convert size to base currency
-		quantoMultiplier := 1.0
-		contract, err := t.getContract(trade.Contract)
-		if err == nil && contract != nil {
-			qm, _ := strconv.ParseFloat(contract.QuantoMultiplier, 64)
-			if qm > 0 {
-				quantoMultiplier = qm
-			}
-		}
-
-		// Convert contract size to actual quantity
-		absSize := trade.Size
-		if absSize < 0 {
-			absSize = -absSize
-		}
-		fillQty := float64(absSize) * quantoMultiplier
-
-		// Determine side and order action based on size and close_size
-		// Gate close_size field determines if trade is opening or closing:
-		// close_size=0 && size>0: Open long
-		// close_size=0 && size<0: Open short
-		// close_size>0 && size>0: Close short (and possibly open long if size > close_size)
-		// close_size<0 && size<0: Close long (and possibly open short if |size| > |close_size|)
-		side := "BUY"
-		orderAction := "open_long"
-
-		if trade.Size > 0 {
-			side = "BUY"
-			if trade.CloseSize > 0 {
-				// Closing short position
-				orderAction = "close_short"
-			} else {
-				// Opening long position
-				orderAction = "open_long"
-			}
-		} else if trade.Size < 0 {
-			side = "SELL"
-			if trade.CloseSize < 0 {
-				// Closing long position
-				orderAction = "close_long"
-			} else {
-				// Opening short position
-				orderAction = "open_short"
-			}
-		}
-
-		// Calculate fee (Gate returns fee as negative value)
-		fee, _ := strconv.ParseFloat(trade.Fee, 64)
-		if fee < 0 {
-			fee = -fee
-		}
-
-		// For closed positions, estimate PnL (Gate doesn't directly provide it in trade record)
-		pnl := 0.0
-		if strings.Contains(orderAction, "close") {
-			// PnL would need to be calculated from position history
-			// For now, we leave it as 0 and let position builder handle it
-		}
-
-		gateTrade := GateTrade{
-			Symbol:      trade.Contract,
-			TradeID:     fmt.Sprintf("%d", trade.Id),
-			OrderID:     trade.OrderId,
-			Side:        side,
-			FillPrice:   fillPrice,
-			FillQty:     fillQty,
-			Fee:         fee,
-			FeeAsset:    "USDT",
-			ExecTime:    time.Unix(createTime, 0).UTC(),
-			ProfitLoss:  pnl,
-			OrderType:   "MARKET",
-			OrderAction: orderAction,
-		}
-
-		result = append(result, gateTrade)
-	}
-
+	logger.Infof("📥 Received %d trades from Gate", len(result))
 	return result, nil
 }
 
-// resolveGateSyncStartMs determines the incremental sync start time (Unix ms)
-// from in-memory watermark, DB trader_fills watermark, or current time (no backfill).
-func resolveGateSyncStartMs(orderStore *store.OrderStore, exchangeID string, nowMs int64) int64 {
-	gateSyncStateMutex.RLock()
-	lastSyncTimeMs, exists := gateSyncState[exchangeID]
-	gateSyncStateMutex.RUnlock()
-	if exists {
-		return lastSyncTimeMs
-	}
-
-	lastFillTimeMs, err := orderStore.GetLastFillTimeByExchange(exchangeID)
-	if err == nil && lastFillTimeMs > 0 && lastFillTimeMs <= nowMs {
-		logger.Infof("📅 [Gate] Recovered last sync time from DB: %s (UTC)",
-			time.UnixMilli(lastFillTimeMs).UTC().Format("2006-01-02 15:04:05"))
-		return lastFillTimeMs
-	}
-
-	if lastFillTimeMs > nowMs {
-		logger.Infof("⚠️ [Gate] DB sync time %d is in the future (now: %d), ignoring it", lastFillTimeMs, nowMs)
-	}
-	gateSyncStateMutex.Lock()
-	gateSyncState[exchangeID] = nowMs
-	gateSyncStateMutex.Unlock()
-	logger.Infof("📅 [Gate] No usable sync watermark; starting from now (no backfill): %s (UTC)",
-		time.UnixMilli(nowMs).UTC().Format("2006-01-02 15:04:05"))
-	return nowMs
-}
-
-// SyncOrdersFromGate syncs Gate exchange order history incrementally via watermark.
+// SyncOrdersFromGate syncs Gate exchange order history to local database using watermark incremental resume.
 // Also creates/updates position records to ensure orders/fills/positions data consistency
 // exchangeID: Exchange account UUID (from exchanges.id)
 // exchangeType: Exchange type ("gate")
@@ -209,11 +188,10 @@ func (t *GateTrader) SyncOrdersFromGate(traderID string, exchangeID string, exch
 	}
 
 	orderStore := st.Order()
-	nowMs := time.Now().UTC().UnixMilli()
-	lastSyncTimeMs := resolveGateSyncStartMs(orderStore, exchangeID, nowMs)
-	startTime := time.UnixMilli(lastSyncTimeMs)
+	startMs := resolveGateSyncStartMs(exchangeID, orderStore)
+	startTime := time.UnixMilli(startMs).UTC()
 
-	logger.Infof("🔄 Syncing Gate trades from: %s (UTC)", startTime.UTC().Format("2006-01-02 15:04:05"))
+	logger.Infof("🔄 Syncing Gate trades from watermark: %s", startTime.Format(time.RFC3339))
 
 	// Use GetTrades method to fetch trade records
 	trades, err := t.GetTrades(startTime, 100)
@@ -341,10 +319,7 @@ func (t *GateTrader) SyncOrdersFromGate(traderID string, exchangeID string, exch
 	}
 
 	if len(trades) > 0 {
-		latestTradeTimeMs := trades[len(trades)-1].ExecTime.UTC().UnixMilli()
-		gateSyncStateMutex.Lock()
-		gateSyncState[exchangeID] = latestTradeTimeMs
-		gateSyncStateMutex.Unlock()
+		updateGateSyncWatermark(exchangeID, trades[len(trades)-1].ExecTime.UTC().UnixMilli())
 	}
 
 	logger.Infof("✅ Gate order sync completed: %d new trades synced", syncedCount)

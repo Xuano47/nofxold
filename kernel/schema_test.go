@@ -140,19 +140,25 @@ func TestGetSchemaPrompt(t *testing.T) {
 			t.Fatal("Chinese schema prompt is empty")
 		}
 
-		// 验证包含关键内容
+		// 验证包含关键约定
 		mustContain := []string{
 			"数据字段约定",
 			"订单流",
 			"持仓量",
 			"资金费率",
-			"价格区间",
+			"价格区间与分位",
+			"峰值盈亏与回撤",
 		}
 
 		for _, keyword := range mustContain {
 			if !strings.Contains(prompt, keyword) {
 				t.Errorf("Chinese prompt should contain '%s'", keyword)
 			}
+		}
+
+		// 验证冗余的交易指标已移除
+		if strings.Contains(prompt, "交易指标") {
+			t.Errorf("Chinese prompt should not contain redundant '交易指标'")
 		}
 	})
 
@@ -163,19 +169,25 @@ func TestGetSchemaPrompt(t *testing.T) {
 			t.Fatal("English schema prompt is empty")
 		}
 
-		// 验证包含关键内容
+		// 验证包含关键约定
 		mustContain := []string{
 			"Key Data Conventions",
 			"Order Flow",
+			"Open Interest",
 			"Funding Rate",
 			"Price Range",
-			"Open Interest",
+			"Peak PnL",
 		}
 
 		for _, keyword := range mustContain {
 			if !strings.Contains(prompt, keyword) {
 				t.Errorf("English prompt should contain '%s'", keyword)
 			}
+		}
+
+		// 验证冗余的 Trade Metrics 已移除
+		if strings.Contains(prompt, "Trade Metrics") {
+			t.Errorf("English prompt should not contain redundant 'Trade Metrics'")
 		}
 	})
 

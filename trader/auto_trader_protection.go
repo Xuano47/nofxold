@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"bunnytrade/logger"
 	"bunnytrade/market"
+	"bunnytrade/store"
 	"strings"
 )
 
@@ -41,6 +42,44 @@ func validateProtectionPrices(action string, marketPrice, stopLoss, takeProfit f
 		}
 	default:
 		return fmt.Errorf("unsupported open action %q", action)
+	}
+	return nil
+}
+
+// effectiveMinRiskReward returns the configured minimum reward/risk floor for
+// opens. Falls back to the default strategy config when no strategy engine is
+// loaded, mirroring how the kernel builds prompts in that case.
+func (at *AutoTrader) effectiveMinRiskReward() float64 {
+	if at.strategyEngine != nil {
+		return at.strategyEngine.GetRiskControlConfig().MinRiskRewardRatio
+	}
+	return store.GetDefaultStrategyConfig("en").RiskControl.MinRiskRewardRatio
+}
+
+// validateRiskReward rejects an open whose reward/risk measured from the live
+// market price falls below minRR. The market price stands in for the fill
+// price, which does not exist yet. A missing take profit (0) or a
+// non-positive floor disables the check.
+func validateRiskReward(action string, marketPrice, stopLoss, takeProfit, minRR float64) error {
+	if minRR <= 0 || takeProfit <= 0 || marketPrice <= 0 {
+		return nil
+	}
+	var risk, reward float64
+	switch action {
+	case "open_long":
+		risk = marketPrice - stopLoss
+		reward = takeProfit - marketPrice
+	case "open_short":
+		risk = stopLoss - marketPrice
+		reward = marketPrice - takeProfit
+	default:
+		return nil
+	}
+	if risk <= 0 || reward <= 0 {
+		return fmt.Errorf("stop loss %.8f / take profit %.8f are not on opposite sides of market price %.8f", stopLoss, takeProfit, marketPrice)
+	}
+	if ratio := reward / risk; ratio < minRR {
+		return fmt.Errorf("risk/reward too low for %s: %.2f:1 below %.2f:1 floor [market %.8f stop %.8f target %.8f]", action, ratio, minRR, marketPrice, stopLoss, takeProfit)
 	}
 	return nil
 }

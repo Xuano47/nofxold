@@ -27,7 +27,7 @@ type Exchange struct {
 	APIKey                  crypto.EncryptedString `gorm:"column:api_key;default:''" json:"apiKey"`
 	SecretKey               crypto.EncryptedString `gorm:"column:secret_key;default:''" json:"secretKey"`
 	Passphrase              crypto.EncryptedString `gorm:"column:passphrase;default:''" json:"passphrase"`
-	Testnet                bool   `gorm:"default:false" json:"testnet"`
+	Testnet                 bool                   `gorm:"default:false" json:"testnet"`
 	HyperliquidWalletAddr  string `gorm:"column:hyperliquid_wallet_addr;default:''" json:"hyperliquidWalletAddr"`
 	HyperliquidUnifiedAcct bool   `gorm:"column:hyperliquid_unified_account;default:true" json:"hyperliquidUnifiedAccount"` // Unified Account mode (Spot as collateral)
 	CreatedAt              time.Time `json:"created_at"`
@@ -269,31 +269,4 @@ func (s *ExchangeStore) Delete(userID, id string) error {
 	}
 	logger.Infof("🗑️ Deleted exchange: id=%s, userID=%s", id, userID)
 	return nil
-}
-
-// CreateLegacy creates exchange configuration (legacy API for backward compatibility)
-// This method is deprecated, use Create instead
-func (s *ExchangeStore) CreateLegacy(userID, id, name, typ string, enabled bool, apiKey, secretKey string, testnet bool,
-	hyperliquidWalletAddr string) error {
-
-	// Check if this is an old-style ID (exchange type as ID)
-	if id == "binance" || id == "okx" || id == "bitget" || id == "gate" || id == "hyperliquid" {
-		_, err := s.Create(userID, id, "Default", enabled, apiKey, secretKey, "", testnet,
-			hyperliquidWalletAddr, true) // Default to Unified Account mode
-		return err
-	}
-
-	// Otherwise assume it's already a UUID
-	exchange := &Exchange{
-		ID:                    id,
-		UserID:                userID,
-		Name:                  name,
-		Type:                  typ,
-		Enabled:               enabled,
-		APIKey:                crypto.EncryptedString(apiKey),
-		SecretKey:             crypto.EncryptedString(secretKey),
-		Testnet:               testnet,
-		HyperliquidWalletAddr: hyperliquidWalletAddr,
-	}
-	return s.db.Where("id = ?", id).FirstOrCreate(exchange).Error
 }
