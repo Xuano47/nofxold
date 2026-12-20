@@ -113,6 +113,7 @@ Make sure you have **no open positions** and match your exchange's position mode
 
 ### v1.10.0 (2026-12-20)
 - **Position-aware scanning**: active positions poll more frequently than idle ones.
+- **Significantly higher AI reply success rate**, though less friendly to API relay providers.
 - Stability improvements and bug fixes across exchanges, AI calls, and prompt construction.
 
 ### v1.9.5 (2026-12-20)
