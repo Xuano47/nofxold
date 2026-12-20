@@ -725,12 +725,12 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	} else {
 		sb.WriteString("- Re-entry Cooldown: Disabled\n")
 	}
+	sb.WriteString(fmt.Sprintf("- Risk-Reward floor on open (code enforced): (take_profit - current_price) / (current_price - stop_loss) ≥ %.1f — an entry FILTER, not a target: place take_profit at a real structural level; if the ratio doesn't fit, skip the trade or move the stop beyond invalidation, never stretch the target\n", riskControl.MinRiskRewardRatio))
 	sb.WriteString("</Code_Enforced>\n\n")
 
 	sb.WriteString("<AI_Guided>\n")
 	sb.WriteString("## AI GUIDED (Recommended, you should follow):\n")
 	sb.WriteString(fmt.Sprintf("- Trading Leverage: max %dx\n", maxLeverage))
-	sb.WriteString(fmt.Sprintf("- Risk-Reward Ratio: (take_profit - entry) / (entry - stop_loss) ≥ %.1f\n", riskControl.MinRiskRewardRatio))
 	sb.WriteString(fmt.Sprintf("- Min Confidence: ≥%d to open position\n", riskControl.MinConfidence))
 	if minHoldMins > 0 {
 		sb.WriteString(fmt.Sprintf("- Min Hold Compliance: Hold positions for at least %d minutes unless hitting hard stop-loss (≤-3%%) or take-profit (≥+8%%) bypass thresholds\n", minHoldMins))
@@ -2240,32 +2240,9 @@ func validateDecision(d *Decision, accountEquity float64, maxLeverage int, maxPo
 			return err
 		}
 
-		var entryPrice float64
-		if d.Action == "open_long" {
-			entryPrice = d.StopLoss + (d.TakeProfit-d.StopLoss)*0.2
-		} else {
-			entryPrice = d.StopLoss - (d.StopLoss-d.TakeProfit)*0.2
-		}
-
-		var riskPercent, rewardPercent, riskRewardRatio float64
-		if d.Action == "open_long" {
-			riskPercent = (entryPrice - d.StopLoss) / entryPrice * 100
-			rewardPercent = (d.TakeProfit - entryPrice) / entryPrice * 100
-			if riskPercent > 0 {
-				riskRewardRatio = rewardPercent / riskPercent
-			}
-		} else {
-			riskPercent = (d.StopLoss - entryPrice) / entryPrice * 100
-			rewardPercent = (entryPrice - d.TakeProfit) / entryPrice * 100
-			if riskPercent > 0 {
-				riskRewardRatio = rewardPercent / riskPercent
-			}
-		}
-
-		if riskRewardRatio < 3.0 {
-			return fmt.Errorf("risk/reward ratio too low (%.2f:1), must be ≥3.0:1 [risk: %.2f%% reward: %.2f%%] [stop loss: %.2f take profit: %.2f]",
-				riskRewardRatio, riskPercent, rewardPercent, d.StopLoss, d.TakeProfit)
-		}
+		// The reward/risk floor is enforced at the execution layer
+		// (validateRiskReward in trader/auto_trader_protection.go) against the
+		// live market price instead of a synthetic entry derived from SL/TP.
 	}
 
 	if d.Action == "add_long" || d.Action == "add_short" {

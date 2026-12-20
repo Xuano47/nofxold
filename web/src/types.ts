@@ -396,7 +396,7 @@ export interface RiskControlConfig {
   // Risk Parameters
   max_margin_usage: number;        // Max margin utilization, e.g. 0.9 = 90% (CODE ENFORCED)
   min_position_size: number;       // Min position size in USDT (CODE ENFORCED)
-  min_risk_reward_ratio: number;   // Min take_profit / stop_loss ratio (AI guided)
+  min_risk_reward_ratio: number;   // Min reward/risk ratio for opens (code enforced)
   min_confidence: number;          // Min AI confidence to open position (AI guided)
 
   // Re-entry Cooldown (CODE ENFORCED)

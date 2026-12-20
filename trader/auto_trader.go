@@ -1365,6 +1365,9 @@ func (at *AutoTrader) executeOpenLongWithRecord(decision *kernel.Decision, actio
 	if err := validateProtectionPrices(decision.Action, marketData.CurrentPrice, decision.StopLoss, decision.TakeProfit); err != nil {
 		return err
 	}
+	if err := validateRiskReward(decision.Action, marketData.CurrentPrice, decision.StopLoss, decision.TakeProfit, at.effectiveMinRiskReward()); err != nil {
+		return err
+	}
 
 	// Get balance (needed for multiple checks)
 	balance, err := at.trader.GetBalance()
@@ -1516,6 +1519,9 @@ func (at *AutoTrader) executeOpenShortWithRecord(decision *kernel.Decision, acti
 		return err
 	}
 	if err := validateProtectionPrices(decision.Action, marketData.CurrentPrice, decision.StopLoss, decision.TakeProfit); err != nil {
+		return err
+	}
+	if err := validateRiskReward(decision.Action, marketData.CurrentPrice, decision.StopLoss, decision.TakeProfit, at.effectiveMinRiskReward()); err != nil {
 		return err
 	}
 
