@@ -366,6 +366,45 @@ func (s *Server) getTraderFromQuery(c *gin.Context) (*manager.TraderManager, str
 	return s.traderManager, traderID, nil
 }
 
+// resolveTraderForReadOnly resolves the trader_id from query params and
+// verifies ownership. It returns (userID, traderID) on success.
+//
+// Unlike getTraderFromQuery + traderManager.GetTrader (which requires the
+// trader to be in memory), this helper tolerates the short "trader removed
+// but not yet reloaded" window that occurs during save/start operations.
+// When the in-memory lookup misses, it falls back to a direct ownership
+// check against the database — decision/statistics queries below then read
+// from the store directly, which is safe because DecisionStore only needs
+// trader_id and never touches a live trader instance.
+//
+// On the common hot path (trader is in memory) this is still just two map
+// lookups + a query-param parse — no extra DB round-trip.
+func (s *Server) resolveTraderForReadOnly(c *gin.Context) (string, string, error) {
+	userID := c.GetString("user_id")
+
+	// Step 1: parse trader_id from query + ensure user traders are loaded
+	_, traderID, err := s.getTraderFromQuery(c)
+	if err != nil {
+		SafeBadRequest(c, "Invalid trader ID")
+		return "", "", err
+	}
+
+	// Step 2: fast path — trader is in memory (the common case)
+	if _, err := s.traderManager.GetTrader(traderID); err == nil {
+		return userID, traderID, nil
+	}
+
+	// Step 3: slow path — trader not in memory (startup / reload window).
+	// Verify ownership against DB before we trust this trader_id.
+	if _, ownerErr := s.store.Trader().GetFullConfig(userID, traderID); ownerErr != nil {
+		SafeNotFound(c, "Trader")
+		return "", "", ownerErr
+	}
+
+	logger.Infof("⏳ Trader %s not in memory (startup/reload window), falling back to DB for read-only query", traderID)
+	return userID, traderID, nil
+}
+
 // AI trader management related structures
 type CreateTraderRequest struct {
 	Name                    string  `json:"name" binding:"required"`
@@ -1741,8 +1780,25 @@ func (s *Server) handleUpdateModelConfigs(c *gin.Context) {
 	// Remove affected traders from memory, reload, and restart those that were running
 	s.reloadTradersPreservingRunning(userID, tradersToReload)
 
-	logger.Infof("✓ AI model config updated: %+v", req.Models)
+	// Log masked summary — NEVER print full configs that contain API keys
+	maskedModels := make(map[string]string, len(req.Models))
+	for id, m := range req.Models {
+		maskedModels[id] = fmt.Sprintf("%s (enabled=%v, api_key=%s)", m.Name, m.Enabled, maskSecret(m.APIKey))
+	}
+	logger.Infof("✓ AI model config updated: %v", maskedModels)
 	c.JSON(http.StatusOK, gin.H{"message": "Model configuration updated"})
+}
+
+// maskSecret returns a short masked view of a sensitive string for safe logging.
+// Empty or short inputs are returned as-is (no real key).
+func maskSecret(s string) string {
+	if s == "" {
+		return "<empty>"
+	}
+	if len(s) <= 6 {
+		return "***"
+	}
+	return s[:3] + "***" + s[len(s)-4:]
 }
 
 // handleGetExchangeConfigs Get exchange configurations
@@ -1861,7 +1917,13 @@ func (s *Server) handleUpdateExchangeConfigs(c *gin.Context) {
 	// Remove affected traders from memory, reload, and restart those that were running
 	s.reloadTradersPreservingRunning(userID, tradersToReload)
 
-	logger.Infof("✓ Exchange config updated: %+v", req.Exchanges)
+	// Log masked summary — NEVER print full configs that contain API keys / secrets
+	maskedExchanges := make(map[string]string, len(req.Exchanges))
+	for id, e := range req.Exchanges {
+		maskedExchanges[id] = fmt.Sprintf("enabled=%v api_key=%s secret=%s pass=%s",
+			e.Enabled, maskSecret(e.APIKey), maskSecret(e.SecretKey), maskSecret(e.Passphrase))
+	}
+	logger.Infof("✓ Exchange config updated: %v", maskedExchanges)
 	c.JSON(http.StatusOK, gin.H{"message": "Exchange configuration updated"})
 }
 
@@ -2664,39 +2726,27 @@ func (s *Server) handleSymbols(c *gin.Context) {
 
 // handleDecisions Decision log list
 func (s *Server) handleDecisions(c *gin.Context) {
-	_, traderID, err := s.getTraderFromQuery(c)
+	userID, traderID, err := s.resolveTraderForReadOnly(c)
 	if err != nil {
-		SafeBadRequest(c, "Invalid trader ID")
 		return
 	}
 
-	trader, err := s.traderManager.GetTrader(traderID)
-	if err != nil {
-		SafeNotFound(c, "Trader")
-		return
-	}
-
-	// Get all historical decision records (unlimited)
-	records, err := trader.GetStore().Decision().GetLatestRecords(trader.GetID(), 10000)
+	// Get all historical decision records (unlimited) — store path is the
+	// same whether the trader is in memory or we took the DB-fallback path.
+	records, err := s.store.Decision().GetLatestRecords(traderID, 10000)
 	if err != nil {
 		SafeInternalError(c, "Get decision log", err)
 		return
 	}
 
+	_ = userID // kept for ownership context; not needed after resolveTraderForReadOnly
 	c.JSON(http.StatusOK, records)
 }
 
 // handleLatestDecisions Latest decision logs (newest first, supports limit parameter)
 func (s *Server) handleLatestDecisions(c *gin.Context) {
-	_, traderID, err := s.getTraderFromQuery(c)
+	_, traderID, err := s.resolveTraderForReadOnly(c)
 	if err != nil {
-		SafeBadRequest(c, "Invalid trader ID")
-		return
-	}
-
-	trader, err := s.traderManager.GetTrader(traderID)
-	if err != nil {
-		SafeNotFound(c, "Trader")
 		return
 	}
 
@@ -2711,7 +2761,7 @@ func (s *Server) handleLatestDecisions(c *gin.Context) {
 		}
 	}
 
-	records, err := trader.GetStore().Decision().GetLatestRecords(trader.GetID(), limit)
+	records, err := s.store.Decision().GetLatestRecords(traderID, limit)
 	if err != nil {
 		SafeInternalError(c, "Get decision log", err)
 		return
@@ -2728,19 +2778,12 @@ func (s *Server) handleLatestDecisions(c *gin.Context) {
 
 // handleStatistics Statistics information
 func (s *Server) handleStatistics(c *gin.Context) {
-	_, traderID, err := s.getTraderFromQuery(c)
+	_, traderID, err := s.resolveTraderForReadOnly(c)
 	if err != nil {
-		SafeBadRequest(c, "Invalid trader ID")
 		return
 	}
 
-	trader, err := s.traderManager.GetTrader(traderID)
-	if err != nil {
-		SafeNotFound(c, "Trader")
-		return
-	}
-
-	stats, err := trader.GetStore().Decision().GetStatistics(trader.GetID())
+	stats, err := s.store.Decision().GetStatistics(traderID)
 	if err != nil {
 		SafeInternalError(c, "Get statistics", err)
 		return
