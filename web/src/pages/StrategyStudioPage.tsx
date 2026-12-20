@@ -33,7 +33,7 @@ import { pickLang } from '../i18n/translations'
 import { CoinSourceEditor } from '../components/strategy/CoinSourceEditor'
 import { IndicatorEditor } from '../components/strategy/IndicatorEditor'
 import { RiskControlEditor } from '../components/strategy/RiskControlEditor'
-import { SystemPromptEditor, defaultSystemPromptJa, defaultSystemPromptKo } from '../components/strategy/SystemPromptEditor'
+import { SystemPromptEditor, getDefaultSystemPrompt } from '../components/strategy/SystemPromptEditor'
 
 const API_BASE = import.meta.env.VITE_API_BASE || ''
 
@@ -196,20 +196,13 @@ export function StrategyStudioPage() {
         { headers: { Authorization: `Bearer ${token}` } }
       )
       const fetchedDefaultConfig = await configResponse.json()
-      const defaultConfig =
-        language === 'ja'
-          ? {
-              ...fetchedDefaultConfig,
-              language: 'ja' as const,
-              system_prompt: defaultSystemPromptJa,
-            }
-          : language === 'ko'
-            ? {
-                ...fetchedDefaultConfig,
-                language: 'ko' as const,
-                system_prompt: defaultSystemPromptKo,
-              }
-            : fetchedDefaultConfig
+      // 只本地化界面预填的 System Prompt；Go 层的系统级兜底提示词保持不动，
+      // 避免影响已有策略和空提示词时的运行时行为。
+      const defaultConfig = {
+        ...fetchedDefaultConfig,
+        language,
+        system_prompt: getDefaultSystemPrompt(language),
+      }
 
       const newStrategyName = pickLang(language, {
         zh: '新策略',
