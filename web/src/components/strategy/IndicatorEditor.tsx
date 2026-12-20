@@ -1,5 +1,4 @@
-import { useState } from 'react'
-import { Clock, Activity, TrendingUp, BarChart2, Info, Lock, Eye, EyeOff } from 'lucide-react'
+import { Clock, Activity, TrendingUp, BarChart2, Info, Lock } from 'lucide-react'
 import { pickLang } from '../../i18n/translations'
 import type { IndicatorConfig } from '../../types'
 
@@ -34,7 +33,6 @@ export function IndicatorEditor({
   disabled,
   language,
 }: IndicatorEditorProps) {
-  const [showApiKey, setShowApiKey] = useState(false)
   const t = (key: string) => {
     const translations: Record<string, { zh: string; en: string; ja: string; ko: string }> = {
       // Section titles
