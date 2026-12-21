@@ -310,6 +310,14 @@ type RiskControlConfig struct {
 	BreakevenAtrMult float64 `json:"breakeven_atr_multiplier"`
 	// Timeframe used for ATR; must be one of SelectedTimeframes (falls back to the smallest selected)
 	BreakevenAtrTimeframe string `json:"breakeven_atr_timeframe"`
+
+	// ATR trailing stop (Chandelier exit), activates only after the automatic
+	// breakeven guard has completed for the position (CODE ENFORCED)
+	EnableAtrTrailing bool `json:"enable_atr_trailing"`
+	// ATR multiplier for the chandelier stop candidate (default: 2.5)
+	AtrTrailingMult float64 `json:"atr_trailing_multiplier"`
+	// Timeframe used for ATR; must be one of SelectedTimeframes (falls back to the smallest selected)
+	AtrTrailingTimeframe string `json:"atr_trailing_timeframe"`
 }
 
 // ResolveBreakevenAtrTimeframe returns a valid ATR timeframe for the automatic
@@ -339,6 +347,39 @@ func (rc *RiskControlConfig) ResolveBreakevenAtrTimeframe(selected []string) str
 		}
 		if rank(tf) < rank(best) {
 			best = tf
+		}
+	}
+	return best
+}
+
+// ResolveAtrTrailingTimeframe returns a valid ATR timeframe for the ATR trailing
+// stop. When the configured timeframe is no longer among the selected K-line
+// timeframes it falls back to the smallest selected timeframe.
+func (rc *RiskControlConfig) ResolveAtrTrailingTimeframe(selected []string) string {
+	tf := strings.TrimSpace(rc.AtrTrailingTimeframe)
+	if tf == "" {
+		tf = "1h"
+	}
+	if len(selected) == 0 {
+		return tf
+	}
+	order := map[string]int{
+		"1m": 1, "3m": 3, "5m": 5, "15m": 15, "30m": 30,
+		"1h": 60, "2h": 120, "4h": 240, "6h": 360, "12h": 720, "1d": 1440,
+	}
+	rank := func(t string) int {
+		if r, ok := order[strings.ToLower(strings.TrimSpace(t))]; ok {
+			return r
+		}
+		return 1 << 30
+	}
+	best := selected[0]
+	for _, s := range selected {
+		if s == tf {
+			return s
+		}
+		if rank(s) < rank(best) {
+			best = s
 		}
 	}
 	return best
@@ -480,6 +521,9 @@ func GetDefaultStrategyConfig(lang string) StrategyConfig {
 			BreakevenR:                   0.8,
 			BreakevenAtrMult:             1.5,
 			BreakevenAtrTimeframe:        "5m",
+			EnableAtrTrailing:            false,
+			AtrTrailingMult:              2.5,
+			AtrTrailingTimeframe:         "1h",
 		},
 	}
 
@@ -626,6 +670,7 @@ func (s *Strategy) ParseConfig() (*StrategyConfig, error) {
 	if config.RiskControl.EnableAutoBreakeven {
 		config.RiskControl.BreakevenAtrTimeframe = config.RiskControl.ResolveBreakevenAtrTimeframe(config.Indicators.Klines.SelectedTimeframes)
 	}
+	config.RiskControl.AtrTrailingTimeframe = config.RiskControl.ResolveAtrTrailingTimeframe(config.Indicators.Klines.SelectedTimeframes)
 	return &config, nil
 }
 

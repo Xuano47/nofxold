@@ -162,6 +162,69 @@ func TestComputeBreakevenLevels(t *testing.T) {
 	}
 }
 
+func TestComputeChandelierCandidate(t *testing.T) {
+	tests := []struct {
+		name      string
+		side      string
+		peak, atr float64
+		mult      float64
+		want      float64
+		wantErr   bool
+	}{
+		{"long: peak minus ATR multiple", "long", 110, 2, 2.5, 105, false},
+		{"short: peak plus ATR multiple", "short", 90, 2, 2.5, 95, false},
+		{"long candidate must stay positive", "long", 1, 2, 2.5, 0, true},
+		{"zero peak rejected", "long", 0, 2, 2.5, 0, true},
+		{"zero ATR rejected", "long", 110, 0, 2.5, 0, true},
+		{"zero multiplier rejected", "long", 110, 2, 0, 0, true},
+		{"unknown side rejected", "both", 110, 2, 2.5, 0, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := computeChandelierCandidate(tt.side, tt.peak, tt.atr, tt.mult)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("computeChandelierCandidate() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if !tt.wantErr && math.Abs(got-tt.want) > 1e-9 {
+				t.Errorf("computeChandelierCandidate() = %.4f, want %.4f", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestPassesTrailingStep(t *testing.T) {
+	tests := []struct {
+		name                      string
+		side                      string
+		candidate, current, price float64
+		atr                       float64
+		want                      bool
+	}{
+		{"long tightening passes", "long", 105, 100, 110, 2, true},
+		{"long ratchet blocks pull-back when ATR expands", "long", 98, 100, 110, 2, false},
+		{"long equal level rejected", "long", 100, 100, 110, 2, false},
+		{"long step below threshold rejected", "long", 100.2, 100, 105, 2, false},
+		{"long step above threshold passes", "long", 100.31, 100, 105, 2, true},
+		{"long candidate at/above market rejected", "long", 100.5, 100, 100.4, 2, false},
+		{"short tightening passes", "short", 95, 100, 90, 2, true},
+		{"short ratchet blocks pull-back when ATR expands", "short", 102, 100, 90, 2, false},
+		{"short equal level rejected", "short", 100, 100, 90, 2, false},
+		{"short step below threshold rejected", "short", 99.8, 100, 95, 2, false},
+		{"short step above threshold passes", "short", 99.69, 100, 95, 2, true},
+		{"short candidate at/below market rejected", "short", 99.5, 100, 99.6, 2, false},
+		{"missing exchange stop rejected", "long", 105, 0, 110, 2, false},
+		{"unknown side rejected", "both", 105, 100, 110, 2, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := passesTrailingStep(tt.side, tt.candidate, tt.current, tt.price, tt.atr)
+			if got != tt.want {
+				t.Errorf("passesTrailingStep() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestFindProtectionPricesIgnoresTrailingStop(t *testing.T) {
 	orders := []OpenOrder{
 		{Symbol: "BTCUSDT", PositionSide: "LONG", Type: "TRAILING_STOP_MARKET", StopPrice: 95000},

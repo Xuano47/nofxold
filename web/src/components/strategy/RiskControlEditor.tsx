@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Shield, AlertTriangle, Clock } from 'lucide-react'
+import { Shield, AlertTriangle, Clock, TrendingDown } from 'lucide-react'
 import { pickLang } from '../../i18n/translations'
 import type { RiskControlConfig } from '../../types'
 
@@ -191,6 +191,39 @@ export function RiskControlEditor({
         ja: 'この戦略で選択済みの K 線時間足のみ選択可能',
         ko: '이 전략에서 선택한 K라인 주기만 선택 가능',
       },
+      atrTrailing: { zh: 'ATR 移动止损', en: 'ATR Trailing Stop', ja: 'ATR トレーリングストップ', ko: 'ATR 트레일링 스탑' },
+      enableAtrTrailing: {
+        zh: '启用 ATR 移动止损（代码强制，保本后接管）',
+        en: 'Enable ATR Trailing Stop (CODE ENFORCED, takes over after breakeven)',
+        ja: 'ATR トレーリングストップを有効化（コード強制、建値移動後に引き継ぎ）',
+        ko: 'ATR 트레일링 스탑 활성화 (코드 강제, 본전 이동 후 인계)',
+      },
+      enableAtrTrailingDesc: {
+        zh: '保本完成后，以持仓以来极值价 ± ATR × 倍数 作为吊灯止损，只允许单向收紧',
+        en: 'After breakeven completes, trails a chandelier stop at peak ± ATR × multiplier (one-way ratchet only)',
+        ja: '建値移動の完了後、保有中の極値 ± ATR × 倍率 を吊り下げストップとして設定（一方向のみ締め付け）',
+        ko: '본전 이동 완료 후 보유 중 극값 ± ATR × 배수로 샹들리에 스탑을 추적하며 단방향으로만 조여집니다',
+      },
+      atrTrailingMult: { zh: 'ATR 倍数', en: 'ATR Multiplier', ja: 'ATR 倍率', ko: 'ATR 배수' },
+      atrTrailingMultDesc: {
+        zh: '吊灯止损距离 = ATR × 倍数（默认 2.5）',
+        en: 'Chandelier distance = ATR × multiplier (default 2.5)',
+        ja: '吊り下げストップ距離 = ATR × 倍率（既定 2.5）',
+        ko: '샹들리에 거리 = ATR × 배수 (기본 2.5)',
+      },
+      atrTrailingTimeframe: { zh: 'ATR 参考周期', en: 'ATR Timeframe', ja: 'ATR 参照時間足', ko: 'ATR 기준 주기' },
+      atrTrailingTimeframeDesc: {
+        zh: '仅可选当前策略已勾选的 K 线周期',
+        en: 'Limited to K-line timeframes enabled in this strategy',
+        ja: 'この戦略で選択済みの K 線時間足のみ選択可能',
+        ko: '이 전략에서 선택한 K라인 주기만 선택 가능',
+      },
+      atrTrailingRequiresBreakeven: {
+        zh: '依赖自动推保本先完成',
+        en: 'Requires Auto Breakeven to complete first',
+        ja: '自動建値移動の完了が必要',
+        ko: '자동 본전 이동 완료 후 활성화',
+      },
     }
     const entry = translations[key]
     return entry ? pickLang(language, entry) : key
@@ -218,17 +251,43 @@ export function RiskControlEditor({
     config.breakeven_atr_timeframe && breakevenTimeframes.includes(config.breakeven_atr_timeframe)
       ? config.breakeven_atr_timeframe
       : breakevenTimeframes[0] ?? '5m'
+  const defaultAtrTrailingTf = breakevenTimeframes.includes('1h')
+    ? '1h'
+    : breakevenTimeframes[0] ?? '1h'
+  const effectiveAtrTrailingTf =
+    config.atr_trailing_timeframe && breakevenTimeframes.includes(config.atr_trailing_timeframe)
+      ? config.atr_trailing_timeframe
+      : defaultAtrTrailingTf
 
   useEffect(() => {
-    if (disabled || !config.enable_auto_breakeven) return
+    if (disabled) return
+    const patch: Partial<RiskControlConfig> = {}
     if (
+      config.enable_auto_breakeven &&
       config.breakeven_atr_timeframe &&
       !breakevenTimeframes.includes(config.breakeven_atr_timeframe)
     ) {
-      onChange({ ...config, breakeven_atr_timeframe: breakevenTimeframes[0] ?? '5m' })
+      patch.breakeven_atr_timeframe = breakevenTimeframes[0] ?? '5m'
+    }
+    if (
+      config.enable_atr_trailing &&
+      config.atr_trailing_timeframe &&
+      !breakevenTimeframes.includes(config.atr_trailing_timeframe)
+    ) {
+      patch.atr_trailing_timeframe = defaultAtrTrailingTf
+    }
+    if (Object.keys(patch).length > 0) {
+      onChange({ ...config, ...patch })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedTimeframes?.join(','), config.enable_auto_breakeven, config.breakeven_atr_timeframe, disabled])
+  }, [
+    selectedTimeframes?.join(','),
+    config.enable_auto_breakeven,
+    config.enable_atr_trailing,
+    config.breakeven_atr_timeframe,
+    config.atr_trailing_timeframe,
+    disabled,
+  ])
 
   const handleAutoBreakevenToggle = (enabled: boolean) => {
     if (disabled) return
@@ -241,7 +300,24 @@ export function RiskControlEditor({
         breakeven_atr_timeframe: effectiveBreakevenTf,
       })
     } else {
-      updateField('enable_auto_breakeven', false)
+      onChange({ ...config, enable_auto_breakeven: false, enable_atr_trailing: false })
+    }
+  }
+
+  const handleAtrTrailingToggle = (enabled: boolean) => {
+    if (disabled || !config.enable_auto_breakeven) return
+    if (enabled) {
+      onChange({
+        ...config,
+        enable_atr_trailing: true,
+        atr_trailing_multiplier:
+          config.atr_trailing_multiplier && config.atr_trailing_multiplier > 0
+            ? config.atr_trailing_multiplier
+            : 2.5,
+        atr_trailing_timeframe: effectiveAtrTrailingTf,
+      })
+    } else {
+      updateField('enable_atr_trailing', false)
     }
   }
 
@@ -691,6 +767,93 @@ export function RiskControlEditor({
                 <select
                   value={effectiveBreakevenTf}
                   onChange={(e) => updateField('breakeven_atr_timeframe', e.target.value)}
+                  disabled={disabled}
+                  className="w-full px-2.5 py-1.5 rounded-md bg-white border border-[#E5E5E2] text-[#111111] focus:border-[#111111] focus:outline-none text-sm font-mono"
+                >
+                  {breakevenTimeframes.map((tf) => (
+                    <option key={tf} value={tf}>
+                      {tf}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* ATR Trailing Stop */}
+      <div>
+        <div className="flex items-center gap-2 mb-3">
+          <TrendingDown className="w-4 h-4 text-[#111111]" />
+          <h3 className="text-sm font-semibold text-[#111111]">
+            {t('atrTrailing')}
+          </h3>
+        </div>
+
+        <div
+          className={`p-4 rounded-lg bg-white border border-[#E5E5E2] ${
+            config.enable_auto_breakeven ? '' : 'opacity-60'
+          }`}
+        >
+          <div className="flex items-center justify-between mb-1">
+            <div className="pr-4">
+              <label
+                className={`text-sm font-semibold ${
+                  config.enable_auto_breakeven ? 'text-[#111111]' : 'text-[#737373]'
+                }`}
+              >
+                {t('enableAtrTrailing')}
+              </label>
+              <p className="text-xs text-[#737373] mt-0.5">
+                {t('enableAtrTrailingDesc')}
+              </p>
+              {!config.enable_auto_breakeven && (
+                <p className="text-[11px] text-[#B45309] mt-1">
+                  {t('atrTrailingRequiresBreakeven')}
+                </p>
+              )}
+            </div>
+            <input
+              type="checkbox"
+              checked={config.enable_atr_trailing ?? false}
+              onChange={(e) => handleAtrTrailingToggle(e.target.checked)}
+              disabled={disabled || !config.enable_auto_breakeven}
+              className="w-4 h-4 rounded accent-[#111111] cursor-pointer flex-shrink-0 disabled:cursor-not-allowed"
+            />
+          </div>
+
+          {config.enable_auto_breakeven && config.enable_atr_trailing && (
+            <div className="mt-3 pt-3 border-t border-[#E5E5E2] grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-[#262626] mb-1">
+                  {t('atrTrailingMult')}
+                </label>
+                <p className="text-[11px] text-[#737373] mb-1.5">{t('atrTrailingMultDesc')}</p>
+                <input
+                  type="number"
+                  value={config.atr_trailing_multiplier ?? 2.5}
+                  onChange={(e) =>
+                    updateField(
+                      'atr_trailing_multiplier',
+                      e.target.value === '' ? 0 : Math.max(0, parseFloat(e.target.value) || 0)
+                    )
+                  }
+                  disabled={disabled}
+                  min={0.5}
+                  max={10}
+                  step={0.1}
+                  className="w-full px-2.5 py-1.5 rounded-md bg-white border border-[#E5E5E2] text-[#111111] focus:border-[#111111] focus:outline-none text-sm font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#262626] mb-1">
+                  {t('atrTrailingTimeframe')}
+                </label>
+                <p className="text-[11px] text-[#737373] mb-1.5">{t('atrTrailingTimeframeDesc')}</p>
+                <select
+                  value={effectiveAtrTrailingTf}
+                  onChange={(e) => updateField('atr_trailing_timeframe', e.target.value)}
                   disabled={disabled}
                   className="w-full px-2.5 py-1.5 rounded-md bg-white border border-[#E5E5E2] text-[#111111] focus:border-[#111111] focus:outline-none text-sm font-mono"
                 >

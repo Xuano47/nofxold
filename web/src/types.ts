@@ -414,6 +414,11 @@ export interface RiskControlConfig {
   breakeven_r?: number;
   breakeven_atr_multiplier?: number;
   breakeven_atr_timeframe?: string;
+
+  // ATR Trailing Stop / Chandelier exit (CODE ENFORCED, requires Auto Breakeven)
+  enable_atr_trailing?: boolean;
+  atr_trailing_multiplier?: number;
+  atr_trailing_timeframe?: string;
 }
 
 // Position History Types
