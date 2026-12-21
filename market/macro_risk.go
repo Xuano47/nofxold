@@ -1,12 +1,12 @@
 package market
 
 import (
+	"bunnytrade/logger"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
-	"bunnytrade/logger"
 	"strings"
 	"sync"
 	"time"
@@ -15,6 +15,7 @@ import (
 const (
 	yahooChartBaseURL           = "https://query1.finance.yahoo.com/v8/finance/chart"
 	binanceSpotTickerURL        = "https://api.binance.com/api/v3/ticker/24hr?symbol=ETHBTC"
+	binanceSpotBTCTickerURL     = "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT"
 	coinGeckoGlobalURL          = "https://api.coingecko.com/api/v3/global"
 	traditionalRiskCacheTTL     = 5 * time.Minute
 	traditionalRiskErrorBackoff = time.Minute
@@ -40,7 +41,9 @@ type CryptoMacroQuote struct {
 	ETHBTCChange24h float64
 	HasETHBTC       bool
 	BTCDominance    float64
+	BTCDChange24h   float64
 	HasBTCD         bool
+	HasBTCDChange   bool
 }
 
 // TraditionalRiskContext holds global traditional market risk and crypto rotation gauges shared across symbols.
@@ -59,10 +62,16 @@ var (
 	traditionalRiskCachedAt  time.Time
 	traditionalRiskLastErrAt time.Time
 
-	btcDomMu       sync.Mutex
-	btcDomValue    float64
-	btcDomCachedAt time.Time
+	btcDomMu     sync.Mutex
+	btcDomCached *btcDomSnapshot
 )
+
+type btcDomSnapshot struct {
+	Dominance      float64
+	TotalMarketCap float64
+	TotalChange24h float64
+	CachedAt       time.Time
+}
 
 type yahooChartResponse struct {
 	Chart struct {
@@ -323,10 +332,10 @@ func fetchYahooIndexQuote(symbol string, nowUnix int64) (*TraditionalRiskQuote, 
 	return parseYahooIndexQuote(body, nowUnix)
 }
 
-func fetchBinanceETHBTC() (price, change24h float64, ok bool) {
+func fetchBinanceSpotTicker(url string) (price, change24h float64, ok bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, binanceSpotTickerURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return 0, 0, false
 	}
@@ -351,12 +360,20 @@ func fetchBinanceETHBTC() (price, change24h float64, ok bool) {
 	return item.LastPrice, item.PriceChangePercent, true
 }
 
-func fetchCoinGeckoBTCD() (float64, bool) {
+func fetchBinanceETHBTC() (price, change24h float64, ok bool) {
+	return fetchBinanceSpotTicker(binanceSpotTickerURL)
+}
+
+func fetchBinanceBTC() (price, change24h float64, ok bool) {
+	return fetchBinanceSpotTicker(binanceSpotBTCTickerURL)
+}
+
+func fetchCoinGeckoBTCD() (dom, totalMarketCap, totalChange24h float64, ok bool) {
 	btcDomMu.Lock()
-	if btcDomValue > 0 && time.Since(btcDomCachedAt) < btcDomCacheTTL {
-		v := btcDomValue
+	if btcDomCached != nil && btcDomCached.Dominance > 0 && time.Since(btcDomCached.CachedAt) < btcDomCacheTTL {
+		v := *btcDomCached
 		btcDomMu.Unlock()
-		return v, true
+		return v.Dominance, v.TotalMarketCap, v.TotalChange24h, true
 	}
 	btcDomMu.Unlock()
 
@@ -364,34 +381,58 @@ func fetchCoinGeckoBTCD() (float64, bool) {
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, coinGeckoGlobalURL, nil)
 	if err != nil {
-		return 0, false
+		return 0, 0, 0, false
 	}
 	req.Header.Set("Accept", "application/json")
 	resp, err := traditionalRiskHTTPClient.Do(req)
 	if err != nil {
-		return 0, false
+		return 0, 0, 0, false
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return 0, false
+		return 0, 0, 0, false
 	}
 	var parsed struct {
 		Data struct {
-			MarketCapPercentage map[string]float64 `json:"market_cap_percentage"`
+			MarketCapPercentage      map[string]float64 `json:"market_cap_percentage"`
+			TotalMarketCap           map[string]float64 `json:"total_market_cap"`
+			MarketCapChange24hPctUSD float64            `json:"market_cap_change_percentage_24h_usd"`
 		} `json:"data"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 512<<10)).Decode(&parsed); err != nil {
-		return 0, false
+		return 0, 0, 0, false
 	}
-	dom := parsed.Data.MarketCapPercentage["btc"]
+	dom = parsed.Data.MarketCapPercentage["btc"]
+	totalMarketCap = parsed.Data.TotalMarketCap["usd"]
+	totalChange24h = parsed.Data.MarketCapChange24hPctUSD
 	if dom <= 0 {
-		return 0, false
+		return 0, 0, 0, false
 	}
 	btcDomMu.Lock()
-	btcDomValue = dom
-	btcDomCachedAt = time.Now()
+	btcDomCached = &btcDomSnapshot{
+		Dominance:      dom,
+		TotalMarketCap: totalMarketCap,
+		TotalChange24h: totalChange24h,
+		CachedAt:       time.Now(),
+	}
 	btcDomMu.Unlock()
-	return dom, true
+	return dom, totalMarketCap, totalChange24h, true
+}
+
+// computeBTCDominanceChange24h derives BTC dominance 24h change in percentage points
+// from current dominance, total crypto market cap, total mcap 24h change and BTC 24h price change.
+func computeBTCDominanceChange24h(dom, totalMarketCap, totalChange24hPct, btcChange24hPct float64) (float64, bool) {
+	if dom <= 0 || totalMarketCap <= 0 || totalChange24hPct <= -100 || btcChange24hPct <= -100 {
+		return 0, false
+	}
+	totalPrev := totalMarketCap / (1 + totalChange24hPct/100)
+	btcMcapNow := totalMarketCap * dom / 100
+	btcMcapPrev := btcMcapNow / (1 + btcChange24hPct/100)
+	if totalPrev <= 0 || btcMcapPrev <= 0 {
+		return 0, false
+	}
+	domPrev := btcMcapPrev / totalPrev * 100
+	return dom - domPrev, true
 }
 
 // GetTraditionalRiskContext returns globally cached QQQ, DXY, VIX, US10Y & crypto rotation gauges (5m TTL).
@@ -412,22 +453,26 @@ func GetTraditionalRiskContext() *TraditionalRiskContext {
 	nowUnix := now.Unix()
 
 	var (
-		qqq    *TraditionalRiskQuote
-		dxy    *TraditionalRiskQuote
-		vix    *TraditionalRiskQuote
-		us10y  *TraditionalRiskQuote
-		qqqErr error
-		dxyErr error
-		vixErr error
-		tnxErr error
-		ethPx  float64
-		ethChg float64
-		hasEth bool
-		btcDom float64
-		hasDom bool
-		wg     sync.WaitGroup
+		qqq             *TraditionalRiskQuote
+		dxy             *TraditionalRiskQuote
+		vix             *TraditionalRiskQuote
+		us10y           *TraditionalRiskQuote
+		qqqErr          error
+		dxyErr          error
+		vixErr          error
+		tnxErr          error
+		ethPx           float64
+		ethChg          float64
+		hasEth          bool
+		btcDom          float64
+		btcDomTotalMcap float64
+		btcDomTotalChg  float64
+		hasDom          bool
+		btcChg          float64
+		hasBTC          bool
+		wg              sync.WaitGroup
 	)
-	wg.Add(6)
+	wg.Add(7)
 	go func() {
 		defer wg.Done()
 		qqq, qqqErr = fetchYahooQuote("QQQ", nowUnix, true)
@@ -450,7 +495,11 @@ func GetTraditionalRiskContext() *TraditionalRiskContext {
 	}()
 	go func() {
 		defer wg.Done()
-		btcDom, hasDom = fetchCoinGeckoBTCD()
+		btcDom, btcDomTotalMcap, btcDomTotalChg, hasDom = fetchCoinGeckoBTCD()
+	}()
+	go func() {
+		defer wg.Done()
+		_, btcChg, hasBTC = fetchBinanceBTC()
 	}()
 	wg.Wait()
 
@@ -464,12 +513,18 @@ func GetTraditionalRiskContext() *TraditionalRiskContext {
 
 	var cryptoMacro *CryptoMacroQuote
 	if hasEth || hasDom {
+		domChange, hasDomChange := 0.0, false
+		if hasDom && hasBTC {
+			domChange, hasDomChange = computeBTCDominanceChange24h(btcDom, btcDomTotalMcap, btcDomTotalChg, btcChg)
+		}
 		cryptoMacro = &CryptoMacroQuote{
 			ETHBTC:          ethPx,
 			ETHBTCChange24h: ethChg,
 			HasETHBTC:       hasEth,
 			BTCDominance:    btcDom,
+			BTCDChange24h:   domChange,
 			HasBTCD:         hasDom,
+			HasBTCDChange:   hasDomChange,
 		}
 	}
 
@@ -531,7 +586,12 @@ func FormatTraditionalRiskContext(r *TraditionalRiskContext) string {
 	if r.CryptoMacro != nil {
 		var cparts []string
 		if r.CryptoMacro.HasBTCD && r.CryptoMacro.BTCDominance > 0 {
-			cparts = append(cparts, fmt.Sprintf("BTC.D %.2f%%", r.CryptoMacro.BTCDominance))
+			if r.CryptoMacro.HasBTCDChange {
+				cparts = append(cparts, fmt.Sprintf("BTC.D %.2f%% (24h: %+.2fpp)",
+					r.CryptoMacro.BTCDominance, r.CryptoMacro.BTCDChange24h))
+			} else {
+				cparts = append(cparts, fmt.Sprintf("BTC.D %.2f%%", r.CryptoMacro.BTCDominance))
+			}
 		}
 		if r.CryptoMacro.HasETHBTC && r.CryptoMacro.ETHBTC > 0 {
 			cparts = append(cparts, fmt.Sprintf("ETH/BTC %.5f (24h: %+.2f%%)",

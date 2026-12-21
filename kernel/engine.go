@@ -962,6 +962,43 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 	return sb.String()
 }
 
+const btcBenchmarkEMA20SlopeFlatPct = 0.15
+
+func emaSlopeLabel(slopePct float64) string {
+	switch {
+	case slopePct >= btcBenchmarkEMA20SlopeFlatPct:
+		return "slope↑"
+	case slopePct <= -btcBenchmarkEMA20SlopeFlatPct:
+		return "slope↓"
+	default:
+		return "slope→"
+	}
+}
+
+// macdMomentumState describes whether MACD magnitude is expanding/shrinking
+// and the direction of the latest MACD move (e.g. expanding↓, shrinking↑).
+func macdMomentumState(values []float64) string {
+	if len(values) < 2 {
+		return ""
+	}
+	prev := values[len(values)-2]
+	curr := values[len(values)-1]
+	arrow := "→"
+	if curr > prev {
+		arrow = "↑"
+	} else if curr < prev {
+		arrow = "↓"
+	}
+	state := "flat"
+	prevAbs, currAbs := math.Abs(prev), math.Abs(curr)
+	if currAbs > prevAbs {
+		state = "expanding"
+	} else if currAbs < prevAbs {
+		state = "shrinking"
+	}
+	return state + arrow
+}
+
 func (e *StrategyEngine) writeMarketContext(sb *strings.Builder, ctx *Context, snapshotMode bool) {
 	var marketCtx strings.Builder
 	btcEnabled := e.config == nil || e.config.Indicators.IsBTCBenchmarkEnabled()
@@ -976,15 +1013,44 @@ func (e *StrategyEngine) writeMarketContext(sb *strings.Builder, ctx *Context, s
 			btcTF := e.resolvePrimaryTimeframe()
 			btcMACD := btcData.CurrentMACD
 			btcRSI := btcData.CurrentRSI7
+			var btcMACDValues []float64
+			var ema20Val float64
+			var ema20SlopePct float64
+			hasEMA20 := false
+			hasEMA20Slope := false
 			if tf4h, ok := btcData.TimeframeData["4h"]; ok && tf4h != nil && len(tf4h.MACDValues) > 0 && len(tf4h.RSI7Values) > 0 {
 				btcTF = "4h"
+				btcMACDValues = tf4h.MACDValues
 				btcMACD = tf4h.MACDValues[len(tf4h.MACDValues)-1]
 				btcRSI = tf4h.RSI7Values[len(tf4h.RSI7Values)-1]
+				if len(tf4h.EMA20Values) > 0 {
+					ema20Val = tf4h.EMA20Values[len(tf4h.EMA20Values)-1]
+					hasEMA20 = ema20Val > 0
+					if len(tf4h.EMA20Values) >= 4 {
+						prevEMA20 := tf4h.EMA20Values[len(tf4h.EMA20Values)-4]
+						if prevEMA20 > 0 {
+							ema20SlopePct = ((ema20Val - prevEMA20) / prevEMA20) * 100
+							hasEMA20Slope = true
+						}
+					}
+				}
 			}
-			marketCtx.WriteString(fmt.Sprintf("  - BTC Benchmark: %.2f (1h: %+.2f%%, 4h: %+.2f%%)",
-				btcData.CurrentPrice, btcData.PriceChange1h, btcData.PriceChange4h))
+			marketCtx.WriteString(fmt.Sprintf("  - BTC Benchmark: %.2f (24h: %+.2f%%, 1h: %+.2f%%, 4h: %+.2f%%)",
+				btcData.CurrentPrice, btcData.PriceChange24h, btcData.PriceChange1h, btcData.PriceChange4h))
+			if hasEMA20 {
+				distPct := ((btcData.CurrentPrice - ema20Val) / ema20Val) * 100
+				if hasEMA20Slope {
+					marketCtx.WriteString(fmt.Sprintf(" | EMA20 (4h): %.2f (%+.2f%%, %s)", ema20Val, distPct, emaSlopeLabel(ema20SlopePct)))
+				} else {
+					marketCtx.WriteString(fmt.Sprintf(" | EMA20 (4h): %.2f (%+.2f%%)", ema20Val, distPct))
+				}
+			}
 			if !snapshotMode || e.config == nil || e.config.Indicators.EnableMACD {
-				marketCtx.WriteString(fmt.Sprintf(" | MACD (%s): %.4f", btcTF, btcMACD))
+				if state := macdMomentumState(btcMACDValues); state != "" {
+					marketCtx.WriteString(fmt.Sprintf(" | MACD (%s): %.4f (%s)", btcTF, btcMACD, state))
+				} else {
+					marketCtx.WriteString(fmt.Sprintf(" | MACD (%s): %.4f", btcTF, btcMACD))
+				}
 			}
 			if !snapshotMode || e.config == nil || e.config.Indicators.EnableRSI {
 				marketCtx.WriteString(fmt.Sprintf(" | RSI (%s): %.2f", btcTF, btcRSI))

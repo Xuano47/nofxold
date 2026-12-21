@@ -104,6 +104,18 @@ func TestTraditionalRisk_AfterHoursPrefersLatestBarAndGapProtection(t *testing.T
 	}
 }
 
+func TestComputeBTCDominanceChange24h(t *testing.T) {
+	// total mcap now=2.4T (+20% vs 2.0T prev); BTC dom now=50% => BTC mcap now=1.2T.
+	// BTC 24h +50% => BTC mcap prev=0.8T => prev dom=40% => change +10pp.
+	change, ok := computeBTCDominanceChange24h(50, 2_400_000_000_000, 20, 50)
+	if !ok || math.Abs(change-10) > 1e-6 {
+		t.Fatalf("expected +10pp change, got ok=%v change=%v", ok, change)
+	}
+	if _, ok := computeBTCDominanceChange24h(0, 1, 0, 0); ok {
+		t.Fatal("expected invalid dominance to return false")
+	}
+}
+
 func TestTraditionalRisk_WeekendClosedAndFormatting(t *testing.T) {
 	nowUnix := int64(1797200000) // After post.End
 	payload := fmt.Sprintf(`{
@@ -240,7 +252,9 @@ func TestTraditionalRisk_VIXUS10YAndCryptoRotation(t *testing.T) {
 		US10Y: &TraditionalRiskQuote{Price: 4.32, Change1d: 1.2, IsActive: true},
 		CryptoMacro: &CryptoMacroQuote{
 			BTCDominance:    58.42,
+			BTCDChange24h:   -0.35,
 			HasBTCD:         true,
+			HasBTCDChange:   true,
 			ETHBTC:          0.03134,
 			ETHBTCChange24h: 0.19,
 			HasETHBTC:       true,
@@ -249,7 +263,7 @@ func TestTraditionalRisk_VIXUS10YAndCryptoRotation(t *testing.T) {
 	for _, want := range []string{
 		"VIX 22.15 (1d: +5.48%) [closed]",
 		"US10Y 4.32% (1d: +1.20%)",
-		"  - Crypto Rotation: BTC.D 58.42% | ETH/BTC 0.03134 (24h: +0.19%)",
+		"  - Crypto Rotation: BTC.D 58.42% (24h: -0.35pp) | ETH/BTC 0.03134 (24h: +0.19%)",
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("expected %q in macro output:\n%s", want, out)
