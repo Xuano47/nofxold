@@ -22,8 +22,8 @@ type Strategy struct {
 	Description   string    `gorm:"default:''" json:"description"`
 	IsActive      bool      `gorm:"column:is_active;default:false;index" json:"is_active"`
 	IsDefault     bool      `gorm:"column:is_default;default:false" json:"is_default"`
-	IsPublic      bool      `gorm:"column:is_public;default:false;index" json:"is_public"`       // whether visible in strategy market
-	ConfigVisible bool      `gorm:"column:config_visible;default:true" json:"config_visible"`    // whether config details are visible
+	IsPublic      bool      `gorm:"column:is_public;default:false;index" json:"is_public"`    // whether visible in strategy market
+	ConfigVisible bool      `gorm:"column:config_visible;default:true" json:"config_visible"` // whether config details are visible
 	Config        string    `gorm:"not null;default:'{}'" json:"config"`
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
@@ -249,13 +249,12 @@ func (k *KlineConfig) IsCompactMode() bool {
 	return k.GetStyle() == "compact"
 }
 
-
 // ExternalDataSource external data source configuration
 type ExternalDataSource struct {
-	Name        string            `json:"name"`         // data source name
-	Type        string            `json:"type"`         // type: "api" | "webhook"
-	URL         string            `json:"url"`          // API URL
-	Method      string            `json:"method"`       // HTTP method
+	Name        string            `json:"name"`   // data source name
+	Type        string            `json:"type"`   // type: "api" | "webhook"
+	URL         string            `json:"url"`    // API URL
+	Method      string            `json:"method"` // HTTP method
 	Headers     map[string]string `json:"headers,omitempty"`
 	DataPath    string            `json:"data_path,omitempty"`    // JSON data path
 	RefreshSecs int               `json:"refresh_secs,omitempty"` // refresh interval (seconds)
@@ -296,6 +295,88 @@ type RiskControlConfig struct {
 	EnableMinHold bool `json:"enable_min_hold"`
 	// Minimum hold duration in minutes (CODE ENFORCED, default: 15)
 	MinHoldMinutes int `json:"min_hold_minutes"`
+
+	// Automatic breakeven guard (CODE ENFORCED, new strategies default enabled)
+	EnableAutoBreakeven bool `json:"enable_auto_breakeven"`
+	// Trigger distance in units of initial risk R (0 disables this component)
+	BreakevenR float64 `json:"breakeven_r"`
+	// Trigger distance in units of ATR on BreakevenAtrTimeframe (0 disables this component)
+	BreakevenAtrMult float64 `json:"breakeven_atr_multiplier"`
+	// Timeframe used for ATR; must be one of SelectedTimeframes (falls back to the smallest selected)
+	BreakevenAtrTimeframe string `json:"breakeven_atr_timeframe"`
+
+	// ATR trailing stop (Chandelier exit), activates only after the automatic
+	// breakeven guard has completed for the position (CODE ENFORCED)
+	EnableAtrTrailing bool `json:"enable_atr_trailing"`
+	// ATR multiplier for the chandelier stop candidate (default: 2.5)
+	AtrTrailingMult float64 `json:"atr_trailing_multiplier"`
+	// Timeframe used for ATR; must be one of SelectedTimeframes (falls back to the smallest selected)
+	AtrTrailingTimeframe string `json:"atr_trailing_timeframe"`
+}
+
+// ResolveBreakevenAtrTimeframe returns a valid ATR timeframe for the automatic
+// breakeven guard. When the configured timeframe is no longer among the
+// selected K-line timeframes it falls back to the smallest selected timeframe.
+func (rc *RiskControlConfig) ResolveBreakevenAtrTimeframe(selected []string) string {
+	if len(selected) == 0 {
+		if rc.BreakevenAtrTimeframe != "" {
+			return rc.BreakevenAtrTimeframe
+		}
+		return "5m"
+	}
+	order := map[string]int{
+		"1m": 1, "3m": 3, "5m": 5, "15m": 15, "30m": 30,
+		"1h": 60, "2h": 120, "4h": 240, "6h": 360, "12h": 720, "1d": 1440,
+	}
+	rank := func(tf string) int {
+		if r, ok := order[strings.ToLower(strings.TrimSpace(tf))]; ok {
+			return r
+		}
+		return 1 << 30
+	}
+	best := selected[0]
+	for _, tf := range selected {
+		if tf == rc.BreakevenAtrTimeframe {
+			return tf
+		}
+		if rank(tf) < rank(best) {
+			best = tf
+		}
+	}
+	return best
+}
+
+// ResolveAtrTrailingTimeframe returns a valid ATR timeframe for the ATR trailing
+// stop. When the configured timeframe is no longer among the selected K-line
+// timeframes it falls back to the smallest selected timeframe.
+func (rc *RiskControlConfig) ResolveAtrTrailingTimeframe(selected []string) string {
+	tf := strings.TrimSpace(rc.AtrTrailingTimeframe)
+	if tf == "" {
+		tf = "1h"
+	}
+	if len(selected) == 0 {
+		return tf
+	}
+	order := map[string]int{
+		"1m": 1, "3m": 3, "5m": 5, "15m": 15, "30m": 30,
+		"1h": 60, "2h": 120, "4h": 240, "6h": 360, "12h": 720, "1d": 1440,
+	}
+	rank := func(t string) int {
+		if r, ok := order[strings.ToLower(strings.TrimSpace(t))]; ok {
+			return r
+		}
+		return 1 << 30
+	}
+	best := selected[0]
+	for _, s := range selected {
+		if s == tf {
+			return s
+		}
+		if rank(s) < rank(best) {
+			best = s
+		}
+	}
+	return best
 }
 
 // GetEffectiveMinHoldMinutes gets effective minimum hold duration in minutes (0 if disabled)
@@ -407,10 +488,10 @@ func GetDefaultStrategyConfig(lang string) StrategyConfig {
 			EnableFundingRate: true,
 			EnableOrderFlow:   false,
 			EnableBTCBenchmark: func() *bool { b := true; return &b }(),
-			EMAPeriods:        []int{20, 50},
-			RSIPeriods:        []int{7, 14},
-			ATRPeriods:        []int{14},
-			BOLLPeriods:       []int{20},
+			EMAPeriods:         []int{20, 50},
+			RSIPeriods:         []int{7, 14},
+			ATRPeriods:         []int{14},
+			BOLLPeriods:        []int{20},
 		},
 		RiskControl: RiskControlConfig{
 			MaxPositions:                 3,   // Max 3 coins simultaneously (CODE ENFORCED)
@@ -428,6 +509,13 @@ func GetDefaultStrategyConfig(lang string) StrategyConfig {
 			ReentryCooldownMinutes:       15,
 			EnableMinHold:                false,
 			MinHoldMinutes:               15,
+			EnableAutoBreakeven:          true,
+			BreakevenR:                   0.8,
+			BreakevenAtrMult:             1.5,
+			BreakevenAtrTimeframe:        "5m",
+			EnableAtrTrailing:            false,
+			AtrTrailingMult:              2.5,
+			AtrTrailingTimeframe:         "1h",
 		},
 	}
 
@@ -601,6 +689,10 @@ func (s *Strategy) ParseConfig() (*StrategyConfig, error) {
 	if config.SystemPrompt == "" {
 		config.SystemPrompt = config.GetEffectiveSystemPrompt()
 	}
+	if config.RiskControl.EnableAutoBreakeven {
+		config.RiskControl.BreakevenAtrTimeframe = config.RiskControl.ResolveBreakevenAtrTimeframe(config.Indicators.Klines.SelectedTimeframes)
+	}
+	config.RiskControl.AtrTrailingTimeframe = config.RiskControl.ResolveAtrTrailingTimeframe(config.Indicators.Klines.SelectedTimeframes)
 	return &config, nil
 }
 

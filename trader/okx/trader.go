@@ -1,6 +1,8 @@
 package okx
 
 import (
+	"bunnytrade/logger"
+	"bunnytrade/trader/types"
 	"bytes"
 	"crypto/hmac"
 	"crypto/rand"
@@ -12,12 +14,10 @@ import (
 	"io"
 	"math"
 	"net/http"
-	"bunnytrade/logger"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
-	"bunnytrade/trader/types"
 )
 
 // OKX API endpoints
@@ -1122,6 +1122,212 @@ func (t *OKXTrader) SetTakeProfit(symbol string, positionSide string, quantity, 
 	return nil
 }
 
+// closePositionQty returns the live base-asset quantity for symbol + side.
+func (t *OKXTrader) closePositionQty(symbol, positionSide string) (float64, error) {
+	positions, err := t.GetPositions()
+	if err != nil {
+		return 0, err
+	}
+	wantSide := strings.ToLower(positionSide)
+	for _, p := range positions {
+		sym, _ := p["symbol"].(string)
+		side, _ := p["side"].(string)
+		if !strings.EqualFold(sym, symbol) || !strings.EqualFold(side, wantSide) {
+			continue
+		}
+		if amt, ok := p["positionAmt"].(float64); ok && math.Abs(amt) > 0 {
+			return math.Abs(amt), nil
+		}
+	}
+	return 0, fmt.Errorf("no open position for %s %s", symbol, positionSide)
+}
+
+// SetStopLossClosePosition places a conditional stop that closes the whole position.
+func (t *OKXTrader) SetStopLossClosePosition(symbol string, positionSide string, stopPrice float64) error {
+	qty, err := t.closePositionQty(symbol, positionSide)
+	if err != nil {
+		return fmt.Errorf("failed to resolve position quantity for close-position stop: %w", err)
+	}
+	return t.SetStopLoss(symbol, positionSide, qty, stopPrice)
+}
+
+// SupportsTrailingStop reports native move_order_stop support.
+func (t *OKXTrader) SupportsTrailingStop() bool { return true }
+
+func okxCloseSide(positionSide string) (side, posSide string) {
+	if strings.EqualFold(positionSide, "SHORT") {
+		return "buy", "short"
+	}
+	return "sell", "long"
+}
+
+// SetTrailingStop places a native move_order_stop algo order.
+// callbackRatio is a decimal fraction (0.01 = 1%), matching OKX's callbackRatio unit.
+func (t *OKXTrader) SetTrailingStop(symbol string, positionSide string, quantity, activationPrice, callbackRatio float64) error {
+	if callbackRatio <= 0 {
+		return fmt.Errorf("trailing stop callback ratio must be positive")
+	}
+	inst, err := t.getInstrument(symbol)
+	if err != nil {
+		return fmt.Errorf("failed to get instrument info: %w", err)
+	}
+	if quantity <= 0 {
+		quantity, err = t.closePositionQty(symbol, positionSide)
+		if err != nil {
+			return err
+		}
+	}
+	sz := quantity
+	if inst.CtVal > 0 {
+		sz = quantity / inst.CtVal
+	}
+	side, posSide := okxCloseSide(positionSide)
+	body := map[string]interface{}{
+		"instId":        t.convertSymbol(symbol),
+		"tdMode":        t.getMarginMode(symbol),
+		"side":          side,
+		"ordType":       "move_order_stop",
+		"sz":            t.formatSize(sz, inst),
+		"callbackRatio": strconv.FormatFloat(callbackRatio, 'f', -1, 64),
+	}
+	if t.positionMode == "net_mode" {
+		body["reduceOnly"] = true
+	} else {
+		body["posSide"] = posSide
+	}
+	if activationPrice > 0 {
+		body["activePx"] = t.formatPrice(activationPrice, inst)
+	}
+	data, err := t.doRequest("POST", okxAlgoOrderPath, body)
+	if err != nil {
+		return err
+	}
+	var resp []struct {
+		AlgoId string `json:"algoId"`
+		SCode  string `json:"sCode"`
+		SMsg   string `json:"sMsg"`
+	}
+	if err := json.Unmarshal(data, &resp); err != nil {
+		return fmt.Errorf("failed to parse trailing stop response: %w", err)
+	}
+	if len(resp) == 0 || resp[0].SCode != "0" {
+		msg := "empty response"
+		if len(resp) > 0 {
+			msg = fmt.Sprintf("code=%s, msg=%s", resp[0].SCode, resp[0].SMsg)
+		}
+		return fmt.Errorf("OKX trailing stop rejected: %s", msg)
+	}
+	logger.Infof("  Trailing stop set (OKX): activation=%.4f callback=%.2f%%", activationPrice, callbackRatio*100)
+	return nil
+}
+
+// GetTrailingStop returns the active move_order_stop algo order for the side.
+func (t *OKXTrader) GetTrailingStop(symbol string, positionSide string) (*types.TrailingStopOrder, error) {
+	instId := t.convertSymbol(symbol)
+	path := fmt.Sprintf("%s?instType=SWAP&instId=%s&ordType=move_order_stop", okxAlgoPendingPath, instId)
+	data, err := t.doRequest("GET", path, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query trailing stop: %w", err)
+	}
+	var orders []struct {
+		AlgoId        string `json:"algoId"`
+		InstId        string `json:"instId"`
+		Side          string `json:"side"`
+		PosSide       string `json:"posSide"`
+		Sz            string `json:"sz"`
+		ActivePx      string `json:"activePx"`
+		CallbackRatio string `json:"callbackRatio"`
+		State         string `json:"state"`
+	}
+	if err := json.Unmarshal(data, &orders); err != nil {
+		return nil, fmt.Errorf("failed to parse trailing stop response: %w", err)
+	}
+	want := strings.ToUpper(positionSide)
+	for _, o := range orders {
+		orderSide := strings.ToUpper(o.PosSide)
+		if orderSide == "" || orderSide == "NET" {
+			if strings.EqualFold(o.Side, "sell") {
+				orderSide = "LONG"
+			} else {
+				orderSide = "SHORT"
+			}
+		}
+		if want != "" && want != "BOTH" && orderSide != want {
+			continue
+		}
+		activation, _ := strconv.ParseFloat(o.ActivePx, 64)
+		ratio, _ := strconv.ParseFloat(o.CallbackRatio, 64)
+		szContracts, _ := strconv.ParseFloat(o.Sz, 64)
+		qty := szContracts
+		if inst, ierr := t.getInstrument(symbol); ierr == nil && inst.CtVal > 0 {
+			qty = szContracts * inst.CtVal
+		}
+		return &types.TrailingStopOrder{
+			OrderID:         o.AlgoId,
+			Symbol:          symbol,
+			PositionSide:    orderSide,
+			ActivationPrice: activation,
+			CallbackRatio:   ratio,
+			Quantity:        qty,
+			Status:          o.State,
+		}, nil
+	}
+	return nil, nil
+}
+
+// CancelTrailingStop cancels the active move_order_stop algo order for the side.
+func (t *OKXTrader) CancelTrailingStop(symbol string, positionSide string) error {
+	existing, err := t.GetTrailingStop(symbol, positionSide)
+	if err != nil {
+		return err
+	}
+	if existing == nil {
+		return nil
+	}
+	body := []map[string]interface{}{
+		{
+			"algoId": existing.OrderID,
+			"instId": t.convertSymbol(symbol),
+		},
+	}
+	respData, err := t.doRequest("POST", okxCancelAlgoPath, body)
+	if err != nil {
+		return err
+	}
+	var resp []struct {
+		SCode string `json:"sCode"`
+		SMsg  string `json:"sMsg"`
+	}
+	if len(respData) > 0 && json.Unmarshal(respData, &resp) == nil && len(resp) > 0 && resp[0].SCode != "0" {
+		return fmt.Errorf("OKX cancel trailing rejected: code=%s, msg=%s", resp[0].SCode, resp[0].SMsg)
+	}
+	return nil
+}
+
+// UpdateTrailingStop replaces the active trailing stop with a tighter one.
+func (t *OKXTrader) UpdateTrailingStop(symbol string, positionSide string, activationPrice, callbackRatio float64) error {
+	existing, err := t.GetTrailingStop(symbol, positionSide)
+	if err != nil {
+		return err
+	}
+	if existing == nil {
+		return fmt.Errorf("no active trailing stop found to update for %s %s", symbol, positionSide)
+	}
+	if activationPrice <= 0 {
+		activationPrice = existing.ActivationPrice
+	}
+	if err := t.CancelTrailingStop(symbol, positionSide); err != nil {
+		return fmt.Errorf("failed to replace trailing stop (cancel failed): %w", err)
+	}
+	if err := t.SetTrailingStop(symbol, positionSide, existing.Quantity, activationPrice, callbackRatio); err != nil {
+		if rerr := t.SetTrailingStop(symbol, positionSide, existing.Quantity, existing.ActivationPrice, existing.CallbackRatio); rerr != nil {
+			logger.Errorf("  🚨 Failed to restore previous OKX trailing stop for %s: %v", symbol, rerr)
+		}
+		return fmt.Errorf("failed to replace trailing stop: %w", err)
+	}
+	return nil
+}
+
 // CancelStopLossOrders cancels stop loss orders
 func (t *OKXTrader) CancelStopLossOrders(symbol string) error {
 	return t.cancelAlgoOrders(symbol, "sl")
@@ -1386,19 +1592,19 @@ func (t *OKXTrader) GetClosedPnL(startTime time.Time, limit int) ([]types.Closed
 		Code string `json:"code"`
 		Msg  string `json:"msg"`
 		Data []struct {
-			InstID      string `json:"instId"`      // Instrument ID (e.g., "BTC-USDT-SWAP")
-			Direction   string `json:"direction"`   // Position direction: "long" or "short"
-			OpenAvgPx   string `json:"openAvgPx"`   // Average open price
-			CloseAvgPx  string `json:"closeAvgPx"`  // Average close price
+			InstID        string `json:"instId"`        // Instrument ID (e.g., "BTC-USDT-SWAP")
+			Direction     string `json:"direction"`     // Position direction: "long" or "short"
+			OpenAvgPx     string `json:"openAvgPx"`     // Average open price
+			CloseAvgPx    string `json:"closeAvgPx"`    // Average close price
 			CloseTotalPos string `json:"closeTotalPos"` // Closed position quantity
-			RealizedPnl string `json:"realizedPnl"` // Realized PnL
-			Fee         string `json:"fee"`         // Total fee
-			FundingFee  string `json:"fundingFee"`  // Funding fee
-			Lever       string `json:"lever"`       // Leverage
-			CTime       string `json:"cTime"`       // Position open time
-			UTime       string `json:"uTime"`       // Position close time
-			Type        string `json:"type"`        // Close type: 1=close position, 2=partial close, 3=liquidation, 4=partial liquidation
-			PosId       string `json:"posId"`       // Position ID
+			RealizedPnl   string `json:"realizedPnl"`   // Realized PnL
+			Fee           string `json:"fee"`           // Total fee
+			FundingFee    string `json:"fundingFee"`    // Funding fee
+			Lever         string `json:"lever"`         // Leverage
+			CTime         string `json:"cTime"`         // Position open time
+			UTime         string `json:"uTime"`         // Position close time
+			Type          string `json:"type"`          // Close type: 1=close position, 2=partial close, 3=liquidation, 4=partial liquidation
+			PosId         string `json:"posId"`         // Position ID
 		} `json:"data"`
 	}
 

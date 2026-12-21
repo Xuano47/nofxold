@@ -1,12 +1,18 @@
 package binance
 
 import (
-	"context"
-	"crypto/rand"
-	"encoding/hex"
-	"fmt"
 	"bunnytrade/logger"
 	"bunnytrade/trader/types"
+	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,7 +40,9 @@ func genClientOrderID() string {
 
 // FuturesTrader Binance futures trader
 type FuturesTrader struct {
-	client *futures.Client
+	client    *futures.Client
+	apiKey    string
+	secretKey string
 
 	// Balance cache
 	cachedBalance     map[string]interface{}
@@ -58,6 +66,8 @@ func NewFuturesTrader(apiKey, secretKey string, userId string) *FuturesTrader {
 	syncBinanceServerTime(client)
 	trader := &FuturesTrader{
 		client:        client,
+		apiKey:        apiKey,
+		secretKey:     secretKey,
 		cacheDuration: 15 * time.Second, // 15-second cache
 	}
 
@@ -901,6 +911,182 @@ func (t *FuturesTrader) SetStopLoss(symbol string, positionSide string, quantity
 	}
 
 	logger.Infof("  Stop-loss price set (Algo Order): %.4f", stopPrice)
+	return nil
+}
+
+// SetStopLossClosePosition reuses SetStopLoss, which already places a
+// closePosition=true STOP_MARKET Algo order on the latest/contract price.
+func (t *FuturesTrader) SetStopLossClosePosition(symbol string, positionSide string, stopPrice float64) error {
+	return t.SetStopLoss(symbol, positionSide, 0, stopPrice)
+}
+
+// SupportsTrailingStop reports native TRAILING_STOP_MARKET Algo order support.
+func (t *FuturesTrader) SupportsTrailingStop() bool { return true }
+
+func binanceCloseSide(positionSide string) (futures.SideType, futures.PositionSideType) {
+	if strings.EqualFold(positionSide, "SHORT") {
+		return futures.SideTypeBuy, futures.PositionSideTypeShort
+	}
+	return futures.SideTypeSell, futures.PositionSideTypeLong
+}
+
+// SetTrailingStop places a native TRAILING_STOP_MARKET Algo order.
+// callbackRatio is a decimal fraction (0.01 = 1%); Binance expects a percent number.
+func (t *FuturesTrader) SetTrailingStop(symbol string, positionSide string, quantity, activationPrice, callbackRatio float64) error {
+	if callbackRatio <= 0 {
+		return fmt.Errorf("trailing stop callback ratio must be positive")
+	}
+	side, posSide := binanceCloseSide(positionSide)
+	svc := t.client.NewCreateAlgoOrderService().
+		Symbol(symbol).
+		Side(side).
+		PositionSide(posSide).
+		Type(futures.AlgoOrderTypeTrailingStopMarket).
+		WorkingType(futures.WorkingTypeContractPrice).
+		ClosePosition(true).
+		CallbackRate(strconv.FormatFloat(callbackRatio*100, 'f', 4, 64)).
+		ClientAlgoId(genClientOrderID())
+	if activationPrice > 0 {
+		svc = svc.ActivationPrice(strconv.FormatFloat(activationPrice, 'f', 8, 64))
+	}
+	if _, err := svc.Do(context.Background()); err != nil {
+		return fmt.Errorf("failed to set trailing stop: %w", err)
+	}
+	logger.Infof("  Trailing stop set: activation=%.4f callback=%.2f%%", activationPrice, callbackRatio*100)
+	return nil
+}
+
+// UpdateTrailingStop replaces the active trailing stop with a tighter one.
+// The caller has already verified the one-way ratchet.
+func (t *FuturesTrader) UpdateTrailingStop(symbol string, positionSide string, activationPrice, callbackRatio float64) error {
+	existing, err := t.GetTrailingStop(symbol, positionSide)
+	if err != nil {
+		return err
+	}
+	if existing == nil {
+		return fmt.Errorf("no active trailing stop found to update for %s %s", symbol, positionSide)
+	}
+	if activationPrice <= 0 {
+		activationPrice = existing.ActivationPrice
+	}
+	if err := t.CancelTrailingStop(symbol, positionSide); err != nil {
+		return fmt.Errorf("failed to replace trailing stop (cancel failed): %w", err)
+	}
+	if err := t.SetTrailingStop(symbol, positionSide, existing.Quantity, activationPrice, callbackRatio); err != nil {
+		// Best effort: try to restore the previous trailing order.
+		if rerr := t.SetTrailingStop(symbol, positionSide, existing.Quantity, existing.ActivationPrice, existing.CallbackRatio); rerr != nil {
+			logger.Errorf("  🚨 Failed to restore previous trailing stop for %s: %v", symbol, rerr)
+		}
+		return fmt.Errorf("failed to replace trailing stop: %w", err)
+	}
+	return nil
+}
+
+type binanceAlgoOrderRaw struct {
+	AlgoID          int64  `json:"algoId"`
+	OrderType       string `json:"orderType"`
+	Symbol          string `json:"symbol"`
+	Side            string `json:"side"`
+	PositionSide    string `json:"positionSide"`
+	Quantity        string `json:"quantity"`
+	AlgoStatus      string `json:"algoStatus"`
+	ActivationPrice string `json:"activationPrice"`
+	CallbackRate    string `json:"callbackRate"`
+	ClosePosition   bool   `json:"closePosition"`
+}
+
+// rawSignedGet performs a signed Binance USDⓈ-M REST GET. It is only used for
+// fields the vendored SDK's GetAlgoOrderResp does not decode (activationPrice /
+// callbackRate of trailing orders).
+func (t *FuturesTrader) rawSignedGet(path string, params url.Values) ([]byte, error) {
+	if params == nil {
+		params = url.Values{}
+	}
+	params.Set("timestamp", strconv.FormatInt(time.Now().UnixMilli(), 10))
+	params.Set("recvWindow", "10000")
+	query := params.Encode()
+	mac := hmac.New(sha256.New, []byte(t.secretKey))
+	mac.Write([]byte(query))
+	signature := hex.EncodeToString(mac.Sum(nil))
+
+	base := strings.TrimRight(t.client.BaseURL, "/")
+	if base == "" {
+		base = "https://fapi.binance.com"
+	}
+	req, err := http.NewRequest(http.MethodGet, base+path+"?"+query+"&signature="+signature, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("X-MBX-APIKEY", t.apiKey)
+	httpClient := t.client.HTTPClient
+	if httpClient == nil {
+		httpClient = http.DefaultClient
+	}
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode >= 400 {
+		return nil, fmt.Errorf("binance raw GET %s failed (%d): %s", path, resp.StatusCode, string(body))
+	}
+	return body, nil
+}
+
+// GetTrailingStop returns the active TRAILING_STOP_MARKET order for the side, if any.
+func (t *FuturesTrader) GetTrailingStop(symbol string, positionSide string) (*types.TrailingStopOrder, error) {
+	body, err := t.rawSignedGet("/fapi/v1/openAlgoOrders", url.Values{"symbol": {symbol}})
+	if err != nil {
+		return nil, fmt.Errorf("failed to query trailing stop: %w", err)
+	}
+	var orders []binanceAlgoOrderRaw
+	if err := json.Unmarshal(body, &orders); err != nil {
+		return nil, fmt.Errorf("failed to parse trailing stop response: %w", err)
+	}
+	want := strings.ToUpper(positionSide)
+	for _, o := range orders {
+		if !strings.EqualFold(o.OrderType, "TRAILING_STOP_MARKET") {
+			continue
+		}
+		if want != "" && want != "BOTH" && want != "NET" && !strings.EqualFold(o.PositionSide, want) {
+			continue
+		}
+		activation, _ := strconv.ParseFloat(o.ActivationPrice, 64)
+		ratePct, _ := strconv.ParseFloat(o.CallbackRate, 64)
+		qty, _ := strconv.ParseFloat(o.Quantity, 64)
+		return &types.TrailingStopOrder{
+			OrderID:         strconv.FormatInt(o.AlgoID, 10),
+			Symbol:          o.Symbol,
+			PositionSide:    strings.ToUpper(o.PositionSide),
+			ActivationPrice: activation,
+			CallbackRatio:   ratePct / 100.0,
+			Quantity:        qty,
+			Status:          o.AlgoStatus,
+		}, nil
+	}
+	return nil, nil
+}
+
+// CancelTrailingStop cancels the active trailing stop for the position side.
+func (t *FuturesTrader) CancelTrailingStop(symbol string, positionSide string) error {
+	existing, err := t.GetTrailingStop(symbol, positionSide)
+	if err != nil {
+		return err
+	}
+	if existing == nil {
+		return nil
+	}
+	algoID, err := strconv.ParseInt(existing.OrderID, 10, 64)
+	if err != nil {
+		return fmt.Errorf("invalid trailing stop algo id %q: %w", existing.OrderID, err)
+	}
+	if _, err := t.client.NewCancelAlgoOrderService().AlgoID(algoID).Do(context.Background()); err != nil {
+		return fmt.Errorf("failed to cancel trailing stop: %w", err)
+	}
 	return nil
 }
 

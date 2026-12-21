@@ -1,16 +1,16 @@
 package kernel
 
 import (
-	"encoding/json"
-	"fmt"
-	"io"
-	"math"
-	"net/http"
 	"bunnytrade/logger"
 	"bunnytrade/market"
 	"bunnytrade/mcp"
 	"bunnytrade/security"
 	"bunnytrade/store"
+	"encoding/json"
+	"fmt"
+	"io"
+	"math"
+	"net/http"
 	"regexp"
 	"strings"
 	"sync"
@@ -121,23 +121,23 @@ type ClosedPositionInfo struct {
 
 // Context trading context (complete information passed to AI)
 type Context struct {
-	CurrentTime            string                             `json:"current_time"`
-	RuntimeMinutes         int                                `json:"runtime_minutes"`
-	CallCount              int                                `json:"call_count"`
-	Exchange               string                             `json:"exchange,omitempty"`
-	Account                AccountInfo                        `json:"account"`
-	Positions              []PositionInfo                     `json:"positions"`
-	RecentClosedPositions  []ClosedPositionInfo               `json:"recent_closed_positions,omitempty"`
-	CandidateCoins         []CandidateCoin                    `json:"candidate_coins"`
-	PromptVariant          string                             `json:"prompt_variant,omitempty"`
-	TradingStats           *TradingStats                      `json:"trading_stats,omitempty"`
-	RecentOrders           []RecentOrder                      `json:"recent_orders,omitempty"`
-	MarketDataMap          map[string]*market.Data            `json:"-"`
-	MultiTFMarket          map[string]map[string]*market.Data `json:"-"`
-	TraditionalRisk        *market.TraditionalRiskContext     `json:"-"`
-	BTCETHLeverage         int                                `json:"-"`
-	AltcoinLeverage        int                                `json:"-"`
-	Timeframes             []string                           `json:"-"`
+	CurrentTime           string                             `json:"current_time"`
+	RuntimeMinutes        int                                `json:"runtime_minutes"`
+	CallCount             int                                `json:"call_count"`
+	Exchange              string                             `json:"exchange,omitempty"`
+	Account               AccountInfo                        `json:"account"`
+	Positions             []PositionInfo                     `json:"positions"`
+	RecentClosedPositions []ClosedPositionInfo               `json:"recent_closed_positions,omitempty"`
+	CandidateCoins        []CandidateCoin                    `json:"candidate_coins"`
+	PromptVariant         string                             `json:"prompt_variant,omitempty"`
+	TradingStats          *TradingStats                      `json:"trading_stats,omitempty"`
+	RecentOrders          []RecentOrder                      `json:"recent_orders,omitempty"`
+	MarketDataMap         map[string]*market.Data            `json:"-"`
+	MultiTFMarket         map[string]map[string]*market.Data `json:"-"`
+	TraditionalRisk       *market.TraditionalRiskContext     `json:"-"`
+	BTCETHLeverage        int                                `json:"-"`
+	AltcoinLeverage       int                                `json:"-"`
+	Timeframes            []string                           `json:"-"`
 }
 
 // Decision AI trading decision
@@ -151,6 +151,10 @@ type Decision struct {
 	ClosePct        float64 `json:"close_pct,omitempty"` // Partial close fraction in (0, 1), e.g. 0.5 = 50%
 	StopLoss        float64 `json:"stop_loss,omitempty"`
 	TakeProfit      float64 `json:"take_profit,omitempty"`
+	// Optional native trailing stop parameters (used with update_stop_loss).
+	// CallbackRatio is a decimal fraction of price (0.01 = 1%).
+	ActivationPrice float64 `json:"activation_price,omitempty"`
+	CallbackRatio   float64 `json:"callback_ratio,omitempty"`
 
 	// Common parameters
 	Confidence int     `json:"confidence,omitempty"` // Confidence level (0-100)
@@ -702,22 +706,13 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	sb.WriteString("## AI GUIDED (Recommended, you should follow):\n")
 	sb.WriteString(fmt.Sprintf("- Trading Leverage: max %dx\n", maxLeverage))
 	sb.WriteString(fmt.Sprintf("- Min Confidence: ≥%d to open position\n", riskControl.MinConfidence))
-	if minHoldMins > 0 {
-		sb.WriteString(fmt.Sprintf("- Min Hold Compliance: Hold positions for at least %d minutes unless hitting hard stop-loss (≤-3%%) or take-profit (≥+8%%) bypass thresholds\n", minHoldMins))
-	}
-	if cooldownMins > 0 {
-		sb.WriteString("- Cooldown Compliance: Do NOT issue open orders for symbols marked with `[🚨 COOLDOWN]` in Recent Closed Positions\n")
-	}
 	sb.WriteString("- Trade Reflection: Review recent closed positions to evaluate market regime and avoid revenge trading on symbols that recently stopped out\n")
 	sb.WriteString("</AI_Guided>\n\n")
 
 	// Position sizing guidance
 	sb.WriteString("<Position_Sizing_Guidance>\n")
 	sb.WriteString("## Position Sizing Guidance\n")
-	sb.WriteString("Choose `position_size_usd` autonomously within `[Min Position Size, Position Value Limit]`:\n")
-	sb.WriteString(fmt.Sprintf("- Reference limit: With equity %.0f and position-value multiple %.1f, max is %.0f USDT\n",
-		accountEquity, posValueRatio, accountEquity*posValueRatio))
-	sb.WriteString("- **DO NOT** just use available_balance as position_size_usd. Stay within the Position Value Limits!\n")
+	sb.WriteString("- Choose `position_size_usd` autonomously within `[Min Position Size, Position Value Limit]` above; do NOT size from `available_balance` alone\n")
 	sb.WriteString("</Position_Sizing_Guidance>\n")
 	sb.WriteString("</System_Risk_Constraints>\n\n")
 
@@ -885,7 +880,6 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 		ctx.Account.MarginUsedPct,
 		ctx.Account.PositionCount))
 
-
 	// Position information (summary only)
 	if len(ctx.Positions) > 0 {
 		sb.WriteString("## Current Positions\n")
@@ -916,7 +910,7 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 				openedAgo = FormatDurationHuman(time.Duration(nowMs-pos.EntryTimeMs)*time.Millisecond) + " ago"
 			}
 			if pos.ExitTimeMs > 0 && pos.EntryTimeMs > 0 && pos.ExitTimeMs >= pos.EntryTimeMs {
-				heldDuration = FormatDurationHuman(time.Duration(pos.ExitTimeMs - pos.EntryTimeMs)*time.Millisecond)
+				heldDuration = FormatDurationHuman(time.Duration(pos.ExitTimeMs-pos.EntryTimeMs) * time.Millisecond)
 			}
 			if pos.ExitTimeMs > 0 {
 				closedDur := time.Duration(nowMs-pos.ExitTimeMs) * time.Millisecond
@@ -2047,8 +2041,8 @@ func validateDecision(d *Decision, accountEquity float64, maxLeverage int, maxPo
 	}
 
 	if d.Action == "update_stop_loss" {
-		if d.StopLoss <= 0 && d.TakeProfit <= 0 {
-			return fmt.Errorf("update_stop_loss requires stop_loss and/or take_profit (absolute prices)")
+		if d.StopLoss <= 0 && d.TakeProfit <= 0 && d.ActivationPrice <= 0 && d.CallbackRatio <= 0 {
+			return fmt.Errorf("update_stop_loss requires stop_loss, take_profit, activation_price and/or callback_ratio")
 		}
 	}
 

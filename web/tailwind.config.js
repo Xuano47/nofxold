@@ -48,7 +48,6 @@ export default {
       },
       boxShadow: {
         'neon': '0 1px 3px 0 rgba(0, 0, 0, 0.08), 0 1px 2px 0 rgba(0, 0, 0, 0.04)',
-        'neon-blue': '0 2px 4px 0 rgba(37, 99, 235, 0.15)',
       },
     },
   },

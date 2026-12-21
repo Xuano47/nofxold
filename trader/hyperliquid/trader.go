@@ -1,6 +1,7 @@
 package hyperliquid
 
 import (
+	"bunnytrade/logger"
 	"bytes"
 	"context"
 	"crypto/ecdsa"
@@ -9,15 +10,14 @@ import (
 	"io"
 	"math"
 	"net/http"
-	"bunnytrade/logger"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"bunnytrade/trader/types"
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/sonirico/go-hyperliquid"
-	"bunnytrade/trader/types"
 )
 
 // HyperliquidTrader Hyperliquid trader
@@ -289,7 +289,7 @@ func (t *HyperliquidTrader) GetBalance() (map[string]interface{}, error) {
 	if t.isUnifiedAccount && spotUSDCBalance > 0 {
 		// Add Spot balance to available balance for trading
 		availableBalance = availableBalance + spotUSDCBalance
-		logger.Infof("✓ Unified Account: Spot %.2f USDC added to available balance (total: %.2f)", 
+		logger.Infof("✓ Unified Account: Spot %.2f USDC added to available balance (total: %.2f)",
 			spotUSDCBalance, availableBalance)
 	}
 
@@ -1810,6 +1810,45 @@ func (t *HyperliquidTrader) SetTakeProfit(symbol string, positionSide string, qu
 	}
 
 	logger.Infof("  Take profit price set: %.4f", roundedTakeProfitPrice)
+	return nil
+}
+
+// SetStopLossClosePosition places a stop that closes the whole current position.
+func (t *HyperliquidTrader) SetStopLossClosePosition(symbol string, positionSide string, stopPrice float64) error {
+	positions, err := t.GetPositions()
+	if err != nil {
+		return fmt.Errorf("failed to resolve position for close-position stop: %w", err)
+	}
+	wantSide := strings.ToLower(positionSide)
+	for _, p := range positions {
+		sym, _ := p["symbol"].(string)
+		side, _ := p["side"].(string)
+		if !strings.EqualFold(sym, symbol) || !strings.EqualFold(side, wantSide) {
+			continue
+		}
+		if amt, ok := p["positionAmt"].(float64); ok && amt > 0 {
+			return t.SetStopLoss(symbol, positionSide, amt, stopPrice)
+		}
+	}
+	return fmt.Errorf("no open position for %s %s", symbol, positionSide)
+}
+
+// SupportsTrailingStop is false until Hyperliquid native trailing orders are wired.
+func (t *HyperliquidTrader) SupportsTrailingStop() bool { return false }
+
+func (t *HyperliquidTrader) SetTrailingStop(symbol string, positionSide string, quantity, activationPrice, callbackRatio float64) error {
+	return fmt.Errorf("Hyperliquid does not support native trailing stops")
+}
+
+func (t *HyperliquidTrader) UpdateTrailingStop(symbol string, positionSide string, activationPrice, callbackRatio float64) error {
+	return fmt.Errorf("Hyperliquid does not support native trailing stops")
+}
+
+func (t *HyperliquidTrader) GetTrailingStop(symbol string, positionSide string) (*types.TrailingStopOrder, error) {
+	return nil, nil
+}
+
+func (t *HyperliquidTrader) CancelTrailingStop(symbol string, positionSide string) error {
 	return nil
 }
 

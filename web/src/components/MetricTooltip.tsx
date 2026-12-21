@@ -333,7 +333,7 @@ export function MetricTooltip({
       <div
         style={{
           background: '#FFFFFF',
-          border: '1px solid #E2E8F0',
+          border: '1px solid #E5E5E2',
           borderRadius: '12px',
           padding: '16px',
           boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
@@ -346,28 +346,28 @@ export function MetricTooltip({
           gap: '8px',
           marginBottom: '12px',
           paddingBottom: '8px',
-          borderBottom: '1px solid #E2E8F0'
+          borderBottom: '1px solid #E5E5E2'
         }}>
           <div style={{
             width: '8px',
             height: '8px',
             borderRadius: '50%',
-            background: '#2563EB'
+            background: '#111111'
           }} />
-          <span style={{ fontWeight: 'bold', fontSize: '14px', color: '#0F172A' }}>
+          <span style={{ fontWeight: 'bold', fontSize: '14px', color: '#111111' }}>
             {name}
           </span>
         </div>
 
         {/* Formula */}
         <div style={{
-          background: '#F8FAFC',
-          border: '1px solid #E2E8F0',
+          background: '#FAFAF9',
+          border: '1px solid #E5E5E2',
           borderRadius: '8px',
           padding: '12px',
           marginBottom: '12px'
         }}>
-          <div style={{ fontSize: '12px', color: '#64748B', marginBottom: '8px', fontWeight: 500 }}>
+          <div style={{ fontSize: '12px', color: '#737373', marginBottom: '8px', fontWeight: 500 }}>
             {pickLang(language, { zh: '计算公式', en: 'Formula', ja: '計算式', ko: '계산 공식' })}
           </div>
           <div style={{
@@ -375,7 +375,7 @@ export function MetricTooltip({
             justifyContent: 'center',
             alignItems: 'center',
             padding: '8px 4px',
-            color: '#0F172A',
+            color: '#111111',
             overflowX: 'auto',
             overflowY: 'hidden',
             maxWidth: '100%',
@@ -386,7 +386,7 @@ export function MetricTooltip({
         </div>
 
         {/* Description */}
-        <p style={{ fontSize: '12px', lineHeight: '1.5', color: '#475569', margin: 0 }}>
+        <p style={{ fontSize: '12px', lineHeight: '1.5', color: '#525252', margin: 0 }}>
           {description}
         </p>
       </div>
@@ -408,7 +408,7 @@ export function MetricTooltip({
           setShow(!show)
         }}
         className={`p-0.5 rounded-full transition-colors hover:bg-slate-100 ${className}`}
-        style={{ color: '#94A3B8' }}
+        style={{ color: '#A3A3A0' }}
         aria-label={`Info about ${name}`}
       >
         <HelpCircle size={size} />

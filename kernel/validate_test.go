@@ -100,7 +100,8 @@ func TestLeverageFallback(t *testing.T) {
 }
 
 // TestUpdateStopLossValidation verifies the update_stop_loss action passes
-// validation only when at least one absolute price is provided.
+// validation when at least one protective parameter is provided: an absolute
+// stop/take-profit price or native trailing-stop activation/callback fields.
 func TestUpdateStopLossValidation(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -123,7 +124,22 @@ func TestUpdateStopLossValidation(t *testing.T) {
 			wantError: false,
 		},
 		{
-			name:      "no prices - rejected",
+			name:      "activation price only - valid (native trailing arm)",
+			decision:  Decision{Symbol: "ZECUSDT", Action: "update_stop_loss", ActivationPrice: 1450},
+			wantError: false,
+		},
+		{
+			name:      "callback ratio only - valid (tighten trailing)",
+			decision:  Decision{Symbol: "ZECUSDT", Action: "update_stop_loss", CallbackRatio: 0.01},
+			wantError: false,
+		},
+		{
+			name:      "activation and callback - valid",
+			decision:  Decision{Symbol: "ZECUSDT", Action: "update_stop_loss", ActivationPrice: 1450, CallbackRatio: 0.01},
+			wantError: false,
+		},
+		{
+			name:      "no protective fields - rejected",
 			decision:  Decision{Symbol: "ZECUSDT", Action: "update_stop_loss"},
 			wantError: true,
 		},
@@ -206,10 +222,10 @@ func TestAddPositionValidation(t *testing.T) {
 
 func TestReducePositionValidation(t *testing.T) {
 	tests := []struct {
-		name        string
-		decision    Decision
-		wantPct     float64
-		wantError   bool
+		name      string
+		decision  Decision
+		wantPct   float64
+		wantError bool
 	}{
 		{
 			name:      "valid reduce_long 0.5 with breakeven SL",

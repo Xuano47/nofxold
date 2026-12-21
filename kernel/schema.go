@@ -155,8 +155,8 @@ var DataDictionary = map[string]map[string]BilingualFieldDef{
 			NameZH: "峰值盈亏百分比",
 			NameEN: "Peak PnL Percentage",
 			Unit:   "%",
-			DescZH:    "该持仓曾经达到的峰值未实现盈亏。用于判断是否需要止盈",
-			DescEN:    "Historical max (peak) unrealized PnL for this position. Used for take-profit decisions",
+			DescZH: "该持仓曾经达到的峰值未实现盈亏。用于判断是否需要止盈",
+			DescEN: "Historical max (peak) unrealized PnL for this position. Used for take-profit decisions",
 		},
 		"Drawdown": {
 			NameZH:    "从峰值回撤",
@@ -540,7 +540,6 @@ func getSchemaPromptEN() string {
 	prompt += "*(Standard exchange fields such as Equity, Balance, Leverage, Margin, and Liquidation Price follow standard specifications)*\n"
 	return prompt
 }
-
 
 // formatFieldDefZH 格式化中文字段定义
 func formatFieldDefZH(key string, field BilingualFieldDef) string {

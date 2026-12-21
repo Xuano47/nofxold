@@ -580,6 +580,7 @@ export function StrategyStudioPage() {
           onChange={(riskControl) => updateConfig('risk_control', riskControl)}
           disabled={selectedStrategy?.is_default}
           language={language}
+          selectedTimeframes={editingConfig.indicators?.klines?.selected_timeframes}
         />
       ),
     },

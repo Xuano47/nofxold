@@ -6,19 +6,19 @@ import (
 
 // ClosedPnLRecord represents a single closed position record from exchange
 type ClosedPnLRecord struct {
-	Symbol       string    // Trading pair (e.g., "BTCUSDT")
-	Side         string    // "long" or "short"
-	EntryPrice   float64   // Entry price
-	ExitPrice    float64   // Exit/close price
-	Quantity     float64   // Position size
-	RealizedPnL  float64   // Realized profit/loss
-	Fee          float64   // Trading fee/commission
-	Leverage     int       // Leverage used
-	EntryTime    time.Time // Position open time
-	ExitTime     time.Time // Position close time
-	OrderID      string    // Close order ID
-	CloseType    string    // "manual", "stop_loss", "take_profit", "liquidation", "unknown"
-	ExchangeID   string    // Exchange-specific position ID
+	Symbol      string    // Trading pair (e.g., "BTCUSDT")
+	Side        string    // "long" or "short"
+	EntryPrice  float64   // Entry price
+	ExitPrice   float64   // Exit/close price
+	Quantity    float64   // Position size
+	RealizedPnL float64   // Realized profit/loss
+	Fee         float64   // Trading fee/commission
+	Leverage    int       // Leverage used
+	EntryTime   time.Time // Position open time
+	ExitTime    time.Time // Position close time
+	OrderID     string    // Close order ID
+	CloseType   string    // "manual", "stop_loss", "take_profit", "liquidation", "unknown"
+	ExchangeID  string    // Exchange-specific position ID
 }
 
 // TradeRecord represents a single trade/fill from exchange
@@ -100,6 +100,44 @@ type Trader interface {
 	// GetOpenOrders Get open/pending orders from exchange
 	// Returns stop-loss, take-profit, and limit orders that haven't been filled
 	GetOpenOrders(symbol string) ([]OpenOrder, error)
+
+	// SetStopLossClosePosition places (or replaces) a close-position style hard stop
+	// (STOP_MARKET) that closes the whole position at stopPrice. Used by the
+	// automatic breakeven guard; exchanges that already close the whole position
+	// via SetStopLoss may delegate to it.
+	SetStopLossClosePosition(symbol string, positionSide string, stopPrice float64) error
+
+	// SupportsTrailingStop reports whether the exchange supports native trailing stop orders.
+	SupportsTrailingStop() bool
+
+	// SetTrailingStop attaches a native trailing stop to the position.
+	// CallbackRatio is a decimal fraction of price (0.01 = 1%); adapters convert
+	// it to the exchange-native unit. ActivationPrice 0 means "activate immediately"
+	// on exchanges that support it; callers normally pass a positive price.
+	SetTrailingStop(symbol string, positionSide string, quantity, activationPrice, callbackRatio float64) error
+
+	// UpdateTrailingStop tightens an existing native trailing stop. The caller
+	// enforces the one-way ratchet; the adapter replaces the exchange-side order.
+	UpdateTrailingStop(symbol string, positionSide string, activationPrice, callbackRatio float64) error
+
+	// GetTrailingStop returns the active trailing stop for the given position side,
+	// or nil when none exists.
+	GetTrailingStop(symbol string, positionSide string) (*TrailingStopOrder, error)
+
+	// CancelTrailingStop cancels the active trailing stop for the given position side.
+	// It is a no-op when no trailing stop exists.
+	CancelTrailingStop(symbol string, positionSide string) error
+}
+
+// TrailingStopOrder describes an active native trailing stop on the exchange.
+type TrailingStopOrder struct {
+	OrderID         string
+	Symbol          string
+	PositionSide    string // LONG / SHORT
+	ActivationPrice float64
+	CallbackRatio   float64 // decimal fraction of price (0.01 = 1%)
+	Quantity        float64 // base-asset quantity (0 when unknown)
+	Status          string
 }
 
 // OpenOrder represents a pending order on the exchange

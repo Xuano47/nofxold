@@ -406,6 +406,17 @@ export interface RiskControlConfig {
   // Minimum Hold Duration (CODE ENFORCED)
   enable_min_hold?: boolean;
   min_hold_minutes?: number;
+
+  // Automatic Breakeven Guard (CODE ENFORCED)
+  enable_auto_breakeven?: boolean;
+  breakeven_r?: number;
+  breakeven_atr_multiplier?: number;
+  breakeven_atr_timeframe?: string;
+
+  // ATR Trailing Stop / Chandelier exit (CODE ENFORCED, requires Auto Breakeven)
+  enable_atr_trailing?: boolean;
+  atr_trailing_multiplier?: number;
+  atr_trailing_timeframe?: string;
 }
 
 // Position History Types

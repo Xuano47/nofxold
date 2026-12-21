@@ -1,6 +1,9 @@
 package trader
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 // TestValidateRiskReward verifies the open gate measuring reward/risk from the
 // live market price (stand-in for the fill price) against the configured floor.
@@ -104,5 +107,131 @@ func TestFindProtectionPrices(t *testing.T) {
 				t.Errorf("findProtectionPrices() = (%.4f, %.4f), want (%.4f, %.4f)", sl, tp, tt.wantSL, tt.wantTP)
 			}
 		})
+	}
+}
+
+func TestComputeBreakevenLevels(t *testing.T) {
+	// Long: 1% trigger distance on entry 100 → trigger 101, breakeven 100.15
+	trigger, breakeven, err := computeBreakevenLevels("long", 100, 1.0)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if trigger != 101 || math.Abs(breakeven-100.15) > 1e-9 {
+		t.Errorf("long levels = (%.4f, %.4f), want (101, 100.15)", trigger, breakeven)
+	}
+
+	// Short: 1% trigger distance on entry 100 → trigger 99, breakeven 99.85
+	trigger, breakeven, err = computeBreakevenLevels("short", 100, 1.0)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if trigger != 99 || math.Abs(breakeven-99.85) > 1e-9 {
+		t.Errorf("short levels = (%.4f, %.4f), want (99, 99.85)", trigger, breakeven)
+	}
+
+	// Inverted: trigger distance (0.1%) smaller than 0.15% breakeven buffer.
+	if _, _, err := computeBreakevenLevels("long", 100, 0.1); err == nil {
+		t.Error("expected inverted long levels to be rejected")
+	}
+	if _, _, err := computeBreakevenLevels("short", 100, 0.1); err == nil {
+		t.Error("expected inverted short levels to be rejected")
+	}
+
+	// Inside the extra 0.05% safety pad: raw gap exists but is too small to
+	// survive tick rounding / spread, so the guard must refuse to arm.
+	if _, _, err := computeBreakevenLevels("long", 100, 0.16); err == nil {
+		t.Error("expected long levels inside safety pad (dist 0.16%) to be rejected")
+	}
+	if _, _, err := computeBreakevenLevels("long", 100, 0.19); err == nil {
+		t.Error("expected long levels inside safety pad (dist 0.19%) to be rejected")
+	}
+	if _, _, err := computeBreakevenLevels("short", 100, 0.16); err == nil {
+		t.Error("expected short levels inside safety pad (dist 0.16%) to be rejected")
+	}
+
+	// Beyond the pad: accepted on both sides.
+	if trigger, be, err := computeBreakevenLevels("long", 100, 0.25); err != nil {
+		t.Errorf("long dist 0.25%% should pass, got %v", err)
+	} else if trigger != 100.25 || math.Abs(be-100.15) > 1e-9 {
+		t.Errorf("long tight-but-valid levels = (%.4f, %.4f), want (100.25, 100.15)", trigger, be)
+	}
+	if trigger, be, err := computeBreakevenLevels("short", 100, 0.25); err != nil {
+		t.Errorf("short dist 0.25%% should pass, got %v", err)
+	} else if trigger != 99.75 || math.Abs(be-99.85) > 1e-9 {
+		t.Errorf("short tight-but-valid levels = (%.4f, %.4f), want (99.75, 99.85)", trigger, be)
+	}
+}
+
+func TestComputeChandelierCandidate(t *testing.T) {
+	tests := []struct {
+		name      string
+		side      string
+		peak, atr float64
+		mult      float64
+		want      float64
+		wantErr   bool
+	}{
+		{"long: peak minus ATR multiple", "long", 110, 2, 2.5, 105, false},
+		{"short: peak plus ATR multiple", "short", 90, 2, 2.5, 95, false},
+		{"long candidate must stay positive", "long", 1, 2, 2.5, 0, true},
+		{"zero peak rejected", "long", 0, 2, 2.5, 0, true},
+		{"zero ATR rejected", "long", 110, 0, 2.5, 0, true},
+		{"zero multiplier rejected", "long", 110, 2, 0, 0, true},
+		{"unknown side rejected", "both", 110, 2, 2.5, 0, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := computeChandelierCandidate(tt.side, tt.peak, tt.atr, tt.mult)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("computeChandelierCandidate() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if !tt.wantErr && math.Abs(got-tt.want) > 1e-9 {
+				t.Errorf("computeChandelierCandidate() = %.4f, want %.4f", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestPassesTrailingStep(t *testing.T) {
+	tests := []struct {
+		name                      string
+		side                      string
+		candidate, current, price float64
+		atr                       float64
+		want                      bool
+	}{
+		{"long tightening passes", "long", 105, 100, 110, 2, true},
+		{"long ratchet blocks pull-back when ATR expands", "long", 98, 100, 110, 2, false},
+		{"long equal level rejected", "long", 100, 100, 110, 2, false},
+		{"long step below threshold rejected", "long", 100.2, 100, 105, 2, false},
+		{"long step above threshold passes", "long", 100.31, 100, 105, 2, true},
+		{"long candidate at/above market rejected", "long", 100.5, 100, 100.4, 2, false},
+		{"short tightening passes", "short", 95, 100, 90, 2, true},
+		{"short ratchet blocks pull-back when ATR expands", "short", 102, 100, 90, 2, false},
+		{"short equal level rejected", "short", 100, 100, 90, 2, false},
+		{"short step below threshold rejected", "short", 99.8, 100, 95, 2, false},
+		{"short step above threshold passes", "short", 99.69, 100, 95, 2, true},
+		{"short candidate at/below market rejected", "short", 99.5, 100, 99.6, 2, false},
+		{"missing exchange stop rejected", "long", 105, 0, 110, 2, false},
+		{"unknown side rejected", "both", 105, 100, 110, 2, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := passesTrailingStep(tt.side, tt.candidate, tt.current, tt.price, tt.atr)
+			if got != tt.want {
+				t.Errorf("passesTrailingStep() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestFindProtectionPricesIgnoresTrailingStop(t *testing.T) {
+	orders := []OpenOrder{
+		{Symbol: "BTCUSDT", PositionSide: "LONG", Type: "TRAILING_STOP_MARKET", StopPrice: 95000},
+		{Symbol: "BTCUSDT", PositionSide: "LONG", Type: "STOP_MARKET", StopPrice: 90000},
+	}
+	sl, _ := findProtectionPrices(orders, "long")
+	if sl != 90000 {
+		t.Errorf("stop loss = %.4f, want 90000 (trailing must be ignored)", sl)
 	}
 }
