@@ -67,7 +67,7 @@ function MetricCell({
   language?: string
 }) {
   return (
-    <div className="p-3.5 border-r border-b border-[#ECECE8] bg-white">
+    <div className="p-3.5 border-r border-b border-[#ECEEF1] bg-white">
       <div className="flex items-center gap-1.5 mb-1.5">
         <span className="text-xs font-medium text-[#737373] truncate">{title}</span>
         {metricKey && <MetricTooltip metricKey={metricKey} language={language} size={13} />}
@@ -93,7 +93,7 @@ function SymbolStatsRow({ stat }: { stat: SymbolStats }) {
     winRate >= 60 ? 'text-[#15803D]' : winRate >= 40 ? 'text-[#111111]' : 'text-[#B91C1C]'
 
   return (
-    <div className="flex items-center justify-between px-4 py-2.5 border-b border-[#ECECE8] last:border-b-0 hover:bg-[#FAFAF9] transition-colors">
+    <div className="flex items-center justify-between px-4 py-2.5 border-b border-[#ECEEF1] last:border-b-0 hover:bg-[#F9FAFB] transition-colors">
       <div className="flex items-center gap-3">
         <span className="font-mono font-semibold text-[13px] text-[#111111]">
           {(stat.symbol || '').replace('USDT', '')}
@@ -104,7 +104,7 @@ function SymbolStatsRow({ stat }: { stat: SymbolStats }) {
       </div>
       <div className="flex items-center gap-6 font-mono tabular-nums text-[13px]">
         <div className="text-right">
-          <span className="text-xs text-[#8A8A86] mr-2 uppercase">WR</span>
+          <span className="text-xs text-[#8B909A] mr-2 uppercase">WR</span>
           <span className={`font-semibold ${winRateColorClass}`}>{winRate.toFixed(1)}%</span>
         </div>
         <div className="text-right min-w-[78px]">
@@ -129,7 +129,7 @@ function DirectionStatsCard({ stat, language }: { stat: DirectionStats; language
   const avgPnl = stat.avg_pnl || 0
 
   return (
-    <div className="rounded-md border border-[#E5E5E2] bg-[#FAFAF9]/60 p-4">
+    <div className="rounded-md border border-[#E5E7EB] bg-[#F9FAFB]/60 p-4">
       <div className="flex items-center justify-between mb-3">
         <span className={`px-2 py-0.5 rounded text-xs font-mono font-semibold uppercase border ${sideBadgeClass}`}>
           {stat.side || 'Unknown'}
@@ -196,7 +196,7 @@ function PositionRow({ position, language }: { position: HistoricalPosition; lan
   const displayQty = position.entry_quantity || position.quantity || 0
 
   return (
-    <tr className="border-b border-[#ECECE8] last:border-b-0 hover:bg-[#FAFAF9] transition-colors font-mono tabular-nums text-[13px]">
+    <tr className="border-b border-[#ECEEF1] last:border-b-0 hover:bg-[#F9FAFB] transition-colors font-mono tabular-nums text-[13px]">
       <td className="py-2.5 px-4 whitespace-nowrap">
         <div className="flex items-center gap-2">
           <span className="font-semibold text-[#111111]">
@@ -356,9 +356,9 @@ export function PositionHistory({
   if (loading) {
     return (
       <div className="p-8 space-y-3 animate-pulse">
-        <div className="h-4 w-40 bg-[#ECECE8] rounded" />
-        <div className="h-24 w-full bg-[#F5F5F3] rounded" />
-        <div className="h-40 w-full bg-[#F5F5F3] rounded" />
+        <div className="h-4 w-40 bg-[#ECEEF1] rounded" />
+        <div className="h-24 w-full bg-[#F3F4F6] rounded" />
+        <div className="h-40 w-full bg-[#F3F4F6] rounded" />
       </div>
     )
   }
@@ -375,8 +375,8 @@ export function PositionHistory({
 
   if (positions.length === 0) {
     return (
-      <div className={embedded ? 'py-16 px-6 text-center' : 'rounded-lg border border-[#E5E5E2] bg-white p-12 text-center'}>
-        <History className="w-6 h-6 text-[#A3A3A0] mx-auto mb-2.5" />
+      <div className={embedded ? 'py-16 px-6 text-center' : 'rounded-lg border border-[#E5E7EB] bg-white p-12 text-center'}>
+        <History className="w-6 h-6 text-[#9CA3AF] mx-auto mb-2.5" />
         <div className="text-sm font-medium text-[#111111]">
           {t('positionHistory.noHistory', language)}
         </div>
@@ -413,7 +413,7 @@ export function PositionHistory({
       {showAnalytics && (
         <div className={embedded ? 'p-5 space-y-5' : 'space-y-5'}>
           {stats && (
-            <div className="border border-[#E5E5E2] rounded-md overflow-hidden bg-white">
+            <div className="border border-[#E5E7EB] rounded-md overflow-hidden bg-white">
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 -mr-px -mb-px">
                 <MetricCell
                   title={t('positionHistory.totalTrades', language)}
@@ -536,8 +536,8 @@ export function PositionHistory({
           )}
 
           {symbolStats.length > 0 && (
-            <div className="rounded-md border border-[#E5E5E2] bg-white overflow-hidden">
-              <div className="px-4 py-2.5 border-b border-[#E5E5E2] bg-[#FAFAF9]">
+            <div className="rounded-md border border-[#E5E7EB] bg-white overflow-hidden">
+              <div className="px-4 py-2.5 border-b border-[#E5E7EB] bg-[#F9FAFB]">
                 <span className="font-semibold text-xs text-[#111111]">
                   {t('positionHistory.symbolPerformance', language)}
                 </span>
@@ -554,15 +554,15 @@ export function PositionHistory({
 
       {/* Trades Table Section */}
       {showTrades && (
-        <div className={embedded ? 'bg-white overflow-hidden' : 'rounded-lg border border-[#E5E5E2] bg-white overflow-hidden'}>
+        <div className={embedded ? 'bg-white overflow-hidden' : 'rounded-lg border border-[#E5E7EB] bg-white overflow-hidden'}>
           {/* Filter Bar */}
-          <div className="flex flex-wrap items-center gap-3 px-5 py-3 border-b border-[#E5E5E2] bg-[#FAFAF9]/60">
+          <div className="flex flex-wrap items-center gap-3 px-5 py-3 border-b border-[#E5E7EB] bg-[#F9FAFB]/60">
             <div className="flex items-center gap-2">
               <span className="text-xs text-[#737373]">{t('positionHistory.symbol', language)}</span>
               <select
                 value={filterSymbol}
                 onChange={(e) => setFilterSymbol(e.target.value)}
-                className="rounded-md px-2.5 py-1 text-xs font-mono bg-white border border-[#E5E5E2] text-[#111111] focus:outline-none focus:border-[#111111]"
+                className="rounded-md px-2.5 py-1 text-xs font-mono bg-white border border-[#E5E7EB] text-[#111111] focus:outline-none focus:border-[#111111]"
               >
                 <option value="all">{t('positionHistory.allSymbols', language)}</option>
                 {uniqueSymbols.map((symbol) => (
@@ -575,7 +575,7 @@ export function PositionHistory({
 
             <div className="flex items-center gap-2">
               <span className="text-xs text-[#737373]">{t('positionHistory.side', language)}</span>
-              <div className="inline-flex rounded-md border border-[#E5E5E2] bg-[#F3F3F1] p-0.5">
+              <div className="inline-flex rounded-md border border-[#E5E7EB] bg-[#F3F3F1] p-0.5">
                 {['all', 'LONG', 'SHORT'].map((side) => (
                   <button
                     key={side}
@@ -605,7 +605,7 @@ export function PositionHistory({
                   setSortBy(by)
                   setSortOrder(order)
                 }}
-                className="rounded-md px-2.5 py-1 text-xs bg-white border border-[#E5E5E2] text-[#111111] focus:outline-none focus:border-[#111111]"
+                className="rounded-md px-2.5 py-1 text-xs bg-white border border-[#E5E7EB] text-[#111111] focus:outline-none focus:border-[#111111]"
               >
                 <option value="time-desc">{t('positionHistory.latestFirst', language)}</option>
                 <option value="time-asc">{t('positionHistory.oldestFirst', language)}</option>
@@ -625,7 +625,7 @@ export function PositionHistory({
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
-                <tr className="bg-[#FAFAF9] border-b border-[#E5E5E2] text-xs font-medium text-[#737373] uppercase tracking-wider">
+                <tr className="bg-[#F9FAFB] border-b border-[#E5E7EB] text-xs font-medium text-[#737373] uppercase tracking-wider">
                   <th className="py-2.5 px-4 text-left whitespace-nowrap">{t('positionHistory.symbol', language)}</th>
                   <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('positionHistory.entry', language)}</th>
                   <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('positionHistory.exit', language)}</th>
@@ -646,7 +646,7 @@ export function PositionHistory({
           </div>
 
           {/* Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-3 border-t border-[#E5E5E2] bg-[#FAFAF9]/60 text-xs text-[#737373]">
+          <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-3 border-t border-[#E5E7EB] bg-[#F9FAFB]/60 text-xs text-[#737373]">
             <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums">
               <span>
                 {t('positionHistory.showingPositions', language, {
@@ -663,7 +663,7 @@ export function PositionHistory({
                       {formatNumber(filteredNet)}
                     </span>
                   </span>
-                  <span className="text-xs text-[#8A8A86]">
+                  <span className="text-xs text-[#8B909A]">
                     ({t('positionHistory.gross', language)} {filteredGross >= 0 ? '+' : ''}
                     {formatNumber(filteredGross)} | {t('positionHistory.fee', language)} -{formatNumber(filteredFee)})
                   </span>
@@ -677,7 +677,7 @@ export function PositionHistory({
                 <select
                   value={pageSize}
                   onChange={(e) => setPageSize(Number(e.target.value))}
-                  className="rounded px-2 py-1 text-xs font-mono bg-white border border-[#E5E5E2] text-[#111111] focus:outline-none focus:border-[#111111]"
+                  className="rounded px-2 py-1 text-xs font-mono bg-white border border-[#E5E7EB] text-[#111111] focus:outline-none focus:border-[#111111]"
                 >
                   <option value={20}>20</option>
                   <option value={50}>50</option>
@@ -691,7 +691,7 @@ export function PositionHistory({
                     type="button"
                     onClick={() => setCurrentPage(1)}
                     disabled={currentPage === 1}
-                    className="px-2 py-1 rounded text-xs border border-[#E5E5E2] bg-white text-[#111111] hover:bg-[#F5F5F3] disabled:opacity-35 disabled:cursor-not-allowed"
+                    className="px-2 py-1 rounded text-xs border border-[#E5E7EB] bg-white text-[#111111] hover:bg-[#F3F4F6] disabled:opacity-35 disabled:cursor-not-allowed"
                   >
                     «
                   </button>
@@ -699,7 +699,7 @@ export function PositionHistory({
                     type="button"
                     onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                     disabled={currentPage === 1}
-                    className="px-2 py-1 rounded text-xs border border-[#E5E5E2] bg-white text-[#111111] hover:bg-[#F5F5F3] disabled:opacity-35 disabled:cursor-not-allowed"
+                    className="px-2 py-1 rounded text-xs border border-[#E5E7EB] bg-white text-[#111111] hover:bg-[#F3F4F6] disabled:opacity-35 disabled:cursor-not-allowed"
                   >
                     ‹
                   </button>
@@ -710,7 +710,7 @@ export function PositionHistory({
                     type="button"
                     onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                     disabled={currentPage === totalPages}
-                    className="px-2 py-1 rounded text-xs border border-[#E5E5E2] bg-white text-[#111111] hover:bg-[#F5F5F3] disabled:opacity-35 disabled:cursor-not-allowed"
+                    className="px-2 py-1 rounded text-xs border border-[#E5E7EB] bg-white text-[#111111] hover:bg-[#F3F4F6] disabled:opacity-35 disabled:cursor-not-allowed"
                   >
                     ›
                   </button>
@@ -718,7 +718,7 @@ export function PositionHistory({
                     type="button"
                     onClick={() => setCurrentPage(totalPages)}
                     disabled={currentPage === totalPages}
-                    className="px-2 py-1 rounded text-xs border border-[#E5E5E2] bg-white text-[#111111] hover:bg-[#F5F5F3] disabled:opacity-35 disabled:cursor-not-allowed"
+                    className="px-2 py-1 rounded text-xs border border-[#E5E7EB] bg-white text-[#111111] hover:bg-[#F3F4F6] disabled:opacity-35 disabled:cursor-not-allowed"
                   >
                     »
                   </button>

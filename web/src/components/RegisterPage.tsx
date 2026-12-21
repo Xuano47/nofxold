@@ -110,13 +110,13 @@ export function RegisterPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F7F7F5] text-[#111111] flex items-center justify-center py-12 px-4">
+    <div className="min-h-screen bg-[#F4F5F6] text-[#111111] flex items-center justify-center py-12 px-4">
       <div className="w-full max-w-lg">
         <div className="mb-6">
           <button
             type="button"
             onClick={() => (window.location.href = '/')}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#525252] hover:text-[#111111] px-3 py-1.5 rounded-md border border-[#E5E5E2] bg-white transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#525252] hover:text-[#111111] px-3 py-1.5 rounded-md border border-[#E5E7EB] bg-white transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>{pickLang(language, { zh: '返回首页', en: 'Back to Home', ja: 'ホームに戻る', ko: '홈으로 돌아가기' })}</span>
@@ -132,7 +132,7 @@ export function RegisterPage() {
           </h1>
         </div>
 
-        <div className="bg-white border border-[#E5E5E2] rounded-lg overflow-hidden">
+        <div className="bg-white border border-[#E5E7EB] rounded-lg overflow-hidden">
           <div className="p-6 md:p-7">
             <form onSubmit={handleRegister} className="space-y-4">
               <div>
@@ -141,7 +141,7 @@ export function RegisterPage() {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full bg-white border border-[#E5E5E2] rounded-md px-3.5 py-2.5 text-sm focus:border-[#111111] outline-none transition-colors placeholder-[#A3A3A0] text-[#111111]"
+                  className="w-full bg-white border border-[#E5E7EB] rounded-md px-3.5 py-2.5 text-sm focus:border-[#111111] outline-none transition-colors placeholder-[#9CA3AF] text-[#111111]"
                   placeholder="user@bunny.trade"
                   required
                 />
@@ -155,7 +155,7 @@ export function RegisterPage() {
                       type={showPassword ? 'text' : 'password'}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="w-full bg-white border border-[#E5E5E2] rounded-md px-3.5 py-2.5 text-sm focus:border-[#111111] outline-none transition-colors placeholder-[#A3A3A0] text-[#111111] pr-10"
+                      className="w-full bg-white border border-[#E5E7EB] rounded-md px-3.5 py-2.5 text-sm focus:border-[#111111] outline-none transition-colors placeholder-[#9CA3AF] text-[#111111] pr-10"
                       placeholder="••••••••"
                       required
                     />
@@ -176,7 +176,7 @@ export function RegisterPage() {
                       type={showConfirmPassword ? 'text' : 'password'}
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
-                      className="w-full bg-white border border-[#E5E5E2] rounded-md px-3.5 py-2.5 text-sm focus:border-[#111111] outline-none transition-colors placeholder-[#A3A3A0] text-[#111111] pr-10"
+                      className="w-full bg-white border border-[#E5E7EB] rounded-md px-3.5 py-2.5 text-sm focus:border-[#111111] outline-none transition-colors placeholder-[#9CA3AF] text-[#111111] pr-10"
                       placeholder="••••••••"
                       required
                     />
@@ -191,7 +191,7 @@ export function RegisterPage() {
                 </div>
               </div>
 
-              <div className="bg-[#FAFAF9] p-3.5 rounded-md border border-[#E5E5E2]">
+              <div className="bg-[#F9FAFB] p-3.5 rounded-md border border-[#E5E7EB]">
                 <div className="text-[11px] font-medium text-[#525252] mb-2">
                   {pickLang(language, { zh: '密码安全要求', en: 'Password Requirements', ja: 'パスワード要件', ko: '비밀번호 보안 요구사항' })}
                 </div>
@@ -225,7 +225,7 @@ export function RegisterPage() {
                     type="text"
                     value={betaCode}
                     onChange={(e) => setBetaCode(e.target.value.replace(/[^a-z0-9]/gi, '').toLowerCase())}
-                    className="w-full bg-white border border-[#E5E5E2] rounded-md px-3.5 py-2.5 text-sm focus:border-[#111111] outline-none transition-colors placeholder-[#A3A3A0] text-[#111111] font-mono tracking-widest"
+                    className="w-full bg-white border border-[#E5E7EB] rounded-md px-3.5 py-2.5 text-sm focus:border-[#111111] outline-none transition-colors placeholder-[#9CA3AF] text-[#111111] font-mono tracking-widest"
                     placeholder="XXXXXX"
                     maxLength={6}
                     required={betaMode}

@@ -94,10 +94,10 @@ export default function TerminalHero({ onLoginClick }: TerminalHeroProps) {
     })
 
     return (
-        <section className="relative w-full min-h-[calc(100vh-4rem)] bg-[#F7F7F5] text-[#111111] flex flex-col justify-center items-center py-16 md:py-24">
+        <section className="relative w-full min-h-[calc(100vh-4rem)] bg-[#F4F5F6] text-[#111111] flex flex-col justify-center items-center py-16 md:py-24">
             <div className="max-w-5xl mx-auto px-6 text-center">
                 {/* Brand Tag */}
-                <div className="mb-8 inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full border border-[#E5E5E2] bg-white">
+                <div className="mb-8 inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full border border-[#E5E7EB] bg-white">
                     <span className="w-2 h-2 rounded-full bg-[#15803D]" />
                     <span className="text-xs font-mono font-medium text-[#525252] tracking-wider">
                         BUNNY TRADE QUANTITATIVE SYSTEM
@@ -143,9 +143,9 @@ export default function TerminalHero({ onLoginClick }: TerminalHeroProps) {
                     {features.map((feature, i) => (
                         <div
                             key={i}
-                            className="p-6 rounded-lg bg-white border border-[#E5E5E2] hover:border-[#D4D4D0] transition-colors"
+                            className="p-6 rounded-lg bg-white border border-[#E5E7EB] hover:border-[#D1D5DB] transition-colors"
                         >
-                            <div className="w-9 h-9 rounded-md bg-[#F5F5F3] border border-[#E5E5E2] flex items-center justify-center text-[#111111] mb-4">
+                            <div className="w-9 h-9 rounded-md bg-[#F3F4F6] border border-[#E5E7EB] flex items-center justify-center text-[#111111] mb-4">
                                 <feature.icon className="w-4 h-4" />
                             </div>
                             <h3 className="text-base font-semibold text-[#111111] mb-2">

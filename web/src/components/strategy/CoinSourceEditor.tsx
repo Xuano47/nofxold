@@ -261,7 +261,7 @@ export function CoinSourceEditor({
                   className={`px-2.5 py-1 rounded text-xs font-mono border transition-colors ${
                     exposureLimit === preset
                       ? 'bg-[#111111] text-white border-[#111111] font-semibold'
-                      : 'bg-white text-[#111111] border-[#E5E5E2] hover:border-[#111111]'
+                      : 'bg-white text-[#111111] border-[#E5E7EB] hover:border-[#111111]'
                   }`}
                 >
                   {preset}
@@ -408,7 +408,7 @@ export function CoinSourceEditor({
                             className={`px-1.5 py-0.5 rounded font-mono ${
                               inTopN
                                 ? 'bg-emerald-500/15 text-emerald-400'
-                                : 'bg-[#F5F5F3] text-[#737373]'
+                                : 'bg-[#F3F4F6] text-[#737373]'
                             }`}
                           >
                             {inTopN

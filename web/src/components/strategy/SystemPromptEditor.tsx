@@ -143,7 +143,7 @@ export function SystemPromptEditor({
             <button
               type="button"
               onClick={handleReset}
-              className="flex items-center gap-1 px-2.5 py-1 text-xs text-[#525252] hover:text-[#111111] bg-[#FAFAF9] hover:bg-[#F5F5F3] rounded-md transition-colors border border-[#E5E5E2]"
+              className="flex items-center gap-1 px-2.5 py-1 text-xs text-[#525252] hover:text-[#111111] bg-[#F9FAFB] hover:bg-[#F3F4F6] rounded-md transition-colors border border-[#E5E7EB]"
               title={pickLang(language, {
                 zh: '重置为官方默认模板',
                 en: 'Reset to Default Template',
@@ -178,7 +178,7 @@ export function SystemPromptEditor({
             ko: '여기에 전략 System Prompt를 작성하거나 붙여넣으세요 (Markdown 제목 및 목록 지원)...',
           })}
           rows={16}
-          className="w-full min-h-[360px] p-3.5 rounded-lg resize-y font-mono text-xs md:text-sm bg-white border border-[#E5E5E2] text-[#111111] focus:border-[#111111] focus:outline-none leading-relaxed"
+          className="w-full min-h-[360px] p-3.5 rounded-lg resize-y font-mono text-xs md:text-sm bg-white border border-[#E5E7EB] text-[#111111] focus:border-[#111111] focus:outline-none leading-relaxed"
         />
       </div>
 

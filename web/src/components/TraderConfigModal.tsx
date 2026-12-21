@@ -205,7 +205,7 @@ export function TraderConfigModal({
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-slate-200 bg-slate-50/50 sticky top-0 z-10 rounded-t-2xl">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-[#F5F5F3] text-[#111111] flex items-center justify-center border border-[#E5E5E2]">
+            <div className="w-10 h-10 rounded-lg bg-[#F3F4F6] text-[#111111] flex items-center justify-center border border-[#E5E7EB]">
               {isEditMode ? (
                 <Pencil className="w-5 h-5" />
               ) : (
@@ -250,7 +250,7 @@ export function TraderConfigModal({
                   onChange={(e) =>
                     handleInputChange('trader_name', e.target.value)
                   }
-                  className="w-full px-3.5 py-2 bg-white border border-[#E5E5E2] rounded-md text-[#111111] focus:border-[#111111] focus:outline-none transition-colors"
+                  className="w-full px-3.5 py-2 bg-white border border-[#E5E7EB] rounded-md text-[#111111] focus:border-[#111111] focus:outline-none transition-colors"
                   placeholder={t('enterTraderNamePlaceholder', language)}
                 />
               </div>
@@ -264,7 +264,7 @@ export function TraderConfigModal({
                     onChange={(e) =>
                       handleInputChange('ai_model', e.target.value)
                     }
-                    className="w-full px-3.5 py-2 bg-white border border-[#E5E5E2] rounded-md text-[#111111] focus:border-[#111111] focus:outline-none transition-colors"
+                    className="w-full px-3.5 py-2 bg-white border border-[#E5E7EB] rounded-md text-[#111111] focus:border-[#111111] focus:outline-none transition-colors"
                   >
                     {availableModels.map((model) => (
                       <option key={model.id} value={model.id}>
@@ -287,7 +287,7 @@ export function TraderConfigModal({
                     onChange={(e) =>
                       handleInputChange('fallback_ai_model', e.target.value)
                     }
-                    className="w-full px-3.5 py-2 bg-white border border-[#E5E5E2] rounded-md text-[#111111] focus:border-[#111111] focus:outline-none transition-colors"
+                    className="w-full px-3.5 py-2 bg-white border border-[#E5E7EB] rounded-md text-[#111111] focus:border-[#111111] focus:outline-none transition-colors"
                   >
                     <option value="">
                       {pickLang(language, { zh: '不启用', en: 'Disabled', ja: '無効', ko: '사용 안 함' })}
@@ -318,7 +318,7 @@ export function TraderConfigModal({
                     onChange={(e) =>
                       handleInputChange('exchange_id', e.target.value)
                     }
-                    className="w-full px-3.5 py-2 bg-white border border-[#E5E5E2] rounded-md text-[#111111] focus:border-[#111111] focus:outline-none transition-colors"
+                    className="w-full px-3.5 py-2 bg-white border border-[#E5E7EB] rounded-md text-[#111111] focus:border-[#111111] focus:outline-none transition-colors"
                   >
                     {availableExchanges.map((exchange) => (
                       <option key={exchange.id} value={exchange.id}>
@@ -368,7 +368,7 @@ export function TraderConfigModal({
                   onChange={(e) =>
                     handleInputChange('strategy_id', e.target.value)
                   }
-                  className="w-full px-3.5 py-2 bg-white border border-[#E5E5E2] rounded-md text-[#111111] focus:border-[#111111] focus:outline-none transition-colors"
+                  className="w-full px-3.5 py-2 bg-white border border-[#E5E7EB] rounded-md text-[#111111] focus:border-[#111111] focus:outline-none transition-colors"
                 >
                   <option value="">{t('noStrategyManual', language)}</option>
                   {strategies.map((strategy) => (
@@ -458,7 +458,7 @@ export function TraderConfigModal({
                       className={`flex-1 min-w-0 px-2 py-2 rounded text-sm font-medium transition-colors ${
                         formData.is_cross_margin
                           ? 'bg-[#111111] text-white'
-                          : 'bg-white text-[#525252] border border-[#E5E5E2] hover:bg-[#FAFAF9]'
+                          : 'bg-white text-[#525252] border border-[#E5E7EB] hover:bg-[#F9FAFB]'
                       }`}
                     >
                       {t('crossMargin', language)}
@@ -471,7 +471,7 @@ export function TraderConfigModal({
                       className={`flex-1 min-w-0 px-2 py-2 rounded text-sm font-medium transition-colors ${
                         !formData.is_cross_margin
                           ? 'bg-[#111111] text-white'
-                          : 'bg-white text-[#525252] border border-[#E5E5E2] hover:bg-[#FAFAF9]'
+                          : 'bg-white text-[#525252] border border-[#E5E7EB] hover:bg-[#F9FAFB]'
                       }`}
                     >
                       {t('isolatedMargin', language)}
@@ -497,7 +497,7 @@ export function TraderConfigModal({
                             : 3
                           handleInputChange('scan_interval_minutes', safeValue)
                         }}
-                        className="flex-1 min-w-0 w-full px-2 py-2 bg-white border border-[#E5E5E2] rounded-md text-[#111111] focus:border-[#111111] focus:outline-none"
+                        className="flex-1 min-w-0 w-full px-2 py-2 bg-white border border-[#E5E7EB] rounded-md text-[#111111] focus:border-[#111111] focus:outline-none"
                         min="3"
                         max="60"
                         step="1"
@@ -520,7 +520,7 @@ export function TraderConfigModal({
                             : 15
                           handleInputChange('idle_scan_interval_minutes', safeValue)
                         }}
-                        className="flex-1 min-w-0 w-full px-2 py-2 bg-white border border-[#E5E5E2] rounded-md text-[#111111] focus:border-[#111111] focus:outline-none"
+                        className="flex-1 min-w-0 w-full px-2 py-2 bg-white border border-[#E5E7EB] rounded-md text-[#111111] focus:border-[#111111] focus:outline-none"
                         min="1"
                         max="120"
                         step="1"
@@ -545,7 +545,7 @@ export function TraderConfigModal({
                     className={`flex-1 px-3 py-2 rounded text-sm font-medium transition-colors ${
                       formData.show_in_competition
                         ? 'bg-[#111111] text-white'
-                        : 'bg-white text-[#525252] border border-[#E5E5E2] hover:bg-[#FAFAF9]'
+                        : 'bg-white text-[#525252] border border-[#E5E7EB] hover:bg-[#F9FAFB]'
                     }`}
                   >
                     {t('show', language)}
@@ -556,7 +556,7 @@ export function TraderConfigModal({
                     className={`flex-1 px-3 py-2 rounded text-sm font-medium transition-colors ${
                       !formData.show_in_competition
                         ? 'bg-[#111111] text-white'
-                        : 'bg-white text-[#525252] border border-[#E5E5E2] hover:bg-[#FAFAF9]'
+                        : 'bg-white text-[#525252] border border-[#E5E7EB] hover:bg-[#F9FAFB]'
                     }`}
                   >
                     {t('hide', language)}
@@ -578,7 +578,7 @@ export function TraderConfigModal({
                       type="button"
                       onClick={handleFetchCurrentBalance}
                       disabled={isFetchingBalance}
-                      className="px-3 py-1 text-xs bg-[#F5F5F3] text-[#111111] border border-[#E5E5E2] rounded hover:bg-[#ECECE8] transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-medium"
+                      className="px-3 py-1 text-xs bg-[#F3F4F6] text-[#111111] border border-[#E5E7EB] rounded hover:bg-[#ECEEF1] transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-medium"
                     >
                       {isFetchingBalance ? t('fetching', language) : t('fetchCurrentBalance', language)}
                     </button>
@@ -592,7 +592,7 @@ export function TraderConfigModal({
                         Number(e.target.value)
                       )
                     }
-                    className="w-full px-3 py-2 bg-white border border-[#E5E5E2] rounded-md text-[#111111] focus:border-[#111111] focus:outline-none"
+                    className="w-full px-3 py-2 bg-white border border-[#E5E7EB] rounded-md text-[#111111] focus:border-[#111111] focus:outline-none"
                     min="100"
                     step="0.01"
                   />
@@ -609,7 +609,7 @@ export function TraderConfigModal({
 
               {/* Create mode info */}
               {!isEditMode && (
-                <div className="p-3 bg-[#FAFAF9] border border-[#E5E5E2] rounded-md flex items-center gap-2">
+                <div className="p-3 bg-[#F9FAFB] border border-[#E5E7EB] rounded-md flex items-center gap-2">
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
                     className="w-4 h-4 text-[#111111]"

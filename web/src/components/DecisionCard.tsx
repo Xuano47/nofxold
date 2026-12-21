@@ -42,22 +42,22 @@ const ACTION_CONFIG: Record<string, { accent: string; tagClass: string; label: s
   },
   reduce_long: {
     accent: '#404040',
-    tagClass: 'bg-[#F5F5F3] text-[#262626] border-[#D4D4D0]',
+    tagClass: 'bg-[#F3F4F6] text-[#262626] border-[#D1D5DB]',
     label: 'REDUCE',
   },
   reduce_short: {
     accent: '#404040',
-    tagClass: 'bg-[#F5F5F3] text-[#262626] border-[#D4D4D0]',
+    tagClass: 'bg-[#F3F4F6] text-[#262626] border-[#D1D5DB]',
     label: 'REDUCE',
   },
   close_long: {
     accent: '#111111',
-    tagClass: 'bg-[#F5F5F3] text-[#111111] border-[#D4D4D0]',
+    tagClass: 'bg-[#F3F4F6] text-[#111111] border-[#D1D5DB]',
     label: 'CLOSE',
   },
   close_short: {
     accent: '#111111',
-    tagClass: 'bg-[#F5F5F3] text-[#111111] border-[#D4D4D0]',
+    tagClass: 'bg-[#F3F4F6] text-[#111111] border-[#D1D5DB]',
     label: 'CLOSE',
   },
   update_stop_loss: {
@@ -66,13 +66,13 @@ const ACTION_CONFIG: Record<string, { accent: string; tagClass: string; label: s
     label: 'TRAIL SL',
   },
   hold: {
-    accent: '#A3A3A0',
-    tagClass: 'bg-[#F5F5F3] text-[#737373] border-[#E5E5E2]',
+    accent: '#9CA3AF',
+    tagClass: 'bg-[#F3F4F6] text-[#737373] border-[#E5E7EB]',
     label: 'HOLD',
   },
   wait: {
-    accent: '#A3A3A0',
-    tagClass: 'bg-[#F5F5F3] text-[#737373] border-[#E5E5E2]',
+    accent: '#9CA3AF',
+    tagClass: 'bg-[#F3F4F6] text-[#737373] border-[#E5E7EB]',
     label: 'WAIT',
   },
 }
@@ -168,15 +168,15 @@ function ActionCard({
       {isOpen && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-[13px] font-mono tabular-nums text-[#525252]">
           <span>
-            <span className="text-[#8A8A86]">{t('entryPrice', language)}: </span>
+            <span className="text-[#8B909A]">{t('entryPrice', language)}: </span>
             <span className="text-[#111111] font-medium">{formatPrice(action.price)}</span>
           </span>
           {action.stop_loss !== undefined && action.stop_loss > 0 && (
             <span>
-              <span className="text-[#8A8A86]">{t('stopLoss', language)}: </span>
+              <span className="text-[#8B909A]">{t('stopLoss', language)}: </span>
               <span className="text-[#B91C1C] font-medium">{formatPrice(action.stop_loss)}</span>
               {action.price > 0 && (
-                <span className="text-[#8A8A86] ml-1">
+                <span className="text-[#8B909A] ml-1">
                   ({calcPctChange(action.price, action.stop_loss, isLong)})
                 </span>
               )}
@@ -184,22 +184,22 @@ function ActionCard({
           )}
           {action.take_profit !== undefined && action.take_profit > 0 && (
             <span>
-              <span className="text-[#8A8A86]">{t('takeProfit', language)}: </span>
+              <span className="text-[#8B909A]">{t('takeProfit', language)}: </span>
               <span className="text-[#15803D] font-medium">{formatPrice(action.take_profit)}</span>
               {action.price > 0 && (
-                <span className="text-[#8A8A86] ml-1">
+                <span className="text-[#8B909A] ml-1">
                   ({calcPctChange(action.price, action.take_profit, isLong)})
                 </span>
               )}
             </span>
           )}
           <span>
-            <span className="text-[#8A8A86]">{t('leverage', language)}: </span>
+            <span className="text-[#8B909A]">{t('leverage', language)}: </span>
             <span className="text-[#111111] font-medium">{action.leverage}x</span>
           </span>
           {rrRatio !== null && (
             <span>
-              <span className="text-[#8A8A86]">R:R </span>
+              <span className="text-[#8B909A]">R:R </span>
               <span className="text-[#111111] font-medium">1:{rrRatio.toFixed(1)}</span>
             </span>
           )}
@@ -211,7 +211,7 @@ function ActionCard({
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-[13px] font-mono tabular-nums text-[#525252]">
           {action.action.startsWith('reduce_') && action.price > 0 && (
             <span>
-              <span className="text-[#8A8A86]">
+              <span className="text-[#8B909A]">
                 {pickLang(language, { zh: '成交价', en: 'Price', ja: '約定価格', ko: '체결가' })}:{' '}
               </span>
               <span className="text-[#111111] font-medium">{formatPrice(action.price)}</span>
@@ -219,19 +219,19 @@ function ActionCard({
           )}
           {action.action.startsWith('reduce_') && action.quantity > 0 && (
             <span>
-              <span className="text-[#8A8A86]">{t('quantity', language)}: </span>
+              <span className="text-[#8B909A]">{t('quantity', language)}: </span>
               <span className="text-[#111111] font-medium">{formatQuantity(action.quantity)}</span>
             </span>
           )}
           {action.stop_loss !== undefined && action.stop_loss > 0 && (
             <span>
-              <span className="text-[#8A8A86]">{t('stopLoss', language)}: </span>
+              <span className="text-[#8B909A]">{t('stopLoss', language)}: </span>
               <span className="text-[#B91C1C] font-medium">{formatPrice(action.stop_loss)}</span>
             </span>
           )}
           {action.take_profit !== undefined && action.take_profit > 0 && (
             <span>
-              <span className="text-[#8A8A86]">{t('takeProfit', language)}: </span>
+              <span className="text-[#8B909A]">{t('takeProfit', language)}: </span>
               <span className="text-[#15803D] font-medium">{formatPrice(action.take_profit)}</span>
             </span>
           )}
@@ -308,18 +308,18 @@ export function DecisionCard({ decision, language, onSymbolClick }: DecisionCard
   const activePromptLabel = promptTab === 'system' ? 'System Prompt' : 'User Prompt'
 
   return (
-    <div className="px-5 py-4 hover:bg-[#FAFAF9]/70 transition-colors">
+    <div className="px-5 py-4 hover:bg-[#F9FAFB]/70 transition-colors">
       {/* Header Row */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 flex-wrap">
           <span className="font-mono font-semibold text-sm text-[#111111] tabular-nums">
             {t('cycle', language)} #{decision.cycle_number}
           </span>
-          <span className="text-[13px] font-mono tabular-nums text-[#8A8A86]">
+          <span className="text-[13px] font-mono tabular-nums text-[#8B909A]">
             {formatCycleTimestamp(decision.timestamp, language)}
           </span>
           {decision.ai_model_used && (
-            <span className="text-xs font-mono px-1.5 py-0.5 rounded bg-[#F5F5F3] text-[#525252] border border-[#E5E5E2]">
+            <span className="text-xs font-mono px-1.5 py-0.5 rounded bg-[#F3F4F6] text-[#525252] border border-[#E5E7EB]">
               {decision.ai_model_used}
             </span>
           )}
@@ -393,15 +393,15 @@ export function DecisionCard({ decision, language, onSymbolClick }: DecisionCard
 
       {/* CoT Viewer */}
       {activePanel === 'cot' && decision.cot_trace && (
-        <div className="mt-2.5 rounded-md p-3 bg-[#FAFAF9] border border-[#E5E5E2] text-[13px] font-mono text-[#262626] whitespace-pre-wrap max-h-80 overflow-y-auto leading-relaxed">
+        <div className="mt-2.5 rounded-md p-3 bg-[#F9FAFB] border border-[#E5E7EB] text-[13px] font-mono text-[#262626] whitespace-pre-wrap max-h-80 overflow-y-auto leading-relaxed">
           {decision.cot_trace}
         </div>
       )}
 
       {/* Prompts Mini-Viewer */}
       {activePanel === 'prompts' && hasPrompts && (
-        <div className="mt-2.5 rounded-md border border-[#E5E5E2] bg-[#FAFAF9] overflow-hidden">
-          <div className="px-3 py-1.5 border-b border-[#E5E5E2] flex items-center justify-between bg-white">
+        <div className="mt-2.5 rounded-md border border-[#E5E7EB] bg-[#F9FAFB] overflow-hidden">
+          <div className="px-3 py-1.5 border-b border-[#E5E7EB] flex items-center justify-between bg-white">
             <div className="flex items-center gap-3 text-xs">
               {decision.input_prompt && (
                 <button
@@ -431,7 +431,7 @@ export function DecisionCard({ decision, language, onSymbolClick }: DecisionCard
                 <button
                   type="button"
                   onClick={() => void copyToClipboard(activePromptContent, activePromptLabel)}
-                  className="p-1 rounded hover:bg-[#F5F5F3] text-[#525252] hover:text-[#111111] transition-colors"
+                  className="p-1 rounded hover:bg-[#F3F4F6] text-[#525252] hover:text-[#111111] transition-colors"
                   title="Copy"
                 >
                   <Copy className="w-3 h-3" />
@@ -444,7 +444,7 @@ export function DecisionCard({ decision, language, onSymbolClick }: DecisionCard
                       `${promptTab}-prompt-cycle-${decision.cycle_number}.txt`
                     )
                   }
-                  className="p-1 rounded hover:bg-[#F5F5F3] text-[#525252] hover:text-[#111111] transition-colors"
+                  className="p-1 rounded hover:bg-[#F3F4F6] text-[#525252] hover:text-[#111111] transition-colors"
                   title="Download"
                 >
                   <Download className="w-3 h-3" />
@@ -462,7 +462,7 @@ export function DecisionCard({ decision, language, onSymbolClick }: DecisionCard
 
       {/* Execution Logs */}
       {activePanel === 'logs' && hasLogs && (
-        <div className="mt-2.5 rounded-md p-3 bg-[#FAFAF9] border border-[#E5E5E2] text-[13px] font-mono space-y-1 text-[#404040]">
+        <div className="mt-2.5 rounded-md p-3 bg-[#F9FAFB] border border-[#E5E7EB] text-[13px] font-mono space-y-1 text-[#404040]">
           {decision.execution_log.map((log, index) => (
             <div key={`${log}-${index}`}>{log}</div>
           ))}

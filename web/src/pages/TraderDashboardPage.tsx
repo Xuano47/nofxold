@@ -61,6 +61,39 @@ function truncateAddress(address: string, startLen = 6, endLen = 4): string {
   return `${address.slice(0, startLen)}...${address.slice(-endLen)}`
 }
 
+function DashboardHeaderWaves() {
+  return (
+    <svg
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 h-full w-full"
+      viewBox="0 0 1600 200"
+      preserveAspectRatio="xMidYMid slice"
+      fill="none"
+    >
+      <g stroke="#D5D8DE" strokeWidth="2.5" strokeLinecap="round">
+        <path
+          d="M0 132 C 120 34 212 8 322 78 C 432 148 504 188 624 120 C 744 52 824 2 952 60 C 1080 118 1152 168 1280 110 C 1392 60 1500 30 1600 90"
+          opacity="0.55"
+        />
+        <path
+          d="M0 62 C 160 122 252 170 392 130 C 532 90 612 12 760 52 C 900 90 962 188 1112 150 C 1252 116 1380 42 1600 82"
+          opacity="0.4"
+        />
+        <path
+          d="M0 172 C 180 132 322 190 472 160 C 642 126 702 62 852 92 C 1002 122 1082 180 1232 150 C 1382 120 1482 92 1600 132"
+          opacity="0.32"
+        />
+      </g>
+      <g stroke="#D5D8DE" strokeWidth="2" opacity="0.4">
+        <circle cx="1090" cy="96" r="34" />
+        <circle cx="1090" cy="96" r="58" />
+        <circle cx="1090" cy="96" r="88" />
+      </g>
+      <circle cx="1090" cy="96" r="4" fill="#D5D8DE" opacity="0.55" />
+    </svg>
+  )
+}
+
 interface TraderDashboardPageProps {
   selectedTrader?: TraderInfo
   traders?: TraderInfo[]
@@ -237,8 +270,8 @@ export function TraderDashboardPage({
 
   if (tradersError) {
     return (
-      <div className="min-h-screen bg-[#F7F7F5] text-[#111111] flex items-center justify-center px-4">
-        <div className="bg-white border border-[#E5E5E2] rounded-lg p-8 text-center max-w-md w-full">
+      <div className="min-h-screen bg-[#F4F5F6] text-[#111111] flex items-center justify-center px-4">
+        <div className="bg-white border border-[#E5E7EB] rounded-lg p-8 text-center max-w-md w-full">
           <div className="w-10 h-10 rounded-full bg-[#FEF2F2] border border-[#FECACA] flex items-center justify-center mx-auto mb-4">
             <AlertTriangle className="w-5 h-5 text-[#B91C1C]" />
           </div>
@@ -272,9 +305,9 @@ export function TraderDashboardPage({
 
   if (traders && traders.length === 0) {
     return (
-      <div className="min-h-screen bg-[#F7F7F5] text-[#111111] flex items-center justify-center px-4">
-        <div className="bg-white border border-[#E5E5E2] rounded-lg p-8 text-center max-w-md w-full">
-          <div className="w-10 h-10 rounded-full bg-[#F5F5F3] border border-[#E5E5E2] flex items-center justify-center mx-auto mb-4">
+      <div className="min-h-screen bg-[#F4F5F6] text-[#111111] flex items-center justify-center px-4">
+        <div className="bg-white border border-[#E5E7EB] rounded-lg p-8 text-center max-w-md w-full">
+          <div className="w-10 h-10 rounded-full bg-[#F3F4F6] border border-[#E5E7EB] flex items-center justify-center mx-auto mb-4">
             <Bot className="w-5 h-5 text-[#525252]" />
           </div>
           <h2 className="text-base font-semibold text-[#111111] mb-1.5">
@@ -297,23 +330,23 @@ export function TraderDashboardPage({
 
   if (!selectedTrader) {
     return (
-      <div className="min-h-screen bg-[#F7F7F5] pb-14">
+      <div className="min-h-screen bg-[#F4F5F6] pb-14">
         <div className="max-w-[1600px] mx-auto px-4 md:px-6 pt-5 space-y-4 animate-pulse">
-          <div className="bg-white border border-[#E5E5E2] rounded-lg p-5 space-y-4">
-            <div className="h-5 w-44 bg-[#ECECE8] rounded" />
-            <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 pt-2 border-t border-[#ECECE8]">
+          <div className="bg-white border border-[#E5E7EB] rounded-lg p-5 space-y-4">
+            <div className="h-5 w-44 bg-[#ECEEF1] rounded" />
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 pt-2 border-t border-[#ECEEF1]">
               {[1, 2, 3, 4, 5].map((i) => (
                 <div key={i} className="space-y-2">
-                  <div className="h-3 w-20 bg-[#ECECE8] rounded" />
-                  <div className="h-6 w-28 bg-[#F5F5F3] rounded" />
+                  <div className="h-3 w-20 bg-[#ECEEF1] rounded" />
+                  <div className="h-6 w-28 bg-[#F3F4F6] rounded" />
                 </div>
               ))}
             </div>
           </div>
-          <div className="bg-white border border-[#E5E5E2] rounded-lg h-36" />
+          <div className="bg-white border border-[#E5E7EB] rounded-lg h-36" />
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-            <div className="xl:col-span-7 bg-white border border-[#E5E5E2] rounded-lg h-96" />
-            <div className="xl:col-span-5 bg-white border border-[#E5E5E2] rounded-lg h-96" />
+            <div className="xl:col-span-7 bg-white border border-[#E5E7EB] rounded-lg h-96" />
+            <div className="xl:col-span-5 bg-white border border-[#E5E7EB] rounded-lg h-96" />
           </div>
         </div>
       </div>
@@ -336,12 +369,13 @@ export function TraderDashboardPage({
   const activeCount = account?.position_count ?? positions?.length ?? 0
 
   return (
-    <div className="min-h-screen bg-[#F7F7F5] text-[#111111] pb-14">
+    <div className="min-h-screen bg-[#F4F5F6] text-[#111111] pb-14">
       <div className="max-w-[1600px] mx-auto px-4 md:px-6 pt-5 space-y-4">
         {/* Layer 1: Unified Trader Command Bar + Horizontal Metric Strip */}
-        <section className="bg-white border border-[#E5E5E2] rounded-lg overflow-hidden">
+        <section className="relative bg-white border border-[#E5E7EB] rounded-lg overflow-hidden">
+          <DashboardHeaderWaves />
           {/* Command Row */}
-          <div className="px-5 py-3.5 border-b border-[#E5E5E2] flex items-center justify-between gap-4 flex-wrap">
+          <div className="relative z-10 px-5 py-3.5 border-b border-[#E5E7EB] flex items-center justify-between gap-4 flex-wrap">
             <div className="min-w-0">
               <div className="flex items-center gap-3 flex-wrap">
                 <h1 className="text-lg font-semibold tracking-tight text-[#111111] truncate">
@@ -354,7 +388,7 @@ export function TraderDashboardPage({
                 >
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${
-                      isRunning ? 'bg-[#16A34A] animate-pulse' : 'bg-[#A3A3A0]'
+                      isRunning ? 'bg-[#16A34A] animate-pulse' : 'bg-[#9CA3AF]'
                     }`}
                   />
                   {isRunning
@@ -371,13 +405,13 @@ export function TraderDashboardPage({
                 >
                   {getModelDetailDisplayName(selectedTrader.ai_model, models)}
                 </span>
-                <span className="text-[#D4D4D0]">/</span>
+                <span className="text-[#D1D5DB]">/</span>
                 <span>{getExchangeDisplayNameFromList(selectedTrader.exchange_id, exchanges)}</span>
-                <span className="text-[#D4D4D0]">/</span>
+                <span className="text-[#D1D5DB]">/</span>
                 <span>{selectedTrader.strategy_name || 'No Strategy'}</span>
                 {status && (
                   <>
-                    <span className="text-[#D4D4D0] hidden sm:inline">/</span>
+                    <span className="text-[#D1D5DB] hidden sm:inline">/</span>
                     <span className="hidden sm:inline">
                       {status.call_count} cycles · {status.runtime_minutes}m
                     </span>
@@ -385,22 +419,22 @@ export function TraderDashboardPage({
                 )}
                 {lastUpdate && (
                   <>
-                    <span className="text-[#D4D4D0] hidden md:inline">/</span>
-                    <span className="hidden md:inline text-[#8A8A86]">
+                    <span className="text-[#D1D5DB] hidden md:inline">/</span>
+                    <span className="hidden md:inline text-[#8B909A]">
                       {pickLang(language, { zh: '更新', en: 'Updated', ja: '更新', ko: '업데이트' })} {lastUpdate}
                     </span>
                   </>
                 )}
                 {exchanges && isPerpDex && (
                   <>
-                    <span className="text-[#D4D4D0]">/</span>
+                    <span className="text-[#D1D5DB]">/</span>
                     {walletAddress ? (
                       <span className="inline-flex items-center gap-1 text-[#525252]">
                         <span>{showWalletAddress ? walletAddress : truncateAddress(walletAddress)}</span>
                         <button
                           type="button"
                           onClick={() => setShowWalletAddress(!showWalletAddress)}
-                          className="p-0.5 rounded hover:bg-[#F5F5F3] text-[#737373] hover:text-[#111111]"
+                          className="p-0.5 rounded hover:bg-[#F3F4F6] text-[#737373] hover:text-[#111111]"
                           title={
                             showWalletAddress
                               ? pickLang(language, { zh: '隐藏地址', en: 'Hide address', ja: 'アドレスを非表示', ko: '주소 숨기기' })
@@ -412,7 +446,7 @@ export function TraderDashboardPage({
                         <button
                           type="button"
                           onClick={handleCopyAddress}
-                          className="p-0.5 rounded hover:bg-[#F5F5F3] text-[#737373] hover:text-[#111111]"
+                          className="p-0.5 rounded hover:bg-[#F3F4F6] text-[#737373] hover:text-[#111111]"
                           title={pickLang(language, { zh: '复制地址', en: 'Copy address', ja: 'アドレスをコピー', ko: '주소 복사' })}
                         >
                           {copiedAddress ? (
@@ -423,7 +457,7 @@ export function TraderDashboardPage({
                         </button>
                       </span>
                     ) : (
-                      <span className="text-[#8A8A86]">
+                      <span className="text-[#8B909A]">
                         {pickLang(language, { zh: '未配置地址', en: 'No address configured', ja: 'アドレス未設定', ko: '설정된 주소 없음' })}
                       </span>
                     )}
@@ -438,7 +472,7 @@ export function TraderDashboardPage({
                 <select
                   value={selectedTraderId}
                   onChange={(e) => onTraderSelect(e.target.value)}
-                  className="bg-[#FAFAF9] border border-[#E5E5E2] rounded-md px-3 py-1.5 text-[13px] font-medium text-[#111111] focus:outline-none focus:border-[#111111] cursor-pointer"
+                  className="bg-[#F9FAFB] border border-[#E5E7EB] rounded-md px-3 py-1.5 text-[13px] font-medium text-[#111111] focus:outline-none focus:border-[#111111] cursor-pointer"
                 >
                   {traders.map((trader) => (
                     <option key={trader.trader_id} value={trader.trader_id}>
@@ -454,7 +488,7 @@ export function TraderDashboardPage({
                 disabled={togglingStatus}
                 className={`px-3.5 py-1.5 rounded-md text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 ${
                   isRunning
-                    ? 'bg-white text-[#111111] border border-[#D4D4D0] hover:border-[#B91C1C] hover:text-[#B91C1C] hover:bg-[#FEF2F2]'
+                    ? 'bg-white text-[#111111] border border-[#D1D5DB] hover:border-[#B91C1C] hover:text-[#B91C1C] hover:bg-[#FEF2F2]'
                     : 'bg-[#111111] text-white hover:bg-[#262626]'
                 }`}
               >
@@ -473,7 +507,7 @@ export function TraderDashboardPage({
           </div>
 
           {/* Horizontal Metric Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-[#ECECE8]">
+          <div className="relative z-10 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-[#ECEEF1]">
             {/* Total Equity */}
             <div className="px-5 py-4">
               <div className="text-xs font-medium text-[#737373] mb-1">
@@ -483,7 +517,7 @@ export function TraderDashboardPage({
                 <span className="text-2xl font-semibold text-[#111111] tracking-tight">
                   {account?.total_equity?.toFixed(2) || '0.00'}
                 </span>
-                <span className="text-xs text-[#8A8A86]">USDT</span>
+                <span className="text-xs text-[#8B909A]">USDT</span>
               </div>
               <div className="text-xs font-mono tabular-nums text-[#737373] mt-0.5">
                 {pickLang(language, { zh: '初始', en: 'Init', ja: '初期', ko: '초기' })}{' '}
@@ -500,7 +534,7 @@ export function TraderDashboardPage({
                 <span className="text-2xl font-semibold text-[#111111] tracking-tight">
                   {account?.available_balance?.toFixed(2) || '0.00'}
                 </span>
-                <span className="text-xs text-[#8A8A86]">USDT</span>
+                <span className="text-xs text-[#8B909A]">USDT</span>
               </div>
               <div className="text-xs font-mono tabular-nums text-[#737373] mt-0.5">
                 {freePct}% {t('free', language)}
@@ -521,7 +555,7 @@ export function TraderDashboardPage({
                   {totalPnl >= 0 ? '+' : ''}
                   {totalPnl.toFixed(2)}
                 </span>
-                <span className="text-xs text-[#8A8A86]">USDT</span>
+                <span className="text-xs text-[#8B909A]">USDT</span>
               </div>
               <div
                 className={`text-xs font-mono tabular-nums font-medium mt-0.5 ${
@@ -547,7 +581,7 @@ export function TraderDashboardPage({
                   {unrealizedPnl >= 0 ? '+' : ''}
                   {unrealizedPnl.toFixed(2)}
                 </span>
-                <span className="text-xs text-[#8A8A86]">USDT</span>
+                <span className="text-xs text-[#8B909A]">USDT</span>
               </div>
               <div className="text-xs font-mono tabular-nums text-[#737373] mt-0.5">
                 {pickLang(language, { zh: '敞口', en: 'Exp', ja: '建玉', ko: '노출' })}{' '}
@@ -573,13 +607,13 @@ export function TraderDashboardPage({
         </section>
 
         {/* Layer 2: Full-Width Open Positions Panel */}
-        <section className="bg-white border border-[#E5E5E2] rounded-lg overflow-hidden">
-          <div className="px-5 py-3 border-b border-[#E5E5E2] flex items-center justify-between flex-wrap gap-3">
+        <section className="bg-white border border-[#E5E7EB] rounded-lg overflow-hidden">
+          <div className="px-5 py-3 border-b border-[#E5E7EB] flex items-center justify-between flex-wrap gap-3">
             <div className="flex items-center gap-2.5">
               <h2 className="text-[15px] font-semibold text-[#111111]">
                 {t('currentPositions', language)}
               </h2>
-              <span className="font-mono text-xs tabular-nums bg-[#F5F5F3] text-[#525252] border border-[#E5E5E2] px-2 py-0.5 rounded">
+              <span className="font-mono text-xs tabular-nums bg-[#F3F4F6] text-[#525252] border border-[#E5E7EB] px-2 py-0.5 rounded">
                 {totalPositions}
               </span>
             </div>
@@ -590,7 +624,7 @@ export function TraderDashboardPage({
                   {pickLang(language, { zh: '总敞口', en: 'Exposure', ja: '建玉合計', ko: '총 노출' })}:{' '}
                   <span className="text-[#111111] font-medium">{totalOpenNotional.toFixed(2)} USDT</span>
                 </span>
-                <span className="text-[#D4D4D0]">·</span>
+                <span className="text-[#D1D5DB]">·</span>
                 <span>
                   {pickLang(language, { zh: '未实现盈亏', en: 'uPnL', ja: '未実現損益', ko: '미실현 손익' })}:{' '}
                   <span className={`font-semibold ${unrealizedPnl >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
@@ -607,7 +641,7 @@ export function TraderDashboardPage({
               <div className="overflow-x-auto">
                 <table className="w-full text-[13px] font-mono tabular-nums">
                   <thead>
-                    <tr className="bg-[#FAFAF9] border-b border-[#E5E5E2] text-xs font-medium text-[#737373] uppercase">
+                    <tr className="bg-[#F9FAFB] border-b border-[#E5E7EB] text-xs font-medium text-[#737373] uppercase">
                       <th className="py-2.5 px-4 text-left whitespace-nowrap">{t('symbol', language)}</th>
                       <th className="py-2.5 px-3 text-center whitespace-nowrap">{t('side', language)}</th>
                       <th className="py-2.5 px-3 text-right whitespace-nowrap">{pickLang(language, { zh: '数量', en: 'Qty', ja: '数量', ko: '수량' })}</th>
@@ -634,7 +668,7 @@ export function TraderDashboardPage({
                       return (
                         <tr
                           key={`${posKey}-${i}`}
-                          className="border-b border-[#ECECE8] last:border-b-0 hover:bg-[#FAFAF9] transition-colors"
+                          className="border-b border-[#ECEEF1] last:border-b-0 hover:bg-[#F9FAFB] transition-colors"
                         >
                           <td className="py-2.5 px-4 font-semibold text-[#111111] whitespace-nowrap">
                             {pos.symbol}
@@ -670,11 +704,11 @@ export function TraderDashboardPage({
                           </td>
                           <td className="py-2.5 px-3 text-right whitespace-nowrap">
                             <div className="flex flex-col items-end leading-tight text-xs">
-                              <span className={pos.take_profit_price && pos.take_profit_price > 0 ? 'text-[#15803D]' : 'text-[#A3A3A0]'}>
+                              <span className={pos.take_profit_price && pos.take_profit_price > 0 ? 'text-[#15803D]' : 'text-[#9CA3AF]'}>
                                 {pickLang(language, { zh: '止盈', en: 'TP', ja: '利確', ko: '익절' })}{' '}
                                 {pos.take_profit_price && pos.take_profit_price > 0 ? formatPrice(pos.take_profit_price) : '-'}
                               </span>
-                              <span className={pos.stop_loss_price && pos.stop_loss_price > 0 ? 'text-[#B91C1C]' : 'text-[#A3A3A0]'}>
+                              <span className={pos.stop_loss_price && pos.stop_loss_price > 0 ? 'text-[#B91C1C]' : 'text-[#9CA3AF]'}>
                                 {pickLang(language, { zh: '止损', en: 'SL', ja: '損切', ko: '손절' })}{' '}
                                 {pos.stop_loss_price && pos.stop_loss_price > 0 ? formatPrice(pos.stop_loss_price) : '-'}
                               </span>
@@ -698,7 +732,7 @@ export function TraderDashboardPage({
                                 handleClosePosition(pos.symbol, pos.side.toUpperCase())
                               }}
                               disabled={closingPosition === posKey}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-sans font-medium border border-[#E5E5E2] bg-white text-[#525252] hover:border-[#B91C1C] hover:text-[#B91C1C] hover:bg-[#FEF2F2] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-sans font-medium border border-[#E5E7EB] bg-white text-[#525252] hover:border-[#B91C1C] hover:text-[#B91C1C] hover:bg-[#FEF2F2] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                               title={pickLang(language, { zh: '平仓', en: 'Close Position', ja: 'ポジション決済', ko: '포지션 청산' })}
                             >
                               {closingPosition === posKey ? (
@@ -717,7 +751,7 @@ export function TraderDashboardPage({
               </div>
 
               {totalPositions > 10 && (
-                <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-xs border-t border-[#ECECE8] bg-[#FAFAF9]/50 text-[#737373]">
+                <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-xs border-t border-[#ECEEF1] bg-[#F9FAFB]/50 text-[#737373]">
                   <span className="font-mono tabular-nums">
                     {pickLang(language, {
                       zh: `显示 ${paginatedPositions.length} / ${totalPositions} 个持仓`,
@@ -732,7 +766,7 @@ export function TraderDashboardPage({
                       <select
                         value={positionsPageSize}
                         onChange={(e) => setPositionsPageSize(Number(e.target.value))}
-                        className="bg-white border border-[#E5E5E2] rounded px-2 py-1 text-xs font-mono text-[#111111] focus:outline-none focus:border-[#111111]"
+                        className="bg-white border border-[#E5E7EB] rounded px-2 py-1 text-xs font-mono text-[#111111] focus:outline-none focus:border-[#111111]"
                       >
                         <option value={20}>20</option>
                         <option value={50}>50</option>
@@ -774,7 +808,7 @@ export function TraderDashboardPage({
                               type="button"
                               onClick={onClick}
                               disabled={disabled}
-                              className="px-2 py-1 rounded border border-[#E5E5E2] bg-white text-[#111111] hover:bg-[#F5F5F3] disabled:opacity-35 disabled:cursor-not-allowed text-xs"
+                              className="px-2 py-1 rounded border border-[#E5E7EB] bg-white text-[#111111] hover:bg-[#F3F4F6] disabled:opacity-35 disabled:cursor-not-allowed text-xs"
                             >
                               {label}
                             </button>
@@ -788,9 +822,9 @@ export function TraderDashboardPage({
             </>
           ) : (
             <div className="px-5 py-4 flex items-center gap-2.5 text-[13px] text-[#737373]">
-              <Layers className="w-4 h-4 text-[#A3A3A0] shrink-0" />
+              <Layers className="w-4 h-4 text-[#9CA3AF] shrink-0" />
               <span className="font-medium text-[#525252]">{t('noPositions', language)}</span>
-              <span className="text-[#D4D4D0]">·</span>
+              <span className="text-[#D1D5DB]">·</span>
               <span>{t('noActivePositions', language)}</span>
             </div>
           )}
@@ -799,8 +833,8 @@ export function TraderDashboardPage({
         {/* Layer 3: Analytical Workspace (7fr) + AI Decision Timeline (6fr) */}
         <div className="grid grid-cols-1 xl:grid-cols-[7fr_6fr] gap-4 items-start">
           {/* Left Workspace */}
-          <section className="min-w-0 bg-white border border-[#E5E5E2] rounded-lg overflow-hidden">
-            <div className="px-5 border-b border-[#E5E5E2] flex items-center gap-6 text-[13px] overflow-x-auto">
+          <section className="min-w-0 bg-white border border-[#E5E7EB] rounded-lg overflow-hidden">
+            <div className="px-5 border-b border-[#E5E7EB] flex items-center gap-6 text-[13px] overflow-x-auto">
               {(
                 [
                   { id: 'equity', label: t('accountEquityCurve', language) },
@@ -846,14 +880,14 @@ export function TraderDashboardPage({
           </section>
 
           {/* Right AI Decision Timeline */}
-          <section className="min-w-0 bg-white border border-[#E5E5E2] rounded-lg overflow-hidden flex flex-col xl:sticky xl:top-20">
-            <div className="px-5 py-3 border-b border-[#E5E5E2] flex items-center justify-between gap-3 shrink-0">
+          <section className="min-w-0 bg-white border border-[#E5E7EB] rounded-lg overflow-hidden flex flex-col xl:sticky xl:top-20">
+            <div className="px-5 py-3 border-b border-[#E5E7EB] flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-2">
                 <h2 className="text-[15px] font-semibold text-[#111111]">
                   {t('recentDecisions', language)}
                 </h2>
                 {decisions && decisions.length > 0 && (
-                  <span className="font-mono text-xs tabular-nums bg-[#F5F5F3] text-[#525252] border border-[#E5E5E2] px-1.5 py-0.5 rounded">
+                  <span className="font-mono text-xs tabular-nums bg-[#F3F4F6] text-[#525252] border border-[#E5E7EB] px-1.5 py-0.5 rounded">
                     {decisions.length}
                   </span>
                 )}
@@ -862,7 +896,7 @@ export function TraderDashboardPage({
               <select
                 value={decisionsLimit}
                 onChange={(e) => onDecisionsLimitChange(Number(e.target.value))}
-                className="bg-[#FAFAF9] border border-[#E5E5E2] rounded-md px-2 py-1 text-xs font-mono text-[#111111] focus:outline-none focus:border-[#111111] cursor-pointer"
+                className="bg-[#F9FAFB] border border-[#E5E7EB] rounded-md px-2 py-1 text-xs font-mono text-[#111111] focus:outline-none focus:border-[#111111] cursor-pointer"
               >
                 <option value={5}>5</option>
                 <option value={10}>10</option>
@@ -872,7 +906,7 @@ export function TraderDashboardPage({
               </select>
             </div>
 
-            <div className="divide-y divide-[#ECECE8] overflow-y-auto max-h-[720px]">
+            <div className="divide-y divide-[#ECEEF1] overflow-y-auto max-h-[720px]">
               {decisions && decisions.length > 0 ? (
                 decisions.map((decision, i) => (
                   <DecisionCard
@@ -883,7 +917,7 @@ export function TraderDashboardPage({
                 ))
               ) : (
                 <div className="py-16 px-6 text-center">
-                  <Activity className="w-6 h-6 text-[#A3A3A0] mx-auto mb-2.5" />
+                  <Activity className="w-6 h-6 text-[#9CA3AF] mx-auto mb-2.5" />
                   <div className="text-sm font-medium text-[#111111]">
                     {t('noDecisionsYet', language)}
                   </div>

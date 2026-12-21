@@ -131,17 +131,17 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
 
   const wrapperClass = embedded
     ? 'p-5'
-    : 'bg-white border border-[#E5E5E2] rounded-lg p-5'
+    : 'bg-white border border-[#E5E7EB] rounded-lg p-5'
 
   if (isLoading) {
     return (
       <div className={wrapperClass}>
         <div className="animate-pulse space-y-4">
           <div className="flex items-center justify-between">
-            <div className="h-4 w-36 bg-[#ECECE8] rounded" />
-            <div className="h-7 w-48 bg-[#ECECE8] rounded" />
+            <div className="h-4 w-36 bg-[#ECEEF1] rounded" />
+            <div className="h-7 w-48 bg-[#ECEEF1] rounded" />
           </div>
-          <div className="h-[300px] w-full bg-[#F5F5F3] rounded" />
+          <div className="h-[300px] w-full bg-[#F3F4F6] rounded" />
         </div>
       </div>
     )
@@ -172,7 +172,7 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
           </h3>
         )}
         <div className="py-20 text-center">
-          <TrendingUp className="w-6 h-6 text-[#A3A3A0] mx-auto mb-2.5" />
+          <TrendingUp className="w-6 h-6 text-[#9CA3AF] mx-auto mb-2.5" />
           <div className="text-sm font-medium text-[#111111]">
             {t('noHistoricalData', language)}
           </div>
@@ -230,7 +230,7 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
       const data = payload[0].payload
       const pos = data.raw_pnl >= 0
       return (
-        <div className="bg-white border border-[#E5E5E2] rounded-md px-3 py-2 text-[13px] font-mono tabular-nums">
+        <div className="bg-white border border-[#E5E7EB] rounded-md px-3 py-2 text-[13px] font-mono tabular-nums">
           <div className="flex items-center justify-between gap-4 text-xs text-[#737373] mb-1">
             <span>{data.fullTime}</span>
             <span>Cycle #{data.cycle ?? '—'}</span>
@@ -273,7 +273,7 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
 
         <div className="flex items-center gap-2 flex-wrap">
           {/* Time Range */}
-          <div className="inline-flex items-center bg-[#F3F3F1] border border-[#E5E5E2] rounded-md p-0.5">
+          <div className="inline-flex items-center bg-[#F3F3F1] border border-[#E5E7EB] rounded-md p-0.5">
             {(['24H', '7D', '30D', 'ALL'] as TimeRange[]).map((range) => (
               <button
                 key={range}
@@ -291,7 +291,7 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
           </div>
 
           {/* Unit Toggle */}
-          <div className="inline-flex items-center bg-[#F3F3F1] border border-[#E5E5E2] rounded-md p-0.5">
+          <div className="inline-flex items-center bg-[#F3F3F1] border border-[#E5E7EB] rounded-md p-0.5">
             <button
               type="button"
               onClick={() => setDisplayMode('dollar')}
@@ -320,7 +320,7 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
 
       {/* Empty Range Notice */}
       {chartData.length === 0 ? (
-        <div className="h-[300px] flex flex-col items-center justify-center text-center border border-dashed border-[#E5E5E2] rounded-md bg-[#FAFAF9]/60">
+        <div className="h-[300px] flex flex-col items-center justify-center text-center border border-dashed border-[#E5E7EB] rounded-md bg-[#F9FAFB]/60">
           <p className="text-xs text-[#737373]">
             {pickLang(language, {
               zh: `最近 ${timeRange} 暂无净值采样点`,
@@ -353,13 +353,13 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
               <CartesianGrid vertical={false} stroke="#EFEFED" />
               <XAxis
                 dataKey="time"
-                stroke="#E5E5E2"
+                stroke="#E5E7EB"
                 tick={{ fill: '#737373', fontSize: 11, fontFamily: 'IBM Plex Mono, monospace' }}
                 tickLine={false}
                 minTickGap={36}
               />
               <YAxis
-                stroke="#E5E5E2"
+                stroke="#E5E7EB"
                 tick={{ fill: '#737373', fontSize: 11, fontFamily: 'IBM Plex Mono, monospace' }}
                 tickLine={false}
                 axisLine={false}
@@ -373,7 +373,7 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
               {(timeRange === 'ALL' || displayMode === 'percent') && (
                 <ReferenceLine
                   y={displayMode === 'dollar' ? initialBalance : 0}
-                  stroke="#A3A3A0"
+                  stroke="#9CA3AF"
                   strokeDasharray="3 3"
                 />
               )}
@@ -398,7 +398,7 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
       )}
 
       {/* Compact Footer Strip */}
-      <div className="border-t border-[#ECECE8] pt-3 mt-3 flex flex-wrap items-center justify-between gap-4 text-[13px] font-mono tabular-nums text-[#737373]">
+      <div className="border-t border-[#ECEEF1] pt-3 mt-3 flex flex-wrap items-center justify-between gap-4 text-[13px] font-mono tabular-nums text-[#737373]">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
           <span>
             {t('initialBalance', language)}:{' '}
@@ -417,7 +417,7 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
           {pickLang(language, { zh: '样本', en: 'Samples', ja: 'サンプル', ko: '샘플' })}:{' '}
           <span className="text-[#111111] font-medium">{displayHistory.length}</span>
           {validHistory.length > MAX_DISPLAY_POINTS && (
-            <span className="ml-1 text-[#8A8A86]">({t('recent', language)} {MAX_DISPLAY_POINTS})</span>
+            <span className="ml-1 text-[#8B909A]">({t('recent', language)} {MAX_DISPLAY_POINTS})</span>
           )}
         </div>
       </div>

@@ -15,7 +15,7 @@ export default function DeploymentHub() {
     }
 
     return (
-        <section className="py-20 bg-[#F7F7F5] border-t border-[#E5E5E2]">
+        <section className="py-20 bg-[#F4F5F6] border-t border-[#E5E7EB]">
             <div className="max-w-7xl mx-auto px-6">
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
                     {/* Left Column */}
@@ -40,9 +40,9 @@ export default function DeploymentHub() {
                             ].map((item, i) => (
                                 <div
                                     key={i}
-                                    className="flex gap-3.5 items-start p-4 rounded-lg bg-white border border-[#E5E5E2] hover:border-[#D4D4D0] transition-colors"
+                                    className="flex gap-3.5 items-start p-4 rounded-lg bg-white border border-[#E5E7EB] hover:border-[#D1D5DB] transition-colors"
                                 >
-                                    <div className="p-2 rounded-md bg-[#F5F5F3] border border-[#E5E5E2] text-[#111111]">
+                                    <div className="p-2 rounded-md bg-[#F3F4F6] border border-[#E5E7EB] text-[#111111]">
                                         <item.icon className="w-4 h-4" />
                                     </div>
                                     <div>
@@ -57,8 +57,8 @@ export default function DeploymentHub() {
                     </div>
 
                     {/* Right Column: Command Box */}
-                    <div className="rounded-lg overflow-hidden bg-white border border-[#E5E5E2] p-6">
-                        <div className="flex items-center justify-between pb-3.5 mb-4 border-b border-[#ECECE8]">
+                    <div className="rounded-lg overflow-hidden bg-white border border-[#E5E7EB] p-6">
+                        <div className="flex items-center justify-between pb-3.5 mb-4 border-b border-[#ECEEF1]">
                             <div className="text-xs font-mono text-[#737373] flex items-center gap-2 font-medium">
                                 <Terminal className="w-3.5 h-3.5 text-[#111111]" />
                                 operator@bunny-trade:~
@@ -76,7 +76,7 @@ export default function DeploymentHub() {
                                 })}
                             </div>
                             <div
-                                className="group flex items-center gap-3 p-4 rounded-md bg-[#FAFAF9] border border-[#E5E5E2] hover:border-[#111111] cursor-pointer transition-colors"
+                                className="group flex items-center gap-3 p-4 rounded-md bg-[#F9FAFB] border border-[#E5E7EB] hover:border-[#111111] cursor-pointer transition-colors"
                                 onClick={handleCopy}
                             >
                                 <span className="text-[#111111]">
@@ -98,7 +98,7 @@ export default function DeploymentHub() {
                                             })}
                                         </div>
                                     ) : (
-                                        <div className="text-[#525252] bg-white border border-[#E5E5E2] p-1.5 rounded group-hover:text-[#111111] group-hover:border-[#D4D4D0] transition-colors">
+                                        <div className="text-[#525252] bg-white border border-[#E5E7EB] p-1.5 rounded group-hover:text-[#111111] group-hover:border-[#D1D5DB] transition-colors">
                                             <Copy className="w-4 h-4" />
                                         </div>
                                     )}

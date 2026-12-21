@@ -72,13 +72,13 @@ export function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F7F7F5] text-[#111111] flex items-center justify-center py-12 px-4">
+    <div className="min-h-screen bg-[#F4F5F6] text-[#111111] flex items-center justify-center py-12 px-4">
       <div className="w-full max-w-md">
         <div className="mb-6">
           <button
             type="button"
             onClick={() => (window.location.href = '/')}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#525252] hover:text-[#111111] px-3 py-1.5 rounded-md border border-[#E5E5E2] bg-white transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#525252] hover:text-[#111111] px-3 py-1.5 rounded-md border border-[#E5E7EB] bg-white transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>{pickLang(language, { zh: '返回首页', en: 'Back to Home', ja: 'ホームに戻る', ko: '홈으로 돌아가기' })}</span>
@@ -94,7 +94,7 @@ export function LoginPage() {
           </h1>
         </div>
 
-        <div className="bg-white border border-[#E5E5E2] rounded-lg overflow-hidden">
+        <div className="bg-white border border-[#E5E7EB] rounded-lg overflow-hidden">
           <div className="p-6 md:p-7">
             {adminMode ? (
               <form onSubmit={handleAdminLogin} className="space-y-4">
@@ -104,7 +104,7 @@ export function LoginPage() {
                     type="password"
                     value={adminPassword}
                     onChange={(e) => setAdminPassword(e.target.value)}
-                    className="w-full bg-white border border-[#E5E5E2] rounded-md px-3.5 py-2.5 text-sm focus:border-[#111111] outline-none transition-colors placeholder-[#A3A3A0] text-[#111111] font-mono"
+                    className="w-full bg-white border border-[#E5E7EB] rounded-md px-3.5 py-2.5 text-sm focus:border-[#111111] outline-none transition-colors placeholder-[#9CA3AF] text-[#111111] font-mono"
                     placeholder="ENTER_ROOT_PASSWORD"
                     required
                   />
@@ -134,7 +134,7 @@ export function LoginPage() {
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full bg-white border border-[#E5E5E2] rounded-md px-3.5 py-2.5 text-sm focus:border-[#111111] outline-none transition-colors placeholder-[#A3A3A0] text-[#111111]"
+                    className="w-full bg-white border border-[#E5E7EB] rounded-md px-3.5 py-2.5 text-sm focus:border-[#111111] outline-none transition-colors placeholder-[#9CA3AF] text-[#111111]"
                     placeholder="user@bunny.trade"
                     required
                   />
@@ -147,7 +147,7 @@ export function LoginPage() {
                       type={showPassword ? 'text' : 'password'}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="w-full bg-white border border-[#E5E5E2] rounded-md px-3.5 py-2.5 text-sm focus:border-[#111111] outline-none transition-colors placeholder-[#A3A3A0] text-[#111111] pr-10"
+                      className="w-full bg-white border border-[#E5E7EB] rounded-md px-3.5 py-2.5 text-sm focus:border-[#111111] outline-none transition-colors placeholder-[#9CA3AF] text-[#111111] pr-10"
                       placeholder="••••••••••••"
                       required
                     />

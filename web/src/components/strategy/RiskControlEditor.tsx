@@ -360,7 +360,7 @@ export function RiskControlEditor({
         </div>
 
         <div className="grid grid-cols-1 gap-3 mb-3">
-          <div className="p-4 rounded-lg bg-white border border-[#E5E5E2]">
+          <div className="p-4 rounded-lg bg-white border border-[#E5E7EB]">
             <label className="block text-sm font-semibold mb-1 text-[#111111]">
               {t('maxPositions')}
             </label>
@@ -376,14 +376,14 @@ export function RiskControlEditor({
               disabled={disabled}
               min={1}
               max={10}
-              className="w-32 px-3 py-2 rounded-md bg-white border border-[#E5E5E2] text-[#111111] font-mono focus:border-[#111111] focus:outline-none text-sm"
+              className="w-32 px-3 py-2 rounded-md bg-white border border-[#E5E7EB] text-[#111111] font-mono focus:border-[#111111] focus:outline-none text-sm"
             />
           </div>
         </div>
 
         {/* Trading Leverage (Exchange) */}
         <div className="grid grid-cols-1 gap-3 mb-3">
-          <div className="p-4 rounded-lg bg-white border border-[#E5E5E2]">
+          <div className="p-4 rounded-lg bg-white border border-[#E5E7EB]">
             <div className="flex items-center justify-between mb-1">
               <label className="block text-sm font-semibold text-[#111111]">
                 {t('maxLeverage')}
@@ -411,13 +411,13 @@ export function RiskControlEditor({
 
         {/* Position Value Ratio (Risk Control - CODE ENFORCED) */}
         <div className="grid grid-cols-1 gap-3">
-          <div className="p-4 rounded-lg bg-white border border-[#E5E5E2]">
+          <div className="p-4 rounded-lg bg-white border border-[#E5E7EB]">
             <div className="flex items-center justify-between mb-1">
               <div className="flex items-center gap-2">
                 <label className="block text-sm font-semibold text-[#111111]">
                   {t('maxPositionValueRatio')}
                 </label>
-                <span className="text-[11px] px-1.5 py-0.5 rounded bg-[#F5F5F3] text-[#262626] font-semibold border border-[#D4D4D0]">
+                <span className="text-[11px] px-1.5 py-0.5 rounded bg-[#F3F4F6] text-[#262626] font-semibold border border-[#D1D5DB]">
                   {pickLang(language, {
                     zh: '代码强制',
                     en: 'CODE ENFORCED',
@@ -468,7 +468,7 @@ export function RiskControlEditor({
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <div className="p-4 rounded-lg bg-white border border-[#E5E5E2]">
+          <div className="p-4 rounded-lg bg-white border border-[#E5E7EB]">
             <label className="block text-sm font-semibold mb-1 text-[#111111]">
               {t('minRiskReward')}
             </label>
@@ -487,12 +487,12 @@ export function RiskControlEditor({
                 min={1}
                 max={10}
                 step={0.5}
-                className="w-20 px-3 py-2 rounded-md bg-white border border-[#E5E5E2] text-[#111111] font-mono focus:border-[#111111] focus:outline-none ml-2 text-sm"
+                className="w-20 px-3 py-2 rounded-md bg-white border border-[#E5E7EB] text-[#111111] font-mono focus:border-[#111111] focus:outline-none ml-2 text-sm"
               />
             </div>
           </div>
 
-          <div className="p-4 rounded-lg bg-white border border-[#E5E5E2]">
+          <div className="p-4 rounded-lg bg-white border border-[#E5E7EB]">
             <label className="block text-sm font-semibold mb-1 text-[#111111]">
               {t('maxMarginUsage')}
             </label>
@@ -529,7 +529,7 @@ export function RiskControlEditor({
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <div className="p-4 rounded-lg bg-white border border-[#E5E5E2]">
+          <div className="p-4 rounded-lg bg-white border border-[#E5E7EB]">
             <label className="block text-sm font-semibold mb-1 text-[#111111]">
               {t('minPositionSize')}
             </label>
@@ -546,7 +546,7 @@ export function RiskControlEditor({
                 disabled={disabled}
                 min={10}
                 max={1000}
-                className="w-24 px-3 py-2 rounded-md bg-white border border-[#E5E5E2] text-[#111111] font-mono focus:border-[#111111] focus:outline-none text-sm"
+                className="w-24 px-3 py-2 rounded-md bg-white border border-[#E5E7EB] text-[#111111] font-mono focus:border-[#111111] focus:outline-none text-sm"
               />
               <span className="ml-2 text-[#525252] text-xs font-mono font-semibold">
                 USDT
@@ -554,7 +554,7 @@ export function RiskControlEditor({
             </div>
           </div>
 
-          <div className="p-4 rounded-lg bg-white border border-[#E5E5E2]">
+          <div className="p-4 rounded-lg bg-white border border-[#E5E7EB]">
             <label className="block text-sm font-semibold mb-1 text-[#111111]">
               {t('minConfidence')}
             </label>
@@ -590,7 +590,7 @@ export function RiskControlEditor({
           </h3>
         </div>
 
-        <div className="p-4 rounded-lg bg-white border border-[#E5E5E2]">
+        <div className="p-4 rounded-lg bg-white border border-[#E5E7EB]">
           <div className="flex items-center justify-between mb-1">
             <div className="pr-4">
               <label className="text-sm font-semibold text-[#111111]">
@@ -610,7 +610,7 @@ export function RiskControlEditor({
           </div>
 
           {(config.enable_reentry_cooldown ?? true) && (
-            <div className="mt-3 pt-3 border-t border-[#E5E5E2] flex items-center justify-between">
+            <div className="mt-3 pt-3 border-t border-[#E5E7EB] flex items-center justify-between">
               <div className="pr-4">
                 <span className="text-xs font-semibold text-[#262626]">{t('cooldownDuration')}</span>
                 <p className="text-xs text-[#737373] mt-0.5">{t('cooldownDurationDesc')}</p>
@@ -625,7 +625,7 @@ export function RiskControlEditor({
                   disabled={disabled}
                   min={1}
                   max={120}
-                  className="w-20 px-2.5 py-1.5 rounded-md bg-white border border-[#E5E5E2] text-[#111111] focus:border-[#111111] focus:outline-none text-sm text-center font-mono font-semibold"
+                  className="w-20 px-2.5 py-1.5 rounded-md bg-white border border-[#E5E7EB] text-[#111111] focus:border-[#111111] focus:outline-none text-sm text-center font-mono font-semibold"
                 />
                 <span className="text-xs text-[#737373] font-mono">min</span>
               </div>
@@ -643,7 +643,7 @@ export function RiskControlEditor({
           </h3>
         </div>
 
-        <div className="p-4 rounded-lg bg-white border border-[#E5E5E2]">
+        <div className="p-4 rounded-lg bg-white border border-[#E5E7EB]">
           <div className="flex items-center justify-between mb-1">
             <div className="pr-4">
               <label className="text-sm font-semibold text-[#111111]">
@@ -663,7 +663,7 @@ export function RiskControlEditor({
           </div>
 
           {(config.enable_min_hold ?? false) && (
-            <div className="mt-3 pt-3 border-t border-[#E5E5E2] flex items-center justify-between">
+            <div className="mt-3 pt-3 border-t border-[#E5E7EB] flex items-center justify-between">
               <div className="pr-4">
                 <span className="text-xs font-semibold text-[#262626]">{t('minHoldTime')}</span>
                 <p className="text-xs text-[#737373] mt-0.5">{t('minHoldTimeDesc')}</p>
@@ -678,7 +678,7 @@ export function RiskControlEditor({
                   disabled={disabled}
                   min={1}
                   max={120}
-                  className="w-20 px-2.5 py-1.5 rounded-md bg-white border border-[#E5E5E2] text-[#111111] focus:border-[#111111] focus:outline-none text-sm text-center font-mono font-semibold"
+                  className="w-20 px-2.5 py-1.5 rounded-md bg-white border border-[#E5E7EB] text-[#111111] focus:border-[#111111] focus:outline-none text-sm text-center font-mono font-semibold"
                 />
                 <span className="text-xs text-[#737373] font-mono">min</span>
               </div>
@@ -696,7 +696,7 @@ export function RiskControlEditor({
           </h3>
         </div>
 
-        <div className="p-4 rounded-lg bg-white border border-[#E5E5E2]">
+        <div className="p-4 rounded-lg bg-white border border-[#E5E7EB]">
           <div className="flex items-center justify-between mb-1">
             <div className="pr-4">
               <label className="text-sm font-semibold text-[#111111]">
@@ -716,7 +716,7 @@ export function RiskControlEditor({
           </div>
 
           {config.enable_auto_breakeven && (
-            <div className="mt-3 pt-3 border-t border-[#E5E5E2] grid grid-cols-3 gap-3">
+            <div className="mt-3 pt-3 border-t border-[#E5E7EB] grid grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-[#262626] mb-1">
                   {t('breakevenR')}
@@ -735,7 +735,7 @@ export function RiskControlEditor({
                   min={0}
                   max={5}
                   step={0.1}
-                  className="w-full px-2.5 py-1.5 rounded-md bg-white border border-[#E5E5E2] text-[#111111] focus:border-[#111111] focus:outline-none text-sm font-mono"
+                  className="w-full px-2.5 py-1.5 rounded-md bg-white border border-[#E5E7EB] text-[#111111] focus:border-[#111111] focus:outline-none text-sm font-mono"
                 />
               </div>
               <div>
@@ -756,7 +756,7 @@ export function RiskControlEditor({
                   min={0}
                   max={10}
                   step={0.1}
-                  className="w-full px-2.5 py-1.5 rounded-md bg-white border border-[#E5E5E2] text-[#111111] focus:border-[#111111] focus:outline-none text-sm font-mono"
+                  className="w-full px-2.5 py-1.5 rounded-md bg-white border border-[#E5E7EB] text-[#111111] focus:border-[#111111] focus:outline-none text-sm font-mono"
                 />
               </div>
               <div>
@@ -768,7 +768,7 @@ export function RiskControlEditor({
                   value={effectiveBreakevenTf}
                   onChange={(e) => updateField('breakeven_atr_timeframe', e.target.value)}
                   disabled={disabled}
-                  className="w-full px-2.5 py-1.5 rounded-md bg-white border border-[#E5E5E2] text-[#111111] focus:border-[#111111] focus:outline-none text-sm font-mono"
+                  className="w-full px-2.5 py-1.5 rounded-md bg-white border border-[#E5E7EB] text-[#111111] focus:border-[#111111] focus:outline-none text-sm font-mono"
                 >
                   {breakevenTimeframes.map((tf) => (
                     <option key={tf} value={tf}>
@@ -792,7 +792,7 @@ export function RiskControlEditor({
         </div>
 
         <div
-          className={`p-4 rounded-lg bg-white border border-[#E5E5E2] ${
+          className={`p-4 rounded-lg bg-white border border-[#E5E7EB] ${
             config.enable_auto_breakeven ? '' : 'opacity-60'
           }`}
         >
@@ -824,7 +824,7 @@ export function RiskControlEditor({
           </div>
 
           {config.enable_auto_breakeven && config.enable_atr_trailing && (
-            <div className="mt-3 pt-3 border-t border-[#E5E5E2] grid grid-cols-2 gap-3">
+            <div className="mt-3 pt-3 border-t border-[#E5E7EB] grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-[#262626] mb-1">
                   {t('atrTrailingMult')}
@@ -843,7 +843,7 @@ export function RiskControlEditor({
                   min={0.5}
                   max={10}
                   step={0.1}
-                  className="w-full px-2.5 py-1.5 rounded-md bg-white border border-[#E5E5E2] text-[#111111] focus:border-[#111111] focus:outline-none text-sm font-mono"
+                  className="w-full px-2.5 py-1.5 rounded-md bg-white border border-[#E5E7EB] text-[#111111] focus:border-[#111111] focus:outline-none text-sm font-mono"
                 />
               </div>
               <div>
@@ -855,7 +855,7 @@ export function RiskControlEditor({
                   value={effectiveAtrTrailingTf}
                   onChange={(e) => updateField('atr_trailing_timeframe', e.target.value)}
                   disabled={disabled}
-                  className="w-full px-2.5 py-1.5 rounded-md bg-white border border-[#E5E5E2] text-[#111111] focus:border-[#111111] focus:outline-none text-sm font-mono"
+                  className="w-full px-2.5 py-1.5 rounded-md bg-white border border-[#E5E7EB] text-[#111111] focus:border-[#111111] focus:outline-none text-sm font-mono"
                 >
                   {breakevenTimeframes.map((tf) => (
                     <option key={tf} value={tf}>

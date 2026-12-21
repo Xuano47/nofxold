@@ -50,15 +50,15 @@ export function CompetitionPage() {
 
   if (!competition) {
     return (
-      <div className="min-h-screen bg-[#F7F7F5] text-[#111111] pb-14">
+      <div className="min-h-screen bg-[#F4F5F6] text-[#111111] pb-14">
         <div className="max-w-[1600px] mx-auto px-4 md:px-6 pt-5 space-y-4 animate-pulse">
-          <div className="bg-white border border-[#E5E5E2] rounded-lg p-6">
-            <div className="h-5 w-48 bg-[#ECECE8] rounded mb-2" />
-            <div className="h-3 w-32 bg-[#F5F5F3] rounded" />
+          <div className="bg-white border border-[#E5E7EB] rounded-lg p-6">
+            <div className="h-5 w-48 bg-[#ECEEF1] rounded mb-2" />
+            <div className="h-3 w-32 bg-[#F3F4F6] rounded" />
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="bg-white border border-[#E5E5E2] rounded-lg h-96" />
-            <div className="bg-white border border-[#E5E5E2] rounded-lg h-96" />
+            <div className="bg-white border border-[#E5E7EB] rounded-lg h-96" />
+            <div className="bg-white border border-[#E5E7EB] rounded-lg h-96" />
           </div>
         </div>
       </div>
@@ -67,10 +67,10 @@ export function CompetitionPage() {
 
   if (!competition.traders || competition.traders.length === 0) {
     return (
-      <div className="min-h-screen bg-[#F7F7F5] text-[#111111] pb-14">
+      <div className="min-h-screen bg-[#F4F5F6] text-[#111111] pb-14">
         <div className="max-w-[1600px] mx-auto px-4 md:px-6 pt-5 space-y-4">
-          <section className="bg-white border border-[#E5E5E2] rounded-lg px-5 py-4 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-md bg-[#FAFAF9] border border-[#E5E5E2] flex items-center justify-center text-[#111111]">
+          <section className="bg-white border border-[#E5E7EB] rounded-lg px-5 py-4 flex items-center gap-3">
+            <div className="w-9 h-9 rounded-md bg-[#F9FAFB] border border-[#E5E7EB] flex items-center justify-center text-[#111111]">
               <Trophy className="w-4 h-4" />
             </div>
             <div>
@@ -78,7 +78,7 @@ export function CompetitionPage() {
                 <h1 className="text-base font-semibold text-[#111111]">
                   {t('aiCompetition', language)}
                 </h1>
-                <span className="font-mono text-xs tabular-nums bg-[#F5F5F3] text-[#525252] border border-[#E5E5E2] px-2 py-0.5 rounded">
+                <span className="font-mono text-xs tabular-nums bg-[#F3F4F6] text-[#525252] border border-[#E5E7EB] px-2 py-0.5 rounded">
                   0 {t('traders', language)}
                 </span>
               </div>
@@ -86,8 +86,8 @@ export function CompetitionPage() {
             </div>
           </section>
 
-          <section className="bg-white border border-[#E5E5E2] rounded-lg p-16 text-center">
-            <Trophy className="w-8 h-8 mx-auto mb-3 text-[#A3A3A0]" />
+          <section className="bg-white border border-[#E5E7EB] rounded-lg p-16 text-center">
+            <Trophy className="w-8 h-8 mx-auto mb-3 text-[#9CA3AF]" />
             <h3 className="text-sm font-semibold mb-1 text-[#111111]">
               {t('noTraders', language)}
             </h3>
@@ -104,12 +104,12 @@ export function CompetitionPage() {
   const leader = sortedTraders[0]
 
   return (
-    <div className="min-h-screen bg-[#F7F7F5] text-[#111111] pb-14">
+    <div className="min-h-screen bg-[#F4F5F6] text-[#111111] pb-14">
       <div className="max-w-[1600px] mx-auto px-4 md:px-6 pt-5 space-y-4">
         {/* Header Bar */}
-        <section className="bg-white border border-[#E5E5E2] rounded-lg px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <section className="bg-white border border-[#E5E7EB] rounded-lg px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-md bg-[#FAFAF9] border border-[#E5E5E2] flex items-center justify-center text-[#111111]">
+            <div className="w-9 h-9 rounded-md bg-[#F9FAFB] border border-[#E5E7EB] flex items-center justify-center text-[#111111]">
               <Trophy className="w-4 h-4" />
             </div>
             <div>
@@ -117,7 +117,7 @@ export function CompetitionPage() {
                 <h1 className="text-base font-semibold text-[#111111]">
                   {t('aiCompetition', language)}
                 </h1>
-                <span className="font-mono text-xs tabular-nums bg-[#F5F5F3] text-[#525252] border border-[#E5E5E2] px-2 py-0.5 rounded">
+                <span className="font-mono text-xs tabular-nums bg-[#F3F4F6] text-[#525252] border border-[#E5E7EB] px-2 py-0.5 rounded">
                   {competition.count} {t('traders', language)}
                 </span>
               </div>
@@ -146,8 +146,8 @@ export function CompetitionPage() {
         {/* Chart + Leaderboard */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           {/* Left: Comparison Chart */}
-          <section className="lg:col-span-7 bg-white border border-[#E5E5E2] rounded-lg overflow-hidden">
-            <div className="px-5 py-3 border-b border-[#E5E5E2] flex items-center justify-between">
+          <section className="lg:col-span-7 bg-white border border-[#E5E7EB] rounded-lg overflow-hidden">
+            <div className="px-5 py-3 border-b border-[#E5E7EB] flex items-center justify-between">
               <h2 className="text-sm font-semibold text-[#111111]">
                 {t('performanceComparison', language)}
               </h2>
@@ -159,8 +159,8 @@ export function CompetitionPage() {
           </section>
 
           {/* Right: Leaderboard */}
-          <section className="lg:col-span-5 bg-white border border-[#E5E5E2] rounded-lg overflow-hidden">
-            <div className="px-5 py-3 border-b border-[#E5E5E2] flex items-center justify-between">
+          <section className="lg:col-span-5 bg-white border border-[#E5E7EB] rounded-lg overflow-hidden">
+            <div className="px-5 py-3 border-b border-[#E5E7EB] flex items-center justify-between">
               <h2 className="text-sm font-semibold text-[#111111]">
                 {t('leaderboard', language)}
               </h2>
@@ -170,7 +170,7 @@ export function CompetitionPage() {
               </span>
             </div>
 
-            <div className="divide-y divide-[#ECECE8]">
+            <div className="divide-y divide-[#ECEEF1]">
               {sortedTraders.map((trader, index) => {
                 const isLeader = index === 0
                 const traderColor = getTraderColor(sortedTraders, trader.trader_id)
@@ -180,8 +180,8 @@ export function CompetitionPage() {
                   <div
                     key={trader.trader_id}
                     onClick={() => void handleTraderClick(trader.trader_id)}
-                    className={`px-5 py-3.5 transition-colors cursor-pointer hover:bg-[#FAFAF9] ${
-                      isLeader ? 'bg-[#FAFAF9]/60' : ''
+                    className={`px-5 py-3.5 transition-colors cursor-pointer hover:bg-[#F9FAFB] ${
+                      isLeader ? 'bg-[#F9FAFB]/60' : ''
                     }`}
                   >
                     <div className="flex items-center justify-between gap-3">
@@ -190,7 +190,7 @@ export function CompetitionPage() {
                           className={`w-6 h-6 rounded flex items-center justify-center text-xs font-mono font-semibold shrink-0 ${
                             isLeader
                               ? 'bg-[#111111] text-white'
-                              : 'bg-[#F5F5F3] text-[#525252] border border-[#E5E5E2]'
+                              : 'bg-[#F3F4F6] text-[#525252] border border-[#E5E7EB]'
                           }`}
                         >
                           {index + 1}
@@ -248,7 +248,7 @@ export function CompetitionPage() {
 
                         <span
                           className={`w-2 h-2 rounded-full shrink-0 ${
-                            trader.is_running ? 'bg-[#16A34A]' : 'bg-[#D4D4D0]'
+                            trader.is_running ? 'bg-[#16A34A]' : 'bg-[#D1D5DB]'
                           }`}
                           title={trader.is_running ? t('running', language) : t('stopped', language)}
                         />
@@ -263,13 +263,13 @@ export function CompetitionPage() {
 
         {/* Head-to-Head Stats */}
         {competition.traders.length === 2 && (
-          <section className="bg-white border border-[#E5E5E2] rounded-lg overflow-hidden">
-            <div className="px-5 py-3 border-b border-[#E5E5E2]">
+          <section className="bg-white border border-[#E5E7EB] rounded-lg overflow-hidden">
+            <div className="px-5 py-3 border-b border-[#E5E7EB]">
               <h2 className="text-sm font-semibold text-[#111111]">
                 {t('headToHead', language)}
               </h2>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-[#ECECE8]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-[#ECEEF1]">
               {sortedTraders.map((trader, index) => {
                 const isWinning = index === 0
                 const opponent = sortedTraders[1 - index]
@@ -287,7 +287,7 @@ export function CompetitionPage() {
                 return (
                   <div
                     key={trader.trader_id}
-                    className={`p-5 text-center ${isWinning ? 'bg-[#FAFAF9]/60' : ''}`}
+                    className={`p-5 text-center ${isWinning ? 'bg-[#F9FAFB]/60' : ''}`}
                   >
                     <div className="text-sm font-semibold text-[#111111] mb-1.5 flex items-center justify-center gap-2">
                       <span

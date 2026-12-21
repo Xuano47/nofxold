@@ -17,13 +17,13 @@ export default function LoginModal({ onClose, language }: LoginModalProps) {
       onClick={onClose}
     >
       <div
-        className="relative max-w-md w-full rounded-lg p-7 bg-white border border-[#E5E5E2] shadow-xl"
+        className="relative max-w-md w-full rounded-lg p-7 bg-white border border-[#E5E7EB] shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 p-1.5 rounded-md text-[#737373] hover:text-[#111111] hover:bg-[#F5F5F3] transition-colors"
+          className="absolute top-4 right-4 p-1.5 rounded-md text-[#737373] hover:text-[#111111] hover:bg-[#F3F4F6] transition-colors"
         >
           <X className="w-4 h-4" />
         </button>
@@ -53,7 +53,7 @@ export default function LoginModal({ onClose, language }: LoginModalProps) {
                 window.dispatchEvent(new PopStateEvent('popstate'))
                 onClose()
               }}
-              className="block w-full px-5 py-2.5 rounded-md text-sm font-medium text-center bg-white text-[#111111] hover:bg-[#FAFAF9] border border-[#E5E5E2] transition-colors"
+              className="block w-full px-5 py-2.5 rounded-md text-sm font-medium text-center bg-white text-[#111111] hover:bg-[#F9FAFB] border border-[#E5E7EB] transition-colors"
             >
               {t('registerNewAccount', language)}
             </button>

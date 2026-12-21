@@ -183,7 +183,7 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
   if (combinedData.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
-        <BarChart3 className="w-7 h-7 text-[#A3A3A0] mb-2.5" />
+        <BarChart3 className="w-7 h-7 text-[#9CA3AF] mb-2.5" />
         <div className="text-sm font-medium text-[#111111] mb-1">
           {t('noHistoricalData', language)}
         </div>
@@ -229,8 +229,8 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
       })
 
       return (
-        <div className="rounded-md p-3 shadow-md bg-white border border-[#E5E5E2] min-w-[200px] font-mono tabular-nums">
-          <div className="pb-2 mb-2 border-b border-[#ECECE8] text-[11px] text-[#737373]">
+        <div className="rounded-md p-3 shadow-md bg-white border border-[#E5E7EB] min-w-[200px] font-mono tabular-nums">
+          <div className="pb-2 mb-2 border-b border-[#ECEEF1] text-[11px] text-[#737373]">
             {dateStr} {data.time}
           </div>
           <div className="space-y-1.5">
@@ -303,7 +303,7 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
     <div className="space-y-4">
       {/* Period Selector + Mini Stats */}
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <div className="inline-flex items-center bg-[#F3F3F1] border border-[#E5E5E2] rounded-md p-0.5">
+        <div className="inline-flex items-center bg-[#F3F3F1] border border-[#E5E7EB] rounded-md p-0.5">
           {TIME_PERIODS.map((period) => (
             <button
               key={period.key}
@@ -325,7 +325,7 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
             <div
               key={trader.trader_id}
               className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs ${
-                idx === 0 ? 'bg-[#FAFAF9] border-[#D4D4D0]' : 'bg-white border-[#E5E5E2]'
+                idx === 0 ? 'bg-[#F9FAFB] border-[#D1D5DB]' : 'bg-white border-[#E5E7EB]'
               }`}
             >
               <span
@@ -349,7 +349,7 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
       </div>
 
       {/* Chart */}
-      <div className="rounded-md overflow-hidden bg-white border border-[#E5E5E2] p-2">
+      <div className="rounded-md overflow-hidden bg-white border border-[#E5E7EB] p-2">
         <ResponsiveContainer width="100%" height={390}>
           <ComposedChart
             data={displayData}
@@ -375,15 +375,15 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
 
             <XAxis
               dataKey="time"
-              stroke="#E5E5E2"
+              stroke="#E5E7EB"
               tick={{ fill: '#737373', fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' }}
               tickLine={false}
-              axisLine={{ stroke: '#E5E5E2' }}
+              axisLine={{ stroke: '#E5E7EB' }}
               interval={Math.max(Math.floor(displayData.length / 8), 1)}
             />
 
             <YAxis
-              stroke="#E5E5E2"
+              stroke="#E5E7EB"
               tick={{ fill: '#737373', fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' }}
               tickLine={false}
               axisLine={false}
@@ -394,7 +394,7 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
 
             <Tooltip content={<CustomTooltip />} />
 
-            <ReferenceLine y={0} stroke="#A3A3A0" strokeDasharray="6 4" strokeWidth={1} />
+            <ReferenceLine y={0} stroke="#9CA3AF" strokeDasharray="6 4" strokeWidth={1} />
 
             {traders.slice(0, 2).map((trader) => (
               <Area
@@ -469,7 +469,7 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
       </div>
 
       {/* Bottom Stats Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 border border-[#E5E5E2] rounded-md overflow-hidden bg-white divide-y sm:divide-y-0 sm:divide-x divide-[#ECECE8]">
+      <div className="grid grid-cols-2 sm:grid-cols-4 border border-[#E5E7EB] rounded-md overflow-hidden bg-white divide-y sm:divide-y-0 sm:divide-x divide-[#ECEEF1]">
         <div className="p-3 text-center">
           <div className="text-[11px] text-[#737373] mb-0.5">{t('leader', language)}</div>
           <div className="text-xs font-semibold text-[#111111] truncate">

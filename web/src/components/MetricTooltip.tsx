@@ -333,7 +333,7 @@ export function MetricTooltip({
       <div
         style={{
           background: '#FFFFFF',
-          border: '1px solid #E5E5E2',
+          border: '1px solid #E5E7EB',
           borderRadius: '12px',
           padding: '16px',
           boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
@@ -346,7 +346,7 @@ export function MetricTooltip({
           gap: '8px',
           marginBottom: '12px',
           paddingBottom: '8px',
-          borderBottom: '1px solid #E5E5E2'
+          borderBottom: '1px solid #E5E7EB'
         }}>
           <div style={{
             width: '8px',
@@ -361,8 +361,8 @@ export function MetricTooltip({
 
         {/* Formula */}
         <div style={{
-          background: '#FAFAF9',
-          border: '1px solid #E5E5E2',
+          background: '#F9FAFB',
+          border: '1px solid #E5E7EB',
           borderRadius: '8px',
           padding: '12px',
           marginBottom: '12px'
@@ -408,7 +408,7 @@ export function MetricTooltip({
           setShow(!show)
         }}
         className={`p-0.5 rounded-full transition-colors hover:bg-slate-100 ${className}`}
-        style={{ color: '#A3A3A0' }}
+        style={{ color: '#9CA3AF' }}
         aria-label={`Info about ${name}`}
       >
         <HelpCircle size={size} />

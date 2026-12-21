@@ -13,7 +13,7 @@ export default function FooterSection({ language }: FooterSectionProps) {
   ]
 
   return (
-    <footer className="bg-white border-t border-[#E5E5E2] text-[#737373]">
+    <footer className="bg-white border-t border-[#E5E7EB] text-[#737373]">
       <div className="max-w-6xl mx-auto px-4 py-10 md:py-12">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-8">
           {/* Brand */}
@@ -79,7 +79,7 @@ export default function FooterSection({ language }: FooterSectionProps) {
         </div>
 
         {/* Bottom Section */}
-        <div className="pt-6 border-t border-[#ECECE8] text-center text-xs space-y-1.5">
+        <div className="pt-6 border-t border-[#ECEEF1] text-center text-xs space-y-1.5">
           <p className="font-medium text-[#111111]">
             {t('footerTitle', language)}
           </p>
