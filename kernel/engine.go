@@ -259,7 +259,25 @@ func GetFullDecisionWithStrategy(ctx *Context, mcpClient mcp.AIClient, engine *S
 
 	// 2. Build System Prompt using strategy engine
 	riskConfig := engine.GetRiskControlConfig()
-	systemPrompt := engine.BuildSystemPrompt(ctx.Account.TotalEquity, variant)
+	features := SchemaFeatures{}
+	if ctx.MacroETF != nil && ctx.MacroETF.MacroSummary != "" {
+		features.MacroCalendar = true
+	}
+	for _, d := range ctx.MarketDataMap {
+		if d == nil {
+			continue
+		}
+		if d.OptionsContext != nil {
+			features.Options = true
+		}
+		if d.CrossExchangeFunding != nil && d.CrossExchangeFunding.Quarterly != nil {
+			features.QuarterlyBasis = true
+		}
+		if d.LiqFlow != nil && d.LiqFlow.BNOnlySample {
+			features.BNOnlySampled = true
+		}
+	}
+	systemPrompt := engine.BuildSystemPrompt(ctx.Account.TotalEquity, variant, features)
 
 	// 3. Build User Prompt using strategy engine
 	userPrompt := engine.BuildUserPrompt(ctx)
@@ -659,8 +677,9 @@ func extractJSONPath(data interface{}, path string) interface{} {
 // Prompt Building - System Prompt
 // ============================================================================
 
-// BuildSystemPrompt builds System Prompt according to strategy configuration
-func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string) string {
+// BuildSystemPrompt builds System Prompt according to strategy configuration.
+// features describes optional data actually present in the current snapshot.
+func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string, features ...SchemaFeatures) string {
 	var sb strings.Builder
 	riskControl := e.config.RiskControl
 
@@ -668,7 +687,11 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 
 	// 0. Data Dictionary & Schema (ensure AI understands all fields)
 	lang := e.GetLanguage()
-	schemaPrompt := GetSchemaPrompt(lang)
+	var f SchemaFeatures
+	if len(features) > 0 {
+		f = features[0]
+	}
+	schemaPrompt := GetSchemaPrompt(lang, f)
 	sb.WriteString("<Key_Data_Conventions>\n")
 	sb.WriteString(schemaPrompt)
 	sb.WriteString("\n</Key_Data_Conventions>\n\n")
@@ -698,13 +721,6 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 		sb.WriteString("\n</User_Strategy>\n\n")
 	}
 
-	// Available indicators info
-	sb.WriteString("<Available_Market_Indicators>\n")
-	sb.WriteString("## Available Market Indicators\n")
-	sb.WriteString("You have the following indicator data for active positions and candidate coins:\n")
-	e.writeAvailableIndicators(&sb)
-	sb.WriteString("</Available_Market_Indicators>\n\n")
-
 	// 3. Hard constraints (risk control)
 	posValueRatio := riskControl.GetMaxPositionValueRatio()
 	maxLeverage := riskControl.GetMaxLeverage()
@@ -726,10 +742,9 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	cooldownMins := riskControl.GetEffectiveReentryCooldownMinutes()
 	if cooldownMins > 0 {
 		sb.WriteString(fmt.Sprintf("- Re-entry Cooldown: %d minutes after closing a symbol (all new positions on this symbol are strictly locked during cooldown)\n", cooldownMins))
-	} else {
-		sb.WriteString("- Re-entry Cooldown: Disabled\n")
 	}
 	sb.WriteString(fmt.Sprintf("- Risk-Reward floor on open (code enforced): (take_profit - current_price) / (current_price - stop_loss) ≥ %.1f — an entry FILTER, not a target: place take_profit at a real structural level; if the ratio doesn't fit, skip the trade or move the stop beyond invalidation, never stretch the target\n", riskControl.MinRiskRewardRatio))
+	sb.WriteString("- Position Sizing: choose `position_size_usd` autonomously within `[Min Position Size, Position Value Limit]` above; do NOT size from `available_balance` alone\n")
 	sb.WriteString("</Code_Enforced>\n\n")
 
 	sb.WriteString("<AI_Guided>\n")
@@ -738,12 +753,6 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	sb.WriteString(fmt.Sprintf("- Min Confidence: ≥%d to open position\n", riskControl.MinConfidence))
 	sb.WriteString("- Trade Reflection: Review recent closed positions to evaluate market regime and avoid revenge trading on symbols that recently stopped out\n")
 	sb.WriteString("</AI_Guided>\n\n")
-
-	// Position sizing guidance
-	sb.WriteString("<Position_Sizing_Guidance>\n")
-	sb.WriteString("## Position Sizing Guidance\n")
-	sb.WriteString("- Choose `position_size_usd` autonomously within `[Min Position Size, Position Value Limit]` above; do NOT size from `available_balance` alone\n")
-	sb.WriteString("</Position_Sizing_Guidance>\n")
 	sb.WriteString("</System_Risk_Constraints>\n\n")
 
 	// 4. Output format (Strictly Follow)
@@ -801,13 +810,12 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	sb.WriteString("## Field Description\n\n")
 	sb.WriteString("- **Decision Array Scope**: Every held position must have exactly one entry (use `hold` if unchanged); candidates may be omitted when taking no action, or if taking no action across all symbols with no positions held, output `[{\"symbol\": \"ALL\", \"action\": \"wait\"}]`\n")
 	sb.WriteString("- `action`: open_long | open_short | add_long | add_short | reduce_long | reduce_short | close_long | close_short | hold | wait | update_stop_loss\n")
-	sb.WriteString("- **Action Direction Matching (CRITICAL)**: When closing a held LONG position, you MUST use `close_long`. When closing a held SHORT position, you MUST use `close_short`. Never use close_long for a short position or close_short for a long position!\n")
+	sb.WriteString("- **Action Direction Matching (CRITICAL)**: closing a LONG must use `close_long`; closing a SHORT must use `close_short`.\n")
 	sb.WriteString(fmt.Sprintf("- `confidence`: 0-100 (opening recommended ≥ %d)\n", riskControl.MinConfidence))
 	sb.WriteString("- `risk_usd`: the loss in USDT if the stop loss is hit = position_size_usd × (stop distance / entry price)\n")
-	sb.WriteString("- The example above is a trend-continuation short: entry 95500, stop 1500 away, target 4500 away, i.e. risk/reward = 1:3\n")
 	sb.WriteString("- Required when opening: leverage, position_size_usd, stop_loss, take_profit, confidence, risk_usd, thesis\n")
-	sb.WriteString("- `add_long` / `add_short`: add to an existing same-side position; requires `position_size_usd` (additional USD notional; merged total still respects Position Value Limit); optional `stop_loss` / `take_profit` (updates merged position protection; if omitted, existing protection is automatically re-anchored to the new total size); `status_note` recommended\n")
-	sb.WriteString("- `reduce_long` / `reduce_short`: partially close an existing position and optionally move `stop_loss` (e.g., to breakeven) and/or `take_profit` in the same decision; requires `close_pct` (`0.1`–`0.9`, e.g. `0.5` = close 50%; remaining notional must stay ≥ 10 USDT, otherwise use `close_long`/`close_short` for full exit); `status_note` recommended\n")
+	sb.WriteString("- `add_long` / `add_short`: add to an existing same-side position; requires `position_size_usd` (additional USD notional; merged total still respects Position Value Limit); optional `stop_loss` / `take_profit` (updates merged position protection; if omitted, existing protection is automatically re-anchored to the new total size)\n")
+	sb.WriteString("- `reduce_long` / `reduce_short`: partially close an existing position and optionally move `stop_loss` (e.g., to breakeven) and/or `take_profit` in the same decision; requires `close_pct` (`0.1`–`0.9`, e.g. `0.5` = close 50%; remaining notional must stay ≥ 10 USDT, otherwise use `close_long`/`close_short` for full exit)\n")
 	sb.WriteString("- `update_stop_loss`: move the protective stop (and optionally `take_profit` in the same decision) of an existing held position — long stops may only move UP, short stops only DOWN; always use absolute prices, never percentages. To change only `take_profit`, send `update_stop_loss` with the current `stop_loss` unchanged\n")
 	sb.WriteString("- `thesis` (required when opening): one sentence (≤60 chars) stating the specific entry driver — e.g. the pattern, level or catalyst you are trading. Do NOT repeat the stop-loss price here; that is already in `stop_loss`. Be concrete: avoid vague phrases like \"bullish sentiment\" or \"good setup\".\n")
 	sb.WriteString(fmt.Sprintf("- `status_note` (required on hold / update_stop_loss / add_* / reduce_*): concise note (≤150 chars) — summarize current PA progress and specify the key focus or invalidation trigger for the next cycle (%s)\n", statusNoteHint))
@@ -818,82 +826,6 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	sb.WriteString("</System_Context>\n")
 
 	return sb.String()
-}
-
-func (e *StrategyEngine) writeAvailableIndicators(sb *strings.Builder) {
-	indicators := e.config.Indicators
-
-	// Timeframes are labelled on each data block in the user prompt, so naming
-	// them here only risks contradicting the data actually fetched (the fetch
-	// uses SelectedTimeframes while this used PrimaryTimeframe/LongerTimeframe).
-	sb.WriteString("- Multi-timeframe K-line summaries (lookback range, last 3 closed bars + forming bar, and indicator series; periods labeled below)\n")
-
-	if indicators.EnableEMA {
-		sb.WriteString("- EMA indicators")
-		if len(indicators.EMAPeriods) > 0 {
-			sb.WriteString(fmt.Sprintf(" (periods: %v)", indicators.EMAPeriods))
-		}
-		sb.WriteString("\n")
-	}
-
-	if indicators.EnableMACD {
-		sb.WriteString("- MACD indicators\n")
-	}
-
-	if indicators.EnableRSI {
-		sb.WriteString("- RSI indicators")
-		if len(indicators.RSIPeriods) > 0 {
-			sb.WriteString(fmt.Sprintf(" (periods: %v)", indicators.RSIPeriods))
-		}
-		sb.WriteString("\n")
-	}
-
-	if indicators.EnableATR {
-		sb.WriteString("- ATR indicators")
-		if len(indicators.ATRPeriods) > 0 {
-			sb.WriteString(fmt.Sprintf(" (periods: %v)", indicators.ATRPeriods))
-		}
-		sb.WriteString("\n")
-	}
-
-	if indicators.EnableBOLL {
-		sb.WriteString("- Bollinger Bands (BOLL) - Upper/Middle/Lower bands")
-		if len(indicators.BOLLPeriods) > 0 {
-			sb.WriteString(fmt.Sprintf(" (periods: %v)", indicators.BOLLPeriods))
-		}
-		sb.WriteString("\n")
-	}
-
-	// Volume always ships with the K-lines (the table has a Volume column), so
-	// this bullet no longer depends on a toggle — the UI switch was removed.
-	sb.WriteString("- Volume data\n")
-	sb.WriteString("- 1D Context per coin (30d closed range, live price position %, closed EMA20/EMA50 & slope; intentionally omits 1D ATR)\n")
-
-	if indicators.EnableOI {
-		sb.WriteString("- Open Interest (OI) data\n")
-	}
-
-	if indicators.EnableFundingRate {
-		sb.WriteString("- Funding rate\n")
-	}
-
-	if indicators.EnableOrderFlow {
-		sb.WriteString("- Order Flow (Bar Delta taker buy/sell net volume in USDT)\n")
-	}
-
-	if indicators.EnableLiqMap {
-		sb.WriteString("- 24H Liquidation Map (total long/short volume, nearest liquidation bands, largest liquidation pools)\n")
-	}
-	if indicators.IsBTCBenchmarkEnabled() || indicators.EnableLiqMap {
-		var ctxParts []string
-		if indicators.IsBTCBenchmarkEnabled() {
-			ctxParts = append(ctxParts, "BTC market benchmark, QQQ & DXY macro risk (when open)")
-		}
-		if indicators.EnableLiqMap {
-			ctxParts = append(ctxParts, "Global Spot ETF net flows & Macro Calendar")
-		}
-		sb.WriteString("- Market Context (" + strings.Join(ctxParts, ", ") + ")\n")
-	}
 }
 
 // ============================================================================
