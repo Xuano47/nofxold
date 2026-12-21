@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getSystemConfig, type SystemConfig } from '../lib/config'
+import { getSystemConfig, type SystemConfig } from '../utils/config'
 
 export function useSystemConfig() {
   const [config, setConfig] = useState<SystemConfig | null>(null)

@@ -1,7 +1,7 @@
 import { ArrowRight, Bot, ShieldCheck, Zap } from 'lucide-react'
-import { useAuth } from '../../../contexts/AuthContext'
-import { useLanguage } from '../../../contexts/LanguageContext'
-import { pickLang } from '../../../i18n/translations'
+import { useAuth } from '../../contexts/AuthContext'
+import { useLanguage } from '../../contexts/LanguageContext'
+import { pickLang } from '../../i18n/translations'
 
 interface TerminalHeroProps {
     onLoginClick?: () => void

@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { useAuth } from '../contexts/AuthContext'
 import { useLanguage } from '../contexts/LanguageContext'
 import { t, pickLang } from '../i18n/translations'
-import { getSystemConfig } from '../lib/config'
+import { getSystemConfig } from '../utils/config'
 import { RegistrationDisabled } from './RegistrationDisabled'
 import { WhitelistFullPage } from './WhitelistFullPage'
 

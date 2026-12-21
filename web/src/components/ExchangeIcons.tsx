@@ -8,16 +8,16 @@ interface IconProps {
 
 // 本地图标路径映射
 const ICON_PATHS: Record<string, string> = {
-  binance: '/exchange-icons/binance.jpg',
-  bybit: '/exchange-icons/bybit.png',
-  okx: '/exchange-icons/okx.svg',
-  bitget: '/exchange-icons/bitget.svg',
-  gate: '/exchange-icons/gate.svg',
-  kucoin: '/exchange-icons/kucoin.svg',
-  hyperliquid: '/exchange-icons/hyperliquid.png',
-  aster: '/exchange-icons/aster.svg',
-  lighter: '/exchange-icons/lighter.png',
-  indodax: '/exchange-icons/indodax.png',
+  binance: '/icons/binance.jpg',
+  bybit: '/icons/bybit.png',
+  okx: '/icons/okx.svg',
+  bitget: '/icons/bitget.svg',
+  gate: '/icons/gate.svg',
+  kucoin: '/icons/kucoin.svg',
+  hyperliquid: '/icons/hyperliquid.svg',
+  aster: '/icons/aster.svg',
+  lighter: '/icons/lighter.png',
+  indodax: '/icons/indodax.png',
 }
 
 // 通用图标组件
