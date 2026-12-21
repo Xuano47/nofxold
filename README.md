@@ -104,12 +104,21 @@ Make sure you have **no open positions** and match your exchange's position mode
 - **Full Position Management & Trade Memory**: Supports opening, scaling in (`add_*`), partial profit-taking (`reduce_*`) with breakeven stop moves, and trailing stop-losses. Each position pins its entry thesis and rolling cycle notes while deliberately hiding past PnL so the AI never tilts or loses context.
 - **Keyless Market Intelligence (Zero API Keys)**: Built-in multi-TF order flow, spot-vs-perp divergence, multi-exchange live liquidations, cross-exchange funding & basis, 30-day volume profile, Deribit options data, and macro context (`QQQ`, `DXY`, `VIX`, `US10Y`, `BTC.D`)—all toggleable in Strategy Studio.
 - **Hourly ML Short Pool Radar**: Switch between fixed watchlists, an hourly 180-day `4h → 48h` Meta-LGBM short radar, or hybrid mode—complete with `FundGuard` to skip extreme 1h negative-funding traps.
-- **Code-Enforced Hard Risk Controls**: Interlocked leverage & single-coin notional caps, mandatory exchange stop-losses on opens and scaling (auto market-closes unprotected exposure if SL placement fails), risk-reducing trailing stops, re-entry cooldowns, and price-based drawdown take-profit.
+- **Code-Enforced Hard Risk Controls**: Interlocked leverage & single-coin notional caps, mandatory exchange stop-losses on opens and scaling (auto market-closes unprotected exposure if SL placement fails), code-level auto-breakeven and ATR chandelier trailing stops that only ever tighten in your favor, re-entry cooldowns, and price-based drawdown take-profit.
 - **Clean Incremental Sync & Trader Isolation**: Resumes cleanly from the last recorded fill across restarts without dragging in old account history; each trader's ledger and config stay isolated and delete cleanly.
 
 ---
 
 ## Changelog
+
+### v1.10.2 (2026-12-21)
+- **Code-level auto-breakeven + ATR chandelier trailing stop**: no more waiting for the AI to wake up and move the stop by hand. Once price reaches the trigger distance, the program pushes the stop to breakeven on its own; after that an ATR chandelier trail can keep tightening the stop in the favorable direction only. Toggle and tune it in Strategy Studio.
+- **Fixed spot/perp basis for 1000x-multiplier symbols across exchanges**: tickers like 1000PEPE or kPEPE encode a 1000/10000/1000000 multiplier, so the perp price sits orders of magnitude away from spot and the basis percentage came out wild. Multipliers are now parsed and aligned properly, and absurd values are auto-suppressed.
+- Small fixes: funding rate now shows its real settlement interval (1h/4h/8h), plus a spacing fix in the position line.
+
+### v1.10.1 (2026-12-20)
+- Masked secrets in config-update logs and made read-only queries tolerate the brief trader-reload window.
+- New strategy creation now ships the updated 4-language default prompt template.
 
 ### v1.10.0 (2026-12-20)
 - **Position-aware scanning**: active positions poll more frequently than idle ones.
