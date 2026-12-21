@@ -269,11 +269,11 @@ func TestStrategyEngine_DailyContextAlwaysOnPrompt(t *testing.T) {
 
 	engine := NewStrategyEngine(&config)
 	sysPrompt := engine.BuildSystemPrompt(1000, "en")
-	if !strings.Contains(sysPrompt, "1D Context per coin (30d closed range, live price position %, closed EMA20/EMA50 & slope; intentionally omits 1D ATR)") {
-		t.Errorf("Expected 1D Context in <Available_Market_Indicators>, got:\n%s", sysPrompt)
-	}
 	if !strings.Contains(sysPrompt, "**1D Context**:") {
 		t.Errorf("Expected 1D Context in <Key_Data_Conventions>, got:\n%s", sysPrompt)
+	}
+	if strings.Contains(sysPrompt, "<Available_Market_Indicators>") {
+		t.Errorf("Expected <Available_Market_Indicators> to be removed, got:\n%s", sysPrompt)
 	}
 
 	ctx := &Context{

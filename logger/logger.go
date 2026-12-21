@@ -37,6 +37,18 @@ func (w *bestEffortMultiWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// Config is the logger configuration (simplified version)
+type Config struct {
+	Level string `json:"level"` // Log level: debug, info, warn, error (default: info)
+}
+
+// SetDefaults sets default values
+func (c *Config) SetDefaults() {
+	if c.Level == "" {
+		c.Level = "info"
+	}
+}
+
 // compactFormatter is a custom formatter for cleaner log output
 type compactFormatter struct {
 	logrus.TextFormatter

@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react'
-import { getSystemConfig } from '../lib/config'
+import { getSystemConfig } from '../utils/config'
 import { reset401Flag, httpClient } from '../lib/httpClient'
 import { getSavedLanguage, pickLang } from '../i18n/translations'
 

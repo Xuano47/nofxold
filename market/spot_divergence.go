@@ -379,7 +379,8 @@ func FormatSpotPerpPrompt(sp *SpotPerpData) string {
 	var sb strings.Builder
 	spotLabel := fmt.Sprintf("%s %s", sp.SpotSymbol, formatPriceWithDynamicPrecision(sp.SpotPrice))
 	if sp.SpotMultiplier > 1 {
-		spotLabel = fmt.Sprintf("%s(×%.0f) %s", sp.SpotSymbol, sp.SpotMultiplier, formatPriceWithDynamicPrecision(sp.SpotPrice))
+		scaledSpot := sp.SpotPrice * sp.SpotMultiplier
+		spotLabel = fmt.Sprintf("%s(×%.0f) %s", sp.SpotSymbol, sp.SpotMultiplier, formatPriceWithDynamicPrecision(scaledSpot))
 	}
 	basisPart := ""
 	if !sp.BasisSuppressed {

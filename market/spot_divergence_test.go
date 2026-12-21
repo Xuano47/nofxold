@@ -126,8 +126,11 @@ func TestComputeSpotPerpDivergence_1000PrefixMultiplier(t *testing.T) {
 		t.Fatalf("USDT delta must not be scaled by multiplier, got %.4f", sp.SpotDelta1hUSDT)
 	}
 	out := FormatSpotPerpPrompt(sp)
-	if !strings.Contains(out, "PEPEUSDT(×1000)") || !strings.Contains(out, "-0.077%") {
+	if !strings.Contains(out, "PEPEUSDT(×1000) 0.003920") || !strings.Contains(out, "-0.077%") {
 		t.Fatalf("unexpected prompt formatting:\n%s", out)
+	}
+	if strings.Contains(out, "0.00000392") {
+		t.Fatalf("scaled spot label must not show unscaled price:\n%s", out)
 	}
 
 	// Mismatched units produce an absurd basis (>50%): suppress the basis line.

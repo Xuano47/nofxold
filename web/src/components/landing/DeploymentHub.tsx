@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Terminal, Copy, Check, ChevronRight, Server, Command, Shield } from 'lucide-react'
-import { useLanguage } from '../../../contexts/LanguageContext'
-import { pickLang } from '../../../i18n/translations'
+import { useLanguage } from '../../contexts/LanguageContext'
+import { pickLang } from '../../i18n/translations'
 
 export default function DeploymentHub() {
     const { language } = useLanguage()

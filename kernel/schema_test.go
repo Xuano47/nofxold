@@ -210,6 +210,30 @@ func TestGetSchemaPrompt(t *testing.T) {
 	})
 }
 
+func TestGetSchemaPromptDynamicFeatures(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		lang     Language
+		features SchemaFeatures
+	}{
+		{"zh-all", LangChinese, SchemaFeatures{Options: true, MacroCalendar: true, QuarterlyBasis: true, BNOnlySampled: true}},
+		{"en-all", LangEnglish, SchemaFeatures{Options: true, MacroCalendar: true, QuarterlyBasis: true, BNOnlySampled: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			full := GetSchemaPrompt(tc.lang, tc.features)
+			core := GetSchemaPrompt(tc.lang)
+			for _, kw := range []string{"Options", "Macro Calendar", "Quarterly Basis", "BN-only sampled"} {
+				if !strings.Contains(full, kw) {
+					t.Errorf("full prompt should contain %q", kw)
+				}
+				if strings.Contains(core, kw) {
+					t.Errorf("core prompt without features should omit %q", kw)
+				}
+			}
+		})
+	}
+}
+
 // BenchmarkGetSchemaPrompt 性能测试
 func BenchmarkGetSchemaPrompt(b *testing.B) {
 	b.Run("Chinese", func(b *testing.B) {

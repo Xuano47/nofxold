@@ -8,11 +8,11 @@ interface IconProps {
 
 // 本地图标路径映射
 const ICON_PATHS: Record<string, string> = {
-  binance: '/exchange-icons/binance.jpg',
-  okx: '/exchange-icons/okx.svg',
-  bitget: '/exchange-icons/bitget.svg',
-  gate: '/exchange-icons/gate.svg',
-  hyperliquid: '/exchange-icons/hyperliquid.png',
+  binance: '/icons/binance.jpg',
+  okx: '/icons/okx.svg',
+  bitget: '/icons/bitget.svg',
+  gate: '/icons/gate.svg',
+  hyperliquid: '/icons/hyperliquid.svg',
 }
 
 // 通用图标组件
