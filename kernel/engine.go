@@ -736,22 +736,13 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	sb.WriteString("## AI GUIDED (Recommended, you should follow):\n")
 	sb.WriteString(fmt.Sprintf("- Trading Leverage: max %dx\n", maxLeverage))
 	sb.WriteString(fmt.Sprintf("- Min Confidence: ≥%d to open position\n", riskControl.MinConfidence))
-	if minHoldMins > 0 {
-		sb.WriteString(fmt.Sprintf("- Min Hold Compliance: Hold positions for at least %d minutes unless hitting hard stop-loss (≤-3%%) or take-profit (≥+8%%) bypass thresholds\n", minHoldMins))
-	}
-	if cooldownMins > 0 {
-		sb.WriteString("- Cooldown Compliance: Do NOT issue open orders for symbols marked with `[🚨 COOLDOWN]` in Recent Closed Positions\n")
-	}
 	sb.WriteString("- Trade Reflection: Review recent closed positions to evaluate market regime and avoid revenge trading on symbols that recently stopped out\n")
 	sb.WriteString("</AI_Guided>\n\n")
 
 	// Position sizing guidance
 	sb.WriteString("<Position_Sizing_Guidance>\n")
 	sb.WriteString("## Position Sizing Guidance\n")
-	sb.WriteString("Choose `position_size_usd` autonomously within `[Min Position Size, Position Value Limit]`:\n")
-	sb.WriteString(fmt.Sprintf("- Reference limit: With equity %.0f and position-value multiple %.1f, max is %.0f USDT\n",
-		accountEquity, posValueRatio, accountEquity*posValueRatio))
-	sb.WriteString("- **DO NOT** just use available_balance as position_size_usd. Stay within the Position Value Limits!\n")
+	sb.WriteString("- Choose `position_size_usd` autonomously within `[Min Position Size, Position Value Limit]` above; do NOT size from `available_balance` alone\n")
 	sb.WriteString("</Position_Sizing_Guidance>\n")
 	sb.WriteString("</System_Risk_Constraints>\n\n")
 
@@ -801,7 +792,7 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	sb.WriteString(fmt.Sprintf("  {\"symbol\": \"SOLUSDT\", \"action\": \"hold\", \"status_note\": \"%s\"},\n", exampleHoldNote))
 	sb.WriteString(fmt.Sprintf("  {\"symbol\": \"BNBUSDT\", \"action\": \"add_long\", \"position_size_usd\": %.0f, \"stop_loss\": 612, \"status_note\": \"%s\"},\n", exampleAddSize, exampleAddNote))
 	sb.WriteString(fmt.Sprintf("  {\"symbol\": \"AVAXUSDT\", \"action\": \"reduce_short\", \"close_pct\": 0.5, \"stop_loss\": 24.5, \"status_note\": \"%s\"},\n", exampleReduceNote))
-	sb.WriteString(fmt.Sprintf("  {\"symbol\": \"ZECUSDT\", \"action\": \"update_stop_loss\", \"stop_loss\": 792, \"status_note\": \"%s\"}\n", exampleSLNote))
+	sb.WriteString(fmt.Sprintf("  {\"symbol\": \"ZECUSDT\", \"action\": \"update_stop_loss\", \"stop_loss\": 792, \"activation_price\": 820, \"callback_ratio\": 0.01, \"status_note\": \"%s\"}\n", exampleSLNote))
 	sb.WriteString("]\n```\n")
 	sb.WriteString("</decision>\n")
 	sb.WriteString("</Format_Requirements>\n\n")
@@ -2278,8 +2269,8 @@ func validateDecision(d *Decision, accountEquity float64, maxLeverage int, maxPo
 	}
 
 	if d.Action == "update_stop_loss" {
-		if d.StopLoss <= 0 && d.TakeProfit <= 0 {
-			return fmt.Errorf("update_stop_loss requires stop_loss and/or take_profit (absolute prices)")
+		if d.StopLoss <= 0 && d.TakeProfit <= 0 && d.ActivationPrice <= 0 && d.CallbackRatio <= 0 {
+			return fmt.Errorf("update_stop_loss requires stop_loss, take_profit, activation_price and/or callback_ratio")
 		}
 	}
 
