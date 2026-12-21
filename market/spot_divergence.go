@@ -11,14 +11,17 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"bunnytrade/logger"
 )
 
 const (
-	binanceSpotAPIBase      = "https://api.binance.com"
-	spotExchangeInfoTTL     = time.Hour
-	spotDivergenceCacheTTL  = 30 * time.Second
-	spotDeltaNeutralThresh  = 2.0 // |delta_ratio%| < 2.0% treated as neutral (not a divergence)
-	spotDivergenceFetchLim  = 6
+	binanceSpotAPIBase     = "https://api.binance.com"
+	spotExchangeInfoTTL    = time.Hour
+	spotDivergenceCacheTTL = 30 * time.Second
+	spotDeltaNeutralThresh = 2.0 // |delta_ratio%| < 2.0% treated as neutral (not a divergence)
+	spotDivergenceFetchLim = 6
+	maxSpotPerpBasisPct    = 50.0 // |basis| above this signals misaligned units; suppress display
 )
 
 var (
@@ -46,10 +49,40 @@ func resolveBinanceSpotSymbol(perpSymbol string) string {
 	if spotSet[sym] {
 		return sym
 	}
-	if strings.HasPrefix(sym, "1000") && spotSet[sym[4:]] {
-		return sym[4:]
+	prefix, _ := spotMultiplierForPerp(perpSymbol)
+	if prefix != "" {
+		stripped := strings.TrimPrefix(sym, strings.ToUpper(prefix))
+		if stripped != sym && spotSet[stripped] {
+			return stripped
+		}
 	}
 	return ""
+}
+
+func isUpperASCII(b byte) bool {
+	return b >= 'A' && b <= 'Z'
+}
+
+// spotMultiplierForPerp parses the contract-size multiplier encoded in a perp
+// base-asset prefix, checking longer prefixes first. The k rule is
+// intentionally case-sensitive: only a lowercase "k" followed by at least two
+// uppercase letters counts (kPEPE -> 1000x, KNCUSDT -> 1x).
+func spotMultiplierForPerp(perpSymbol string) (spotBasePrefix string, mult float64) {
+	sym := strings.TrimSpace(perpSymbol)
+	switch {
+	case strings.HasPrefix(sym, "1000000"):
+		return "1000000", 1_000_000
+	case strings.HasPrefix(sym, "10000"):
+		return "10000", 10_000
+	case strings.HasPrefix(sym, "1000"):
+		return "1000", 1_000
+	case strings.HasPrefix(sym, "1M"):
+		return "1M", 1_000_000
+	case len(sym) >= 3 && sym[0] == 'k' && isUpperASCII(sym[1]) && isUpperASCII(sym[2]):
+		return "k", 1_000
+	default:
+		return "", 1
+	}
 }
 
 func getCachedBinanceSpotSymbols() map[string]bool {
@@ -173,9 +206,18 @@ func FetchSpotPerpDivergence(symbol string, perpCurrentPrice float64, perpKlines
 		return nil
 	}
 
+	prefix, multiplier := spotMultiplierForPerp(symbol)
+	if prefix != "" {
+		stripped := strings.TrimPrefix(Normalize(symbol), strings.ToUpper(prefix))
+		if stripped != spotSym {
+			multiplier = 1
+		}
+	}
+	cacheKey := Normalize(symbol) + "|" + spotSym
+
 	now := time.Now()
 	spotDivCacheMu.RLock()
-	entry, ok := spotDivCache[spotSym]
+	entry, ok := spotDivCache[cacheKey]
 	spotDivCacheMu.RUnlock()
 	if ok && now.Sub(entry.fetchedAt) < spotDivergenceCacheTTL {
 		if entry.data == nil {
@@ -183,7 +225,17 @@ func FetchSpotPerpDivergence(symbol string, perpCurrentPrice float64, perpKlines
 		}
 		cp := *entry.data
 		if perpCurrentPrice > 0 && cp.SpotPrice > 0 {
-			cp.PerpSpotBasisPct = (perpCurrentPrice - cp.SpotPrice) / cp.SpotPrice * 100
+			scale := cp.SpotMultiplier
+			if scale <= 0 {
+				scale = 1
+			}
+			scaledSpot := cp.SpotPrice * scale
+			cp.PerpSpotBasisPct = (perpCurrentPrice - scaledSpot) / scaledSpot * 100
+			cp.BasisSuppressed = math.Abs(cp.PerpSpotBasisPct) > maxSpotPerpBasisPct
+			if cp.BasisSuppressed {
+				logger.Warnf("Spot vs Perp basis anomaly for %s: %+.2f%% (perp %.8f vs scaled spot %.8f ×%.0f), suppressing basis",
+					cp.SpotSymbol, cp.PerpSpotBasisPct, perpCurrentPrice, cp.SpotPrice, scale)
+			}
 		}
 		return &cp
 	}
@@ -193,17 +245,22 @@ func FetchSpotPerpDivergence(symbol string, perpCurrentPrice float64, perpKlines
 		return nil
 	}
 
-	res := ComputeSpotPerpDivergence(spotSym, perpCurrentPrice, perpKlines1h, spotKlines, now.UnixMilli())
+	res := ComputeSpotPerpDivergence(spotSym, multiplier, perpCurrentPrice, perpKlines1h, spotKlines, now.UnixMilli())
 	spotDivCacheMu.Lock()
-	spotDivCache[spotSym] = spotDivCacheEntry{data: res, fetchedAt: now}
+	spotDivCache[cacheKey] = spotDivCacheEntry{data: res, fetchedAt: now}
 	spotDivCacheMu.Unlock()
 	return res
 }
 
 // ComputeSpotPerpDivergence computes pure spot/perp basis, volume share, and delta alignment.
-func ComputeSpotPerpDivergence(spotSymbol string, perpCurrentPrice float64, perpKlines1h, spotKlines1h []Kline, nowMs int64) *SpotPerpData {
+// spotMultiplier scales the spot price to the perp contract's base unit (e.g. 1000 for 1000PEPEUSDT);
+// volume and delta figures are already USDT notional and are never scaled.
+func ComputeSpotPerpDivergence(spotSymbol string, spotMultiplier, perpCurrentPrice float64, perpKlines1h, spotKlines1h []Kline, nowMs int64) *SpotPerpData {
 	if len(perpKlines1h) == 0 || len(spotKlines1h) == 0 {
 		return nil
+	}
+	if spotMultiplier <= 0 {
+		spotMultiplier = 1
 	}
 
 	spotLatest := spotKlines1h[len(spotKlines1h)-1].Close
@@ -214,7 +271,13 @@ func ComputeSpotPerpDivergence(spotSymbol string, perpCurrentPrice float64, perp
 	if perpPx <= 0 {
 		perpPx = perpKlines1h[len(perpKlines1h)-1].Close
 	}
-	basisPct := (perpPx - spotLatest) / spotLatest * 100
+	scaledSpot := spotLatest * spotMultiplier
+	basisPct := (perpPx - scaledSpot) / scaledSpot * 100
+	basisSuppressed := math.Abs(basisPct) > maxSpotPerpBasisPct
+	if basisSuppressed {
+		logger.Warnf("Spot vs Perp basis anomaly for %s: %+.2f%% (perp %.8f vs scaled spot %.8f ×%.0f), suppressing basis",
+			spotSymbol, basisPct, perpPx, spotLatest, spotMultiplier)
+	}
 
 	closedPerp, _, _ := splitClosedAndForming(perpKlines1h, nowMs)
 	closedSpot, _, _ := splitClosedAndForming(spotKlines1h, nowMs)
@@ -242,7 +305,9 @@ func ComputeSpotPerpDivergence(spotSymbol string, perpCurrentPrice float64, perp
 	out := &SpotPerpData{
 		SpotSymbol:        spotSymbol,
 		SpotPrice:         spotLatest,
+		SpotMultiplier:    spotMultiplier,
 		PerpSpotBasisPct:  basisPct,
+		BasisSuppressed:   basisSuppressed,
 		SpotVol1hUSD:      latestSpot.QuoteVolume,
 		SpotPerpVolRatio1: (latestSpot.QuoteVolume / latestPerp.QuoteVolume) * 100,
 		SpotDelta1hUSDT:   spot1hDelta,
@@ -312,11 +377,18 @@ func FormatSpotPerpPrompt(sp *SpotPerpData) string {
 		return ""
 	}
 	var sb strings.Builder
+	spotLabel := fmt.Sprintf("%s %s", sp.SpotSymbol, formatPriceWithDynamicPrecision(sp.SpotPrice))
+	if sp.SpotMultiplier > 1 {
+		spotLabel = fmt.Sprintf("%s(×%.0f) %s", sp.SpotSymbol, sp.SpotMultiplier, formatPriceWithDynamicPrecision(sp.SpotPrice))
+	}
+	basisPart := ""
+	if !sp.BasisSuppressed {
+		basisPart = fmt.Sprintf("basis: %+.3f%% (spot %s) | ", sp.PerpSpotBasisPct, spotLabel)
+	}
 	sb.WriteString(fmt.Sprintf("Spot vs Perp (%s, closed 1h/4h):\n", sp.SpotSymbol))
 	if sp.Has4h {
-		sb.WriteString(fmt.Sprintf("  basis: %+.3f%% (spot %s) | spot_vol: 1h %s (%.1f%% of perp), 4h %s (%.1f%% of perp)\n",
-			sp.PerpSpotBasisPct,
-			formatPriceWithDynamicPrecision(sp.SpotPrice),
+		sb.WriteString(fmt.Sprintf("  %sspot_vol: 1h %s (%.1f%% of perp), 4h %s (%.1f%% of perp)\n",
+			basisPart,
 			formatUSDCompact(sp.SpotVol1hUSD), sp.SpotPerpVolRatio1,
 			formatUSDCompact(sp.SpotVol4hUSD), sp.SpotPerpVolRatio4))
 		sb.WriteString(fmt.Sprintf("  1h_delta: spot %s (%+.1f%%) vs perp %s (%+.1f%%) [%s] | 4h_delta: spot %s (%+.1f%%) vs perp %s (%+.1f%%) [%s]",
@@ -325,9 +397,8 @@ func FormatSpotPerpPrompt(sp *SpotPerpData) string {
 			FormatCompactUSDT(sp.SpotDelta4hUSDT), sp.SpotDelta4hRatio,
 			FormatCompactUSDT(sp.PerpDelta4hUSDT), sp.PerpDelta4hRatio, sp.Aligned4h))
 	} else {
-		sb.WriteString(fmt.Sprintf("  basis: %+.3f%% (spot %s) | spot_vol_1h: %s (%.1f%% of perp)\n",
-			sp.PerpSpotBasisPct,
-			formatPriceWithDynamicPrecision(sp.SpotPrice),
+		sb.WriteString(fmt.Sprintf("  %sspot_vol_1h: %s (%.1f%% of perp)\n",
+			basisPart,
 			formatUSDCompact(sp.SpotVol1hUSD), sp.SpotPerpVolRatio1))
 		sb.WriteString(fmt.Sprintf("  1h_delta: spot %s (%+.1f%%) vs perp %s (%+.1f%%) [%s]",
 			FormatCompactUSDT(sp.SpotDelta1hUSDT), sp.SpotDelta1hRatio,

@@ -352,6 +352,7 @@ func GetWithTimeframeCountsForExchange(symbol, exchange string, timeframes []str
 }
 
 func getWithTimeframes(symbol, exchange string, timeframes []string, primaryTimeframe string, countFor func(string) int) (*Data, error) {
+	rawSymbol := symbol
 	symbol = Normalize(symbol)
 	exchange = normalizeMarketExchange(exchange)
 
@@ -487,7 +488,7 @@ func getWithTimeframes(symbol, exchange string, timeframes []string, primaryTime
 		auxWG.Add(1)
 		go func() {
 			defer auxWG.Done()
-			spotPerp = FetchSpotPerpDivergence(symbol, currentPrice, klines1h)
+			spotPerp = FetchSpotPerpDivergence(rawSymbol, currentPrice, klines1h)
 		}()
 	}
 	auxWG.Wait()
@@ -1153,6 +1154,15 @@ func getFundingRateWithExchange(symbol, exchange string) (float64, *FundingStats
 		rate, nextFundingMs, err = fetchCurrentFundingRate(symbol)
 		if err == nil {
 			stats = fetchFundingHistory(symbol, rate, nextFundingMs)
+			if stats == nil {
+				stats = &FundingStats{NextFundingMs: nextFundingMs}
+			}
+			stats.FundingIntervalHours = 8
+			if intervals := getBinanceFundingIntervalMap(); intervals != nil {
+				if h, ok := intervals[Normalize(symbol)]; ok && h > 0 {
+					stats.FundingIntervalHours = h
+				}
+			}
 		}
 	}
 	if err != nil {
@@ -1290,7 +1300,11 @@ func FormatOIPromptLine(oi *OIData) string {
 
 // FormatFundingPromptLine renders the funding rate and its history facts.
 func FormatFundingPromptLine(rate float64, stats *FundingStats) string {
-	line := fmt.Sprintf("Funding: %.5f%%/8h", rate*100)
+	intervalHours := 8
+	if stats != nil && stats.FundingIntervalHours > 0 {
+		intervalHours = stats.FundingIntervalHours
+	}
+	line := fmt.Sprintf("Funding: %.5f%%/%dh", rate*100, intervalHours)
 
 	parts := make([]string, 0, 4)
 	if stats != nil {

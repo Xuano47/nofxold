@@ -80,7 +80,9 @@ type RVTermStructure struct {
 type SpotPerpData struct {
 	SpotSymbol        string  `json:"spot_symbol"`
 	SpotPrice         float64 `json:"spot_price"`
+	SpotMultiplier    float64 `json:"spot_multiplier,omitempty"`
 	PerpSpotBasisPct  float64 `json:"perp_spot_basis_pct"`
+	BasisSuppressed   bool    `json:"basis_suppressed,omitempty"`
 	SpotVol1hUSD      float64 `json:"spot_vol_1h_usd"`
 	SpotVol4hUSD      float64 `json:"spot_vol_4h_usd,omitempty"`
 	SpotPerpVolRatio1 float64 `json:"spot_perp_vol_ratio_1h_pct"`
@@ -172,12 +174,13 @@ type OIData struct {
 
 // FundingStats history-derived funding facts, nil when unavailable.
 type FundingStats struct {
-	Avg7d         float64 // mean of the last 7 days of settlements
-	Pct7d         float64 // 0-100 percentile of the current rate within 7 days
-	Pct30d        float64 // 0-100 percentile of the current rate within 30 days
-	NextFundingMs int64   // next settlement time (unix ms, 0 = unknown)
-	Samples7d     int
-	Samples30d    int
+	Avg7d                float64 // mean of the last 7 days of settlements
+	Pct7d                float64 // 0-100 percentile of the current rate within 7 days
+	Pct30d               float64 // 0-100 percentile of the current rate within 30 days
+	NextFundingMs        int64   // next settlement time (unix ms, 0 = unknown)
+	FundingIntervalHours int     // settlement interval in hours (1/4/8; 0 treated as 8)
+	Samples7d            int
+	Samples30d           int
 }
 
 // OrderFlowData order flow statistics derived from K-line taker volumes.

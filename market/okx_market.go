@@ -184,8 +184,9 @@ func getOKXFundingRate(symbol string) (float64, *FundingStats, error) {
 		return 0, nil, err
 	}
 	var currentRows []struct {
-		FundingRate string `json:"fundingRate"`
-		FundingTime string `json:"fundingTime"`
+		FundingRate     string `json:"fundingRate"`
+		FundingTime     string `json:"fundingTime"`
+		NextFundingTime string `json:"nextFundingTime"`
 	}
 	if err := json.Unmarshal(raw, &currentRows); err != nil || len(currentRows) == 0 {
 		return 0, nil, fmt.Errorf("okx funding-rate empty for %s", instID)
@@ -193,16 +194,25 @@ func getOKXFundingRate(symbol string) (float64, *FundingStats, error) {
 	rate, _ := strconv.ParseFloat(currentRows[0].FundingRate, 64)
 	nextFundingMs, _ := strconv.ParseInt(currentRows[0].FundingTime, 10, 64)
 
+	intervalHours := 8
+	ft, e1 := strconv.ParseInt(currentRows[0].FundingTime, 10, 64)
+	nft, e2 := strconv.ParseInt(currentRows[0].NextFundingTime, 10, 64)
+	if e1 == nil && e2 == nil && nft > ft {
+		if h := int((nft - ft + 1_800_000) / 3_600_000); h > 0 && h <= 24 {
+			intervalHours = h
+		}
+	}
+
 	histRaw, err := okxDoGET(fmt.Sprintf("/api/v5/public/funding-rate-history?instId=%s&limit=%d", instID, fundingHistoryLimit))
 	if err != nil {
 		logger.Debugf("okx funding history fetch skipped for %s: %v", instID, err)
-		return rate, &FundingStats{NextFundingMs: nextFundingMs}, nil
+		return rate, &FundingStats{NextFundingMs: nextFundingMs, FundingIntervalHours: intervalHours}, nil
 	}
 	var histRows []struct {
 		FundingRate string `json:"fundingRate"`
 	}
 	if err := json.Unmarshal(histRaw, &histRows); err != nil {
-		return rate, &FundingStats{NextFundingMs: nextFundingMs}, nil
+		return rate, &FundingStats{NextFundingMs: nextFundingMs, FundingIntervalHours: intervalHours}, nil
 	}
 
 	// OKX returns newest first; reverse to ascending order before slicing 7d/30d.
@@ -212,7 +222,9 @@ func getOKXFundingRate(symbol string) (float64, *FundingStats, error) {
 			rates = append(rates, v)
 		}
 	}
-	return rate, buildFundingStats(rates, rate, nextFundingMs), nil
+	stats := buildFundingStats(rates, rate, nextFundingMs)
+	stats.FundingIntervalHours = intervalHours
+	return rate, stats, nil
 }
 
 func getOKXOpenInterestData(symbol string) (*OIData, error) {
