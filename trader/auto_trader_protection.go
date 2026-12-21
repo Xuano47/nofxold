@@ -193,7 +193,15 @@ func getFreshPositions(tr Trader) ([]map[string]interface{}, error) {
 const (
 	// Hard-coded buffer so the breakeven stop sits slightly on the profitable
 	// side of entry (covers fees); intentionally not user-configurable.
-	breakevenBufferPct   = 0.0015
+	breakevenBufferPct = 0.0015
+	// Minimum raw gap between trigger price and breakeven stop as a fraction
+	// of entry. The trigger itself stays in Go (polling), but the breakeven
+	// stop is exchange-rounded to a tick and must survive tick rounding plus
+	// the bid/ask spread at trigger time. If the planned distance cannot clear
+	// this pad the guard is not armed; the original hard stop remains in place
+	// (fail-safe). Stand-in for an explicit tickSize feed, which the trader
+	// layer does not expose.
+	breakevenMinGapPct   = 0.0005
 	breakevenPollPeriod  = 4 * time.Second
 	breakevenMaxAttempts = 3
 )
@@ -215,8 +223,10 @@ func breakevenGuardKey(symbol, side string) string {
 }
 
 // computeBreakevenLevels derives the trigger price and the breakeven stop
-// price from entry and the trigger distance, enforcing the anti-inversion rule:
-// the trigger must sit strictly beyond the breakeven stop on the favorable side.
+// price from entry and the trigger distance, enforcing the anti-inversion
+// rule with a minimum separation pad: the trigger must sit at least
+// breakevenMinGapPct*entry beyond the breakeven stop on the favorable side,
+// so exchange tick rounding / spread cannot collapse the two onto one tick.
 func computeBreakevenLevels(side string, entryPrice, triggerDist float64) (triggerPrice, breakevenPrice float64, err error) {
 	if entryPrice <= 0 {
 		return 0, 0, fmt.Errorf("entry price must be positive")
@@ -224,20 +234,24 @@ func computeBreakevenLevels(side string, entryPrice, triggerDist float64) (trigg
 	if triggerDist <= 0 {
 		return 0, 0, fmt.Errorf("trigger distance must be positive")
 	}
+	minGap := entryPrice * breakevenMinGapPct
 	if strings.EqualFold(side, "short") {
 		triggerPrice = entryPrice - triggerDist
 		breakevenPrice = entryPrice * (1 - breakevenBufferPct)
-		if triggerPrice >= breakevenPrice || triggerPrice <= 0 {
-			return 0, 0, fmt.Errorf("trigger %.8f is not below breakeven %.8f (inverted: R/ATR distance %.8f is smaller than the %.2f%% buffer)",
-				triggerPrice, breakevenPrice, triggerDist, breakevenBufferPct*100)
+		if triggerPrice <= 0 {
+			return 0, 0, fmt.Errorf("trigger price %.8f must be positive", triggerPrice)
+		}
+		if gap := breakevenPrice - triggerPrice; gap < minGap {
+			return 0, 0, fmt.Errorf("trigger %.8f is too close to breakeven %.8f (gap %.8f < minimum %.8f: R/ATR distance %.8f vs %.2f%% buffer + %.2f%% safety pad)",
+				triggerPrice, breakevenPrice, gap, minGap, triggerDist, breakevenBufferPct*100, breakevenMinGapPct*100)
 		}
 		return triggerPrice, breakevenPrice, nil
 	}
 	triggerPrice = entryPrice + triggerDist
 	breakevenPrice = entryPrice * (1 + breakevenBufferPct)
-	if triggerPrice <= breakevenPrice {
-		return 0, 0, fmt.Errorf("trigger %.8f is not above breakeven %.8f (inverted: R/ATR distance %.8f is smaller than the %.2f%% buffer)",
-			triggerPrice, breakevenPrice, triggerDist, breakevenBufferPct*100)
+	if gap := triggerPrice - breakevenPrice; gap < minGap {
+		return 0, 0, fmt.Errorf("trigger %.8f is too close to breakeven %.8f (gap %.8f < minimum %.8f: R/ATR distance %.8f vs %.2f%% buffer + %.2f%% safety pad)",
+			triggerPrice, breakevenPrice, gap, minGap, triggerDist, breakevenBufferPct*100, breakevenMinGapPct*100)
 	}
 	return triggerPrice, breakevenPrice, nil
 }
@@ -523,11 +537,16 @@ func (at *AutoTrader) cleanupResidualOrdersOnClose(g *breakevenGuard, activeSymb
 		logger.Warnf("  ⚠ [%s] Failed to clean residual stop orders for %s: %v", at.name, g.Symbol, err)
 	}
 	if at.trader.SupportsTrailingStop() {
-		if err := at.trader.CancelTrailingStop(g.Symbol, "LONG"); err != nil {
-			logger.Warnf("  ⚠ [%s] Failed to clean residual LONG trailing order for %s: %v", at.name, g.Symbol, err)
-		}
-		if err := at.trader.CancelTrailingStop(g.Symbol, "SHORT"); err != nil {
-			logger.Warnf("  ⚠ [%s] Failed to clean residual SHORT trailing order for %s: %v", at.name, g.Symbol, err)
+		// Sweep every side alias: hedge mode stores LONG/SHORT, while one-way
+		// (net/BOTH) mode orders normalize to BOTH or NET (e.g. Bitget) and a
+		// LONG/SHORT-only query filters them out and leaks the order. BOTH is a
+		// wildcard in the exchange GetTrailingStop adapters; each call cancels
+		// the first match, so in hedge mode the remaining explicit-side calls
+		// clean the other leg.
+		for _, posSide := range []string{"BOTH", "LONG", "SHORT"} {
+			if err := at.trader.CancelTrailingStop(g.Symbol, posSide); err != nil {
+				logger.Warnf("  ⚠ [%s] Failed to clean residual %s trailing order for %s: %v", at.name, posSide, g.Symbol, err)
+			}
 		}
 	}
 }

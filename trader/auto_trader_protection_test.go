@@ -136,6 +136,30 @@ func TestComputeBreakevenLevels(t *testing.T) {
 	if _, _, err := computeBreakevenLevels("short", 100, 0.1); err == nil {
 		t.Error("expected inverted short levels to be rejected")
 	}
+
+	// Inside the extra 0.05% safety pad: raw gap exists but is too small to
+	// survive tick rounding / spread, so the guard must refuse to arm.
+	if _, _, err := computeBreakevenLevels("long", 100, 0.16); err == nil {
+		t.Error("expected long levels inside safety pad (dist 0.16%) to be rejected")
+	}
+	if _, _, err := computeBreakevenLevels("long", 100, 0.19); err == nil {
+		t.Error("expected long levels inside safety pad (dist 0.19%) to be rejected")
+	}
+	if _, _, err := computeBreakevenLevels("short", 100, 0.16); err == nil {
+		t.Error("expected short levels inside safety pad (dist 0.16%) to be rejected")
+	}
+
+	// Beyond the pad: accepted on both sides.
+	if trigger, be, err := computeBreakevenLevels("long", 100, 0.25); err != nil {
+		t.Errorf("long dist 0.25%% should pass, got %v", err)
+	} else if trigger != 100.25 || math.Abs(be-100.15) > 1e-9 {
+		t.Errorf("long tight-but-valid levels = (%.4f, %.4f), want (100.25, 100.15)", trigger, be)
+	}
+	if trigger, be, err := computeBreakevenLevels("short", 100, 0.25); err != nil {
+		t.Errorf("short dist 0.25%% should pass, got %v", err)
+	} else if trigger != 99.75 || math.Abs(be-99.85) > 1e-9 {
+		t.Errorf("short tight-but-valid levels = (%.4f, %.4f), want (99.75, 99.85)", trigger, be)
+	}
 }
 
 func TestFindProtectionPricesIgnoresTrailingStop(t *testing.T) {
