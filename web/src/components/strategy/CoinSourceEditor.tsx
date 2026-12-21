@@ -499,7 +499,7 @@ export function CoinSourceEditor({
               <button
                 type="button"
                 onClick={handleAddCoin}
-                className="px-4 py-2 rounded-md flex items-center gap-2 text-sm font-medium transition-colors bg-[#111827] text-white hover:bg-[#111827]"
+                className="px-4 py-2 rounded-md flex items-center gap-2 text-sm font-medium transition-colors bg-[#E2E8F0] text-[#0F172A] border border-[#CBD5E1] hover:bg-[#CBD5E1]"
               >
                 <Plus className="w-4 h-4" />
                 {pickLang(language, {
@@ -572,7 +572,7 @@ export function CoinSourceEditor({
             <button
               type="button"
               onClick={handleAddExcludedCoin}
-              className="px-4 py-2 rounded-lg flex items-center gap-2 transition-colors text-sm bg-nofx-danger text-white hover:bg-red-600"
+              className="px-4 py-2 rounded-lg flex items-center gap-2 transition-colors text-sm font-medium bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA] hover:bg-[#FEE2E2]"
             >
               <Ban className="w-4 h-4" />
               {pickLang(language, {

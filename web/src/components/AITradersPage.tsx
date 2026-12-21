@@ -789,7 +789,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                   ? t('configureModelsAndExchangesFirst', language)
                   : undefined
               }
-              className="px-4 py-2 rounded-md text-[13px] font-medium bg-[#111827] text-white hover:bg-[#111827] disabled:opacity-40 disabled:cursor-not-allowed transition-colors inline-flex items-center gap-1.5"
+              className="px-4 py-2 rounded-md text-[13px] font-medium bg-[#E2E8F0] text-[#0F172A] border border-[#CBD5E1] hover:bg-[#CBD5E1] disabled:opacity-40 disabled:cursor-not-allowed transition-colors inline-flex items-center gap-1.5"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{t('createTrader', language)}</span>
