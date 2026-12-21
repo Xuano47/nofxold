@@ -11,17 +11,24 @@ html {
 }
 
 :root {
-  /* Bunny Trade Swiss Minimalist Light Financial System */
+  /* Bunny Trade Swiss Minimalist Light Financial System
+     Monochrome ink-on-paper: warm off-white ground, ink black action color. */
   --nofx-gold: #111111;
   --nofx-bg: #F7F7F5;
   --nofx-accent: #262626;
   --nofx-glass: #FFFFFF;
   --nofx-border: #E5E5E2;
+  --brand-black: #111111;
+
+  /* Action / interaction tokens */
+  --action-primary: #111111;
+  --action-primary-hover: #000000;
+  --action-primary-dim: rgba(17, 17, 17, 0.06);
+  --focus-ring: rgba(17, 17, 17, 0.12);
 
   /* Subtle Clean Shadows */
   --glow-primary: 0 1px 2px rgba(0, 0, 0, 0.04);
   --glow-accent: 0 1px 2px rgba(17, 17, 17, 0.08);
-  --glow-text: none;
 
   --background: #F7F7F5;
   --header-bg: rgba(255, 255, 255, 0.96);
@@ -40,23 +47,18 @@ html {
   --text-tertiary: #737373;
   --text-disabled: #A3A3A0;
 
-  /* Trading Colors */
-  --binance-green: #15803D;
-  --binance-green-bg: rgba(21, 128, 61, 0.08);
-  --binance-green-border: rgba(21, 128, 61, 0.25);
-  --binance-red: #B91C1C;
-  --binance-red-bg: rgba(185, 28, 28, 0.08);
-  --binance-red-border: rgba(185, 28, 28, 0.25);
-  --binance-yellow: #111111;
-  --binance-yellow-light: #262626;
-  --binance-yellow-dark: #000000;
-  --binance-yellow-glow: rgba(17, 17, 17, 0.12);
+  /* Semantic trading colors — kept muted, never used as UI chrome */
+  --trade-profit: #15803D;
+  --trade-profit-bg: rgba(21, 128, 61, 0.08);
+  --trade-profit-border: rgba(21, 128, 61, 0.25);
+  --trade-loss: #B91C1C;
+  --trade-loss-bg: rgba(185, 28, 28, 0.08);
+  --trade-loss-border: rgba(185, 28, 28, 0.25);
 
   /* Shadows */
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
   --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
   --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.04);
-  --shadow-glow: 0 0 15px rgba(37, 99, 235, 0.1);
 
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.6;
@@ -70,32 +72,11 @@ html {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* CRT & Tech Effects - Disabled for Clean Financial Look */
-.crt-overlay {
-  display: none !important;
-}
-
 .tech-border {
   position: relative;
   background: #FFFFFF;
   border: 1px solid var(--panel-border);
   border-radius: 8px;
-}
-
-.bg-vignette {
-  display: none !important;
-}
-
-.text-glow {
-  text-shadow: none !important;
-}
-
-.text-glow-accent {
-  text-shadow: none !important;
-}
-
-.border-glow {
-  box-shadow: var(--shadow-sm);
 }
 
 body {
@@ -107,7 +88,7 @@ body {
   color: var(--foreground);
 }
 
-/* Premium Selection Styles */
+/* Selection */
 ::selection {
   background: rgba(17, 17, 17, 0.14);
   color: #111111;
@@ -118,7 +99,7 @@ body {
   margin: 0 auto;
 }
 
-/* Scrollbar - Binance style */
+/* Scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -135,7 +116,7 @@ body {
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--nofx-gold);
+  background: var(--action-primary);
 }
 
 /* Animations */
@@ -172,20 +153,6 @@ body {
   to {
     opacity: 1;
     transform: scale(1);
-  }
-}
-
-@keyframes pulse-glow {
-
-  0%,
-  100% {
-    opacity: 1;
-    box-shadow: 0 0 8px currentColor;
-  }
-
-  50% {
-    opacity: 0.7;
-    box-shadow: 0 0 16px currentColor;
   }
 }
 
@@ -238,19 +205,15 @@ body {
   animation: scaleIn 0.3s ease-out;
 }
 
-.pulse-glow {
-  animation: pulse-glow 2s ease-in-out infinite;
-}
-
-/* Glass effect - Binance header style */
+/* Header bar */
 .header-bar {
   background: var(--header-bg);
   border-bottom: 1px solid var(--glass-border);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
-/* Sonner (toast) - Binance theme overrides */
+/* Sonner (toast) overrides */
 .sonner-toaster {
   z-index: 9999;
 }
@@ -275,7 +238,7 @@ body {
   color: #525252 !important;
 }
 
-/* Success / Error / Warning tint — uniform light minimal style without heavy left border */
+/* Success / Error / Warning tint — uniform light minimal style */
 .nofx-toast[data-type='success'],
 .nofx-toast[data-type='warning'],
 .nofx-toast[data-type='info'] {
@@ -319,31 +282,20 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Button styles - Binance */
+/* Buttons */
 button {
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   font-weight: 600;
 }
 
 button:hover:not(:disabled) {
-  filter: brightness(1.1);
-  filter: brightness(1.1);
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 2px 6px rgba(17, 17, 17, 0.08);
 }
 
 button:active:not(:disabled) {
   transform: scale(0.98) translateY(0);
   box-shadow: none;
-}
-
-/* Soft Glow for Primary Buttons (Yellow) */
-.btn-primary-glow {
-  box-shadow: 0 0 15px rgba(252, 213, 53, 0.15);
-}
-
-.btn-primary-glow:hover {
-  box-shadow: 0 0 20px rgba(252, 213, 53, 0.3);
 }
 
 button:disabled {
@@ -353,37 +305,40 @@ button:disabled {
 
 /* Button Variants */
 .btn-success {
-  background: rgba(14, 203, 129, 0.1);
-  color: #0ECB81;
-  border: 1px solid rgba(14, 203, 129, 0.3);
+  background: var(--trade-profit-bg);
+  color: var(--trade-profit);
+  border: 1px solid var(--trade-profit-border);
 }
 
 .btn-success:hover:not(:disabled) {
-  background: rgba(14, 203, 129, 0.2);
-  box-shadow: 0 0 15px rgba(14, 203, 129, 0.2);
+  background: rgba(21, 128, 61, 0.14);
 }
 
 .btn-danger {
-  background: rgba(246, 70, 93, 0.1);
-  color: #F6465D;
-  border: 1px solid rgba(246, 70, 93, 0.3);
+  background: var(--trade-loss-bg);
+  color: var(--trade-loss);
+  border: 1px solid var(--trade-loss-border);
 }
 
 .btn-danger:hover:not(:disabled) {
-  background: rgba(246, 70, 93, 0.2);
-  box-shadow: 0 0 15px rgba(246, 70, 93, 0.2);
+  background: rgba(185, 28, 28, 0.14);
 }
 
 .btn-outline {
   background: #FFFFFF;
-  color: #475569;
+  color: var(--action-primary);
   border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  padding: 0.5rem 1rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-weight: 600;
 }
 
 .btn-outline:hover:not(:disabled) {
-  border-color: #2563EB;
-  color: #2563EB;
-  background: #EFF6FF;
+  border-color: var(--action-primary);
+  color: var(--action-primary);
+  background: var(--panel-bg-hover);
 }
 
 /* Glass Effect Utility - Clean Financial White Card */
@@ -419,8 +374,8 @@ textarea {
 input:focus,
 select:focus,
 textarea:focus {
-  border-color: var(--binance-yellow);
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+  border-color: var(--action-primary);
+  box-shadow: 0 0 0 3px var(--focus-ring);
   outline: none;
   background-color: var(--panel-bg-hover);
 }
@@ -449,17 +404,17 @@ textarea::placeholder {
 }
 
 .premium-input:hover {
-  border-color: #CBD5E1;
+  border-color: var(--panel-border-hover);
   background: #FFFFFF;
 }
 
 .premium-input:focus {
-  border-color: var(--binance-yellow);
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+  border-color: var(--action-primary);
+  box-shadow: 0 0 0 3px var(--focus-ring);
   background: #FFFFFF;
 }
 
-/* Binance Card - Financial Polish */
+/* Card - Financial Polish */
 .binance-card {
   background: #FFFFFF;
   backdrop-filter: none;
@@ -469,6 +424,19 @@ textarea::placeholder {
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   box-shadow: var(--shadow-sm);
   overflow: hidden;
+}
+
+.binance-card:hover {
+  border-color: var(--panel-border-hover);
+  box-shadow: var(--shadow-md);
+  background: #FFFFFF;
+}
+
+.binance-card-no-hover {
+  background: #FFFFFF;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  box-shadow: var(--shadow-sm);
 }
 
 .dev-toast-controller {
@@ -543,13 +511,13 @@ textarea::placeholder {
 }
 
 .dev-toast-controller__actions button:first-child {
-  background: rgba(240, 185, 11, 0.15);
-  color: var(--binance-yellow);
-  border: 1px solid rgba(240, 185, 11, 0.4);
+  background: var(--action-primary-dim);
+  color: var(--action-primary);
+  border: 1px solid var(--panel-border);
 }
 
 .dev-toast-controller__actions button:last-child {
-  background: rgba(132, 142, 156, 0.15);
+  background: var(--panel-bg-hover);
   color: var(--text-secondary);
   border: 1px solid var(--panel-border);
 }
@@ -561,8 +529,9 @@ textarea::placeholder {
 .dev-custom-toast {
   padding: 12px 18px;
   border-radius: 12px;
-  background: linear-gradient(135deg, #f0b90b, #df8c0c);
-  color: #0a0a0a;
+  background: #FFFFFF;
+  border: 1px solid var(--panel-border);
+  color: var(--text-primary);
   font-weight: 600;
 }
 
@@ -574,67 +543,35 @@ textarea::placeholder {
 .dev-custom-body {
   margin: 0;
   font-size: 0.85rem;
-  opacity: 0.8;
-}
-
-.binance-card:hover {
-  border-color: #CBD5E1;
-  box-shadow: var(--shadow-md);
-  transform: translateY(-1px);
-  background: #FFFFFF;
-}
-
-.binance-card-no-hover {
-  background: #FFFFFF;
-  border: 1px solid var(--panel-border);
-  border-radius: 8px;
-  box-shadow: var(--shadow-sm);
-}
-
-/* Binance gradient backgrounds */
-.binance-gradient {
-  background: linear-gradient(135deg,
-      var(--binance-yellow) 0%,
-      var(--binance-yellow-light) 100%);
-}
-
-.binance-gradient-subtle {
-  background: linear-gradient(135deg,
-      rgba(37, 99, 235, 0.08) 0%,
-      rgba(59, 130, 246, 0.03) 100%);
-  border: 1px solid rgba(37, 99, 235, 0.15);
-}
-
-.binance-glow {
-  box-shadow: 0 0 20px var(--binance-yellow-glow);
+  color: var(--text-secondary);
 }
 
 /* Status colors */
 .text-profit {
-  color: var(--binance-green);
+  color: var(--trade-profit);
   font-weight: 700;
 }
 
 .text-loss {
-  color: var(--binance-red);
+  color: var(--trade-loss);
   font-weight: 700;
 }
 
 .bg-profit {
-  background-color: var(--binance-green-bg);
-  color: var(--binance-green);
-  border: 1px solid var(--binance-green-border);
+  background-color: var(--trade-profit-bg);
+  color: var(--trade-profit);
+  border: 1px solid var(--trade-profit-border);
 }
 
 .bg-loss {
-  background-color: var(--binance-red-bg);
-  color: var(--binance-red);
-  border: 1px solid var(--binance-red-border);
+  background-color: var(--trade-loss-bg);
+  color: var(--trade-loss);
+  border: 1px solid var(--trade-loss-border);
 }
 
 /* Skeleton loading */
 .skeleton {
-  background: #E2E8F0;
+  background: #E5E5E2;
   background-image: linear-gradient(90deg,
       transparent,
       rgba(255, 255, 255, 0.6),
@@ -646,7 +583,7 @@ textarea::placeholder {
 
 /* Financial button variants */
 .btn-binance {
-  background: var(--binance-yellow);
+  background: var(--action-primary);
   color: #FFFFFF;
   font-weight: 600;
   border: none;
@@ -658,33 +595,15 @@ textarea::placeholder {
 }
 
 .btn-binance:hover {
-  background: var(--binance-yellow-dark);
+  background: var(--action-primary-hover);
   box-shadow: var(--shadow-sm);
-  transform: translateY(-1px);
 }
 
 .btn-binance:active {
-  background: var(--binance-yellow-dark);
-  transform: translateY(0);
+  background: var(--action-primary-hover);
 }
 
-.btn-outline {
-  background: transparent;
-  color: var(--binance-yellow);
-  border: 1px solid var(--binance-yellow);
-  border-radius: 6px;
-  padding: 0.5rem 1rem;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  font-weight: 600;
-}
-
-.btn-outline:hover {
-  background: rgba(37, 99, 235, 0.08);
-  border-color: var(--binance-yellow-dark);
-}
-
-/* Table styles - Binance */
+/* Table styles */
 table {
   width: 100%;
   border-collapse: collapse;
@@ -697,7 +616,7 @@ th {
   text-transform: uppercase;
   letter-spacing: 0.05em;
   padding: 0.75rem 0.5rem;
-  background-color: #F8FAFC;
+  background-color: #FAFAF9;
 }
 
 td {
@@ -715,7 +634,7 @@ tr:last-child {
 }
 
 tr:hover {
-  background: rgba(241, 245, 249, 0.8);
+  background: var(--panel-bg-hover);
 }
 
 /* Badge/Chip styles */
@@ -731,30 +650,30 @@ tr:hover {
 }
 
 .badge-yellow {
-  background: rgba(37, 99, 235, 0.08);
-  border-color: rgba(37, 99, 235, 0.25);
-  color: var(--binance-yellow);
+  background: var(--action-primary-dim);
+  border-color: rgba(17, 17, 17, 0.15);
+  color: var(--action-primary);
 }
 
 .badge-green {
-  background: var(--binance-green-bg);
-  border-color: var(--binance-green-border);
-  color: var(--binance-green);
+  background: var(--trade-profit-bg);
+  border-color: var(--trade-profit-border);
+  color: var(--trade-profit);
 }
 
 .badge-red {
-  background: var(--binance-red-bg);
-  border-color: var(--binance-red-border);
-  color: var(--binance-red);
+  background: var(--trade-loss-bg);
+  border-color: var(--trade-loss-border);
+  color: var(--trade-loss);
 }
 
 /* Number formatting */
 .number-up {
-  color: var(--binance-green);
+  color: var(--trade-profit);
 }
 
 .number-down {
-  color: var(--binance-red);
+  color: var(--trade-loss);
 }
 
 /* Scrollbar Hiding for sleek horizontal scrolls */
@@ -799,7 +718,7 @@ tr:hover {
 
 .spinner {
   border: 2px solid var(--panel-border);
-  border-top-color: var(--binance-yellow);
+  border-top-color: var(--action-primary);
   border-radius: 50%;
   width: 20px;
   height: 20px;
@@ -818,26 +737,9 @@ tr:hover {
   box-shadow: var(--shadow-sm);
 }
 
-.stat-card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: var(--binance-yellow);
-  opacity: 0;
-  transition: opacity 0.2s ease;
-}
-
-.stat-card:hover::before {
-  opacity: 1;
-}
-
 .stat-card:hover {
-  border-color: #CBD5E1;
+  border-color: var(--panel-border-hover);
   box-shadow: var(--shadow-md);
-  transform: translateY(-1px);
 }
 
 /* Chart container */
@@ -858,57 +760,4 @@ tr:hover {
   .stat-card {
     padding: 1rem;
   }
-}
-
-/* Holographic Character Effects - Premium Polish */
-@keyframes holo-shift {
-  0% {
-    background-position: 0% 50%;
-    filter: hue-rotate(0deg) contrast(1);
-  }
-
-  50% {
-    background-position: 100% 50%;
-    filter: hue-rotate(15deg) contrast(1.1);
-  }
-
-  100% {
-    background-position: 0% 50%;
-    filter: hue-rotate(0deg) contrast(1);
-  }
-}
-
-@keyframes holo-flicker {
-
-  0%,
-  100% {
-    opacity: 0.7;
-  }
-
-  5% {
-    opacity: 0.8;
-  }
-
-  10% {
-    opacity: 0.7;
-  }
-}
-
-.animate-holo {
-  background-size: 200% 200%;
-  animation: holo-shift 8s ease infinite, holo-flicker 4s infinite;
-}
-
-/* Holographic overlay effect */
-.holo-overlay {
-  /* Complex gradient + noise for texture */
-  background:
-    url('https://grainy-gradients.vercel.app/noise.svg'),
-    conic-gradient(from 0deg at 50% 50%,
-      rgba(240, 185, 11, 0.1) 0deg,
-      rgba(0, 240, 255, 0.1) 120deg,
-      rgba(240, 185, 11, 0.1) 240deg,
-      rgba(240, 185, 11, 0.1) 360deg);
-  mix-blend-mode: overlay;
-  background-blend-mode: overlay, normal;
 }
