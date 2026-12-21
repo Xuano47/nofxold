@@ -79,7 +79,7 @@ func TestStrategyEngine_BTCBenchmarkToggle(t *testing.T) {
 		t.Errorf("Expected BTC benchmark when enabled, got:\n%s", promptEnabled)
 	}
 
-	// 4. Prefers 4h MACD/RSI when 4h TimeframeData is available
+	// 4. Uses 4h EMA20 for the BTC benchmark when 4h data is available, without MACD/RSI
 	btcData.TimeframeData = map[string]*market.TimeframeSeriesData{
 		"4h": {
 			Timeframe:   "4h",
@@ -92,10 +92,14 @@ func TestStrategyEngine_BTCBenchmarkToggle(t *testing.T) {
 	for _, want := range []string{
 		"BTC Benchmark: 90000.00 (24h: +2.40%, 1h: +0.50%, 4h: +1.20%)",
 		"EMA20 (4h): 88500.00 (+1.69%, slope↑)",
-		"MACD (4h): 222.5000 (expanding↑) | RSI (4h): 58.25",
 	} {
 		if !strings.Contains(prompt4h, want) {
 			t.Errorf("Expected %q in BTC benchmark, got:\n%s", want, prompt4h)
+		}
+	}
+	for _, forbidden := range []string{"MACD (4h)", "RSI (4h)"} {
+		if strings.Contains(prompt4h, forbidden) {
+			t.Errorf("BTC benchmark must not contain lagging %q, got:\n%s", forbidden, prompt4h)
 		}
 	}
 }
@@ -436,9 +440,14 @@ func TestBuildMarketSnapshot_IndicatorGating(t *testing.T) {
 	cfgOn.Indicators.EnableBOLL = true
 
 	outOn := NewStrategyEngine(&cfgOn).BuildMarketSnapshot(ctx)
-	for _, required := range []string{"MACD (4h): 222.5000", "RSI (4h): 58.25", "MACD (last 2):", "RSI7 (last 2):", "RSI14 (last 2):", "BOLL (current):"} {
+	for _, required := range []string{"MACD (last 2):", "RSI7 (last 2):", "RSI14 (last 2):", "BOLL (current):"} {
 		if !strings.Contains(outOn, required) {
 			t.Errorf("Expected %q when MACD/RSI/BOLL enabled, got:\n%s", required, outOn)
+		}
+	}
+	for _, forbidden := range []string{"MACD (4h)", "RSI (4h)"} {
+		if strings.Contains(outOn, forbidden) {
+			t.Errorf("BTC benchmark must not contain lagging %q, got:\n%s", forbidden, outOn)
 		}
 	}
 

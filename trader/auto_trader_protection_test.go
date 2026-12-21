@@ -235,3 +235,57 @@ func TestFindProtectionPricesIgnoresTrailingStop(t *testing.T) {
 		t.Errorf("stop loss = %.4f, want 90000 (trailing must be ignored)", sl)
 	}
 }
+
+func TestClassifyStopLossUpdate(t *testing.T) {
+	tests := []struct {
+		name        string
+		side        string
+		currentSL   float64
+		requestedSL float64
+		want        stopLossUpdateKind
+	}{
+		{"long tighter move allowed", "long", 100, 105, stopLossUpdateTighten},
+		{"long looser move silently skipped", "long", 100, 95, stopLossUpdateSkipLooser},
+		{"long equal is no-op", "long", 100, 100, stopLossUpdateUnchanged},
+		{"short tighter move allowed", "short", 100, 95, stopLossUpdateTighten},
+		{"short looser move silently skipped", "short", 100, 105, stopLossUpdateSkipLooser},
+		{"short equal is no-op", "short", 100, 100, stopLossUpdateUnchanged},
+		{"long with no live stop places requested", "long", 0, 95, stopLossUpdatePlace},
+		{"short with no live stop places requested", "short", 0, 105, stopLossUpdatePlace},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := classifyStopLossUpdate(tt.side, tt.currentSL, tt.requestedSL); got != tt.want {
+				t.Errorf("classifyStopLossUpdate() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestResolveReanchorStopLoss(t *testing.T) {
+	tests := []struct {
+		name        string
+		side        string
+		oldSL       float64
+		requestedSL float64
+		wantSL      float64
+		wantSkipped bool
+	}{
+		{"no request keeps live stop", "long", 100, 0, 100, false},
+		{"no live stop places request", "long", 0, 95, 95, false},
+		{"long tighter request wins", "long", 100, 105, 105, false},
+		{"long looser request is skipped", "long", 100, 95, 100, true},
+		{"long equal keeps live stop", "long", 100, 100, 100, false},
+		{"short tighter request wins", "short", 100, 95, 95, false},
+		{"short looser request is skipped", "short", 100, 105, 100, true},
+		{"short equal keeps live stop", "short", 100, 100, 100, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			gotSL, gotSkipped := resolveReanchorStopLoss(tt.side, tt.oldSL, tt.requestedSL)
+			if gotSL != tt.wantSL || gotSkipped != tt.wantSkipped {
+				t.Errorf("resolveReanchorStopLoss() = (%.4f, %v), want (%.4f, %v)", gotSL, gotSkipped, tt.wantSL, tt.wantSkipped)
+			}
+		})
+	}
+}
