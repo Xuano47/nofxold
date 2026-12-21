@@ -25,7 +25,7 @@ export function WhitelistFullPage({ onBack }: WhitelistFullPageProps) {
         transition={{ duration: 0.5 }}
         className="max-w-lg w-full relative z-10"
       >
-        <div className="bg-white border border-[#E2E8F0] rounded-2xl overflow-hidden shadow-xl relative group">
+        <div className="bg-white border border-[#E5E9EC] rounded-2xl overflow-hidden shadow-xl relative group">
 
           {/* Top Bar */}
           <div className="flex items-center justify-between px-4 py-2.5 bg-red-50 border-b border-red-100">
@@ -63,7 +63,7 @@ export function WhitelistFullPage({ onBack }: WhitelistFullPageProps) {
             </p>
 
             {/* Info Box */}
-            <div className="bg-slate-50 border border-[#E2E8F0] p-4 rounded-xl mb-6 text-left">
+            <div className="bg-slate-50 border border-[#E5E9EC] p-4 rounded-xl mb-6 text-left">
               <div className="flex items-start gap-3">
                 <Lock className="w-4 h-4 text-red-600 mt-0.5" />
                 <div>
@@ -86,7 +86,7 @@ export function WhitelistFullPage({ onBack }: WhitelistFullPageProps) {
             <div>
               <button
                 onClick={handleBackToLogin}
-                className="w-full flex items-center justify-center gap-2 py-3 bg-[#111111] hover:bg-[#262626] text-white rounded-md transition-colors text-sm font-medium group"
+                className="w-full flex items-center justify-center gap-2 py-3 bg-[#111827] hover:bg-[#111827] text-white rounded-md transition-colors text-sm font-medium group"
               >
                 <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
                 {pickLang(language, { zh: '返回登录页面', en: 'Back to Login', ja: 'ログイン画面に戻る', ko: '로그인 화면으로 돌아가기' })}
@@ -96,7 +96,7 @@ export function WhitelistFullPage({ onBack }: WhitelistFullPageProps) {
           </div>
 
           {/* Footer */}
-          <div className="bg-[#F8FAFC] p-3 text-[11px] text-slate-400 text-center border-t border-[#E2E8F0] font-mono">
+          <div className="bg-[#FAFBFB] p-3 text-[11px] text-slate-400 text-center border-t border-[#E5E9EC] font-mono">
             SECURITY PROTOCOL ACTIVE
           </div>
 

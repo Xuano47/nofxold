@@ -260,8 +260,8 @@ export function CoinSourceEditor({
                   onClick={() => handleLimitChange(preset)}
                   className={`px-2.5 py-1 rounded text-xs font-mono border transition-colors ${
                     exposureLimit === preset
-                      ? 'bg-[#111111] text-white border-[#111111] font-semibold'
-                      : 'bg-white text-[#111111] border-[#E5E7EB] hover:border-[#111111]'
+                      ? 'bg-[#111827] text-white border-[#111827] font-semibold'
+                      : 'bg-white text-[#111827] border-[#E5E9EC] hover:border-[#111827]'
                   }`}
                 >
                   {preset}
@@ -408,7 +408,7 @@ export function CoinSourceEditor({
                             className={`px-1.5 py-0.5 rounded font-mono ${
                               inTopN
                                 ? 'bg-emerald-500/15 text-emerald-400'
-                                : 'bg-[#F3F4F6] text-[#737373]'
+                                : 'bg-[#EEF2F5] text-[#6B7280]'
                             }`}
                           >
                             {inTopN
@@ -499,7 +499,7 @@ export function CoinSourceEditor({
               <button
                 type="button"
                 onClick={handleAddCoin}
-                className="px-4 py-2 rounded-md flex items-center gap-2 text-sm font-medium transition-colors bg-[#111111] text-white hover:bg-[#262626]"
+                className="px-4 py-2 rounded-md flex items-center gap-2 text-sm font-medium transition-colors bg-[#111827] text-white hover:bg-[#111827]"
               >
                 <Plus className="w-4 h-4" />
                 {pickLang(language, {
@@ -546,7 +546,7 @@ export function CoinSourceEditor({
                 <button
                   type="button"
                   onClick={() => handleRemoveExcludedCoin(coin)}
-                  className="ml-1 hover:text-[#111111] transition-colors"
+                  className="ml-1 hover:text-[#111827] transition-colors"
                 >
                   <X className="w-3 h-3" />
                 </button>

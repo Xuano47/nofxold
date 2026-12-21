@@ -131,17 +131,17 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
 
   const wrapperClass = embedded
     ? 'p-5'
-    : 'bg-white border border-[#E5E7EB] rounded-lg p-5'
+    : 'bg-white border border-[#E5E9EC] rounded-lg p-5'
 
   if (isLoading) {
     return (
       <div className={wrapperClass}>
         <div className="animate-pulse space-y-4">
           <div className="flex items-center justify-between">
-            <div className="h-4 w-36 bg-[#ECEEF1] rounded" />
-            <div className="h-7 w-48 bg-[#ECEEF1] rounded" />
+            <div className="h-4 w-36 bg-[#E9EDF1] rounded" />
+            <div className="h-7 w-48 bg-[#E9EDF1] rounded" />
           </div>
-          <div className="h-[300px] w-full bg-[#F3F4F6] rounded" />
+          <div className="h-[300px] w-full bg-[#EEF2F5] rounded" />
         </div>
       </div>
     )
@@ -156,7 +156,7 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
             <div className="font-semibold text-[#B91C1C]">
               {t('loadingError', language)}
             </div>
-            <div className="text-[#737373] mt-0.5">{error.message}</div>
+            <div className="text-[#6B7280] mt-0.5">{error.message}</div>
           </div>
         </div>
       </div>
@@ -167,16 +167,16 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
     return (
       <div className={wrapperClass}>
         {!embedded && (
-          <h3 className="text-sm font-semibold text-[#111111] mb-4">
+          <h3 className="text-sm font-semibold text-[#111827] mb-4">
             {t('accountEquityCurve', language)}
           </h3>
         )}
         <div className="py-20 text-center">
           <TrendingUp className="w-6 h-6 text-[#9CA3AF] mx-auto mb-2.5" />
-          <div className="text-sm font-medium text-[#111111]">
+          <div className="text-sm font-medium text-[#111827]">
             {t('noHistoricalData', language)}
           </div>
-          <div className="text-xs text-[#737373] mt-1">
+          <div className="text-xs text-[#6B7280] mt-1">
             {t('dataWillAppear', language)}
           </div>
         </div>
@@ -230,12 +230,12 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
       const data = payload[0].payload
       const pos = data.raw_pnl >= 0
       return (
-        <div className="bg-white border border-[#E5E7EB] rounded-md px-3 py-2 text-[13px] font-mono tabular-nums">
-          <div className="flex items-center justify-between gap-4 text-xs text-[#737373] mb-1">
+        <div className="bg-white border border-[#E5E9EC] rounded-md px-3 py-2 text-[13px] font-mono tabular-nums">
+          <div className="flex items-center justify-between gap-4 text-xs text-[#6B7280] mb-1">
             <span>{data.fullTime}</span>
             <span>Cycle #{data.cycle ?? '—'}</span>
           </div>
-          <div className="text-sm font-semibold text-[#111111]">
+          <div className="text-sm font-semibold text-[#111827]">
             {data.raw_equity.toFixed(2)} USDT
           </div>
           <div className={`text-xs font-medium mt-0.5 ${pos ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
@@ -253,13 +253,13 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div className="flex items-center gap-3 flex-wrap">
           {!embedded && (
-            <h3 className="text-sm font-semibold text-[#111111]">
+            <h3 className="text-sm font-semibold text-[#111827]">
               {t('accountEquityCurve', language)}
             </h3>
           )}
           {chartData.length > 0 && (
             <div className="flex items-center gap-2 text-[13px] font-mono tabular-nums">
-              <span className="text-[#737373]">
+              <span className="text-[#6B7280]">
                 {timeRange === 'ALL'
                   ? pickLang(language, { zh: '区间净变化', en: 'Net Δ', ja: '純損益', ko: '순손익' })
                   : `${timeRange} Δ`}
@@ -273,7 +273,7 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
 
         <div className="flex items-center gap-2 flex-wrap">
           {/* Time Range */}
-          <div className="inline-flex items-center bg-[#F3F3F1] border border-[#E5E7EB] rounded-md p-0.5">
+          <div className="inline-flex items-center bg-[#F0F3F6] border border-[#E5E9EC] rounded-md p-0.5">
             {(['24H', '7D', '30D', 'ALL'] as TimeRange[]).map((range) => (
               <button
                 key={range}
@@ -281,8 +281,8 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
                 onClick={() => setTimeRange(range)}
                 className={`px-2.5 py-1 rounded text-xs font-mono font-medium transition-colors ${
                   timeRange === range
-                    ? 'bg-[#111111] text-white'
-                    : 'text-[#525252] hover:text-[#111111]'
+                    ? 'bg-[#111827] text-white'
+                    : 'text-[#6B7280] hover:text-[#111827]'
                 }`}
               >
                 {range}
@@ -291,14 +291,14 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
           </div>
 
           {/* Unit Toggle */}
-          <div className="inline-flex items-center bg-[#F3F3F1] border border-[#E5E7EB] rounded-md p-0.5">
+          <div className="inline-flex items-center bg-[#F0F3F6] border border-[#E5E9EC] rounded-md p-0.5">
             <button
               type="button"
               onClick={() => setDisplayMode('dollar')}
               className={`px-2.5 py-1 rounded text-xs font-mono font-medium transition-colors ${
                 displayMode === 'dollar'
-                  ? 'bg-[#111111] text-white'
-                  : 'text-[#525252] hover:text-[#111111]'
+                  ? 'bg-[#111827] text-white'
+                  : 'text-[#6B7280] hover:text-[#111827]'
               }`}
             >
               USDT
@@ -308,8 +308,8 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
               onClick={() => setDisplayMode('percent')}
               className={`px-2.5 py-1 rounded text-xs font-mono font-medium transition-colors ${
                 displayMode === 'percent'
-                  ? 'bg-[#111111] text-white'
-                  : 'text-[#525252] hover:text-[#111111]'
+                  ? 'bg-[#111827] text-white'
+                  : 'text-[#6B7280] hover:text-[#111827]'
               }`}
             >
               %
@@ -320,8 +320,8 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
 
       {/* Empty Range Notice */}
       {chartData.length === 0 ? (
-        <div className="h-[300px] flex flex-col items-center justify-center text-center border border-dashed border-[#E5E7EB] rounded-md bg-[#F9FAFB]/60">
-          <p className="text-xs text-[#737373]">
+        <div className="h-[300px] flex flex-col items-center justify-center text-center border border-dashed border-[#E5E9EC] rounded-md bg-[#FAFBFB]/60">
+          <p className="text-xs text-[#6B7280]">
             {pickLang(language, {
               zh: `最近 ${timeRange} 暂无净值采样点`,
               en: `No equity samples in the last ${timeRange}`,
@@ -332,7 +332,7 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
           <button
             type="button"
             onClick={() => setTimeRange('ALL')}
-            className="mt-2.5 px-3 py-1 rounded-md text-xs font-medium bg-[#111111] text-white hover:bg-[#262626] transition-colors"
+            className="mt-2.5 px-3 py-1 rounded-md text-xs font-medium bg-[#111827] text-white hover:bg-[#111827] transition-colors"
           >
             {pickLang(language, { zh: '查看全部', en: 'Show ALL', ja: 'すべて表示', ko: '전체 보기' })}
           </button>
@@ -346,21 +346,21 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
             >
               <defs>
                 <linearGradient id="swissEquityFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#111111" stopOpacity={0.08} />
-                  <stop offset="100%" stopColor="#111111" stopOpacity={0} />
+                  <stop offset="0%" stopColor="#111827" stopOpacity={0.08} />
+                  <stop offset="100%" stopColor="#111827" stopOpacity={0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid vertical={false} stroke="#EFEFED" />
+              <CartesianGrid vertical={false} stroke="#EEF2F5" />
               <XAxis
                 dataKey="time"
-                stroke="#E5E7EB"
-                tick={{ fill: '#737373', fontSize: 11, fontFamily: 'IBM Plex Mono, monospace' }}
+                stroke="#E5E9EC"
+                tick={{ fill: '#6B7280', fontSize: 11, fontFamily: 'IBM Plex Mono, monospace' }}
                 tickLine={false}
                 minTickGap={36}
               />
               <YAxis
-                stroke="#E5E7EB"
-                tick={{ fill: '#737373', fontSize: 11, fontFamily: 'IBM Plex Mono, monospace' }}
+                stroke="#E5E9EC"
+                tick={{ fill: '#6B7280', fontSize: 11, fontFamily: 'IBM Plex Mono, monospace' }}
                 tickLine={false}
                 axisLine={false}
                 width={56}
@@ -380,13 +380,13 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
               <Area
                 type="monotone"
                 dataKey="value"
-                stroke="#111111"
+                stroke="#111827"
                 strokeWidth={1.75}
                 fill="url(#swissEquityFill)"
                 dot={false}
                 activeDot={{
                   r: 4,
-                  fill: '#111111',
+                  fill: '#111827',
                   stroke: '#FFFFFF',
                   strokeWidth: 1.5,
                 }}
@@ -398,16 +398,16 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
       )}
 
       {/* Compact Footer Strip */}
-      <div className="border-t border-[#ECEEF1] pt-3 mt-3 flex flex-wrap items-center justify-between gap-4 text-[13px] font-mono tabular-nums text-[#737373]">
+      <div className="border-t border-[#E9EDF1] pt-3 mt-3 flex flex-wrap items-center justify-between gap-4 text-[13px] font-mono tabular-nums text-[#6B7280]">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
           <span>
             {t('initialBalance', language)}:{' '}
-            <span className="text-[#111111] font-medium">{initialBalance.toFixed(2)} USDT</span>
+            <span className="text-[#111827] font-medium">{initialBalance.toFixed(2)} USDT</span>
           </span>
           {displayHistory.length > 0 && (
             <span>
               {pickLang(language, { zh: '高 / 低', en: 'High / Low', ja: '高値 / 安値', ko: '최고 / 최저' })}:{' '}
-              <span className="text-[#111111] font-medium">
+              <span className="text-[#111827] font-medium">
                 {highEquity.toFixed(2)} / {lowEquity.toFixed(2)}
               </span>
             </span>
@@ -415,9 +415,9 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
         </div>
         <div>
           {pickLang(language, { zh: '样本', en: 'Samples', ja: 'サンプル', ko: '샘플' })}:{' '}
-          <span className="text-[#111111] font-medium">{displayHistory.length}</span>
+          <span className="text-[#111827] font-medium">{displayHistory.length}</span>
           {validHistory.length > MAX_DISPLAY_POINTS && (
-            <span className="ml-1 text-[#8B909A]">({t('recent', language)} {MAX_DISPLAY_POINTS})</span>
+            <span className="ml-1 text-[#6B7280]">({t('recent', language)} {MAX_DISPLAY_POINTS})</span>
           )}
         </div>
       </div>

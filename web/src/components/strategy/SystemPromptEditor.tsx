@@ -126,7 +126,7 @@ export function SystemPromptEditor({
     <div className="space-y-3">
       {/* Top action and hint */}
       <div className="flex items-center justify-between">
-        <p className="text-xs text-[#737373] leading-relaxed">
+        <p className="text-xs text-[#6B7280] leading-relaxed">
           {pickLang(language, {
             zh: '自定义 AI 的角色、风格、开仓标准与决策逻辑（系统底层风控和输出格式已自动保驾护航）',
             en: 'Customize AI role, trading style, entry standards, and decision logic (risk control and output format are enforced by system)',
@@ -135,7 +135,7 @@ export function SystemPromptEditor({
           })}
         </p>
         <div className="flex items-center gap-2 flex-shrink-0">
-          <span className="text-xs font-mono text-[#737373]">
+          <span className="text-xs font-mono text-[#6B7280]">
             {currentPrompt.length}{' '}
             {pickLang(language, { zh: '字符', en: 'chars', ja: '文字', ko: '자' })}
           </span>
@@ -143,7 +143,7 @@ export function SystemPromptEditor({
             <button
               type="button"
               onClick={handleReset}
-              className="flex items-center gap-1 px-2.5 py-1 text-xs text-[#525252] hover:text-[#111111] bg-[#F9FAFB] hover:bg-[#F3F4F6] rounded-md transition-colors border border-[#E5E7EB]"
+              className="flex items-center gap-1 px-2.5 py-1 text-xs text-[#6B7280] hover:text-[#111827] bg-[#FAFBFB] hover:bg-[#EEF2F5] rounded-md transition-colors border border-[#E5E9EC]"
               title={pickLang(language, {
                 zh: '重置为官方默认模板',
                 en: 'Reset to Default Template',
@@ -178,12 +178,12 @@ export function SystemPromptEditor({
             ko: '여기에 전략 System Prompt를 작성하거나 붙여넣으세요 (Markdown 제목 및 목록 지원)...',
           })}
           rows={16}
-          className="w-full min-h-[360px] p-3.5 rounded-lg resize-y font-mono text-xs md:text-sm bg-white border border-[#E5E7EB] text-[#111111] focus:border-[#111111] focus:outline-none leading-relaxed"
+          className="w-full min-h-[360px] p-3.5 rounded-lg resize-y font-mono text-xs md:text-sm bg-white border border-[#E5E9EC] text-[#111827] focus:border-[#111827] focus:outline-none leading-relaxed"
         />
       </div>
 
       {/* Bottom helper */}
-      <div className="text-xs text-[#737373] flex items-center justify-between">
+      <div className="text-xs text-[#6B7280] flex items-center justify-between">
         <span>
           {pickLang(language, {
             zh: '💡 提示：推荐使用 # 角色定义、# 入场标准 等 Markdown 标题分段组织您的交易规则。',

@@ -13,15 +13,15 @@ html {
 :root {
   /* Bunny Trade Swiss Minimalist Light Financial System
      MiMo-inspired cool light gray ground, ink black action color. */
-  --nofx-gold: #111111;
-  --nofx-bg: #F4F5F6;
-  --nofx-accent: #262626;
+  --nofx-gold: #111827;
+  --nofx-bg: #F4F6F8;
+  --nofx-accent: #111827;
   --nofx-glass: #FFFFFF;
-  --nofx-border: #E5E7EB;
-  --brand-black: #111111;
+  --nofx-border: #E5E9EC;
+  --brand-black: #111827;
 
   /* Action / interaction tokens */
-  --action-primary: #111111;
+  --action-primary: #111827;
   --action-primary-hover: #000000;
   --action-primary-dim: rgba(17, 17, 17, 0.06);
   --focus-ring: rgba(17, 17, 17, 0.12);
@@ -30,21 +30,21 @@ html {
   --glow-primary: 0 1px 2px rgba(0, 0, 0, 0.04);
   --glow-accent: 0 1px 2px rgba(17, 17, 17, 0.08);
 
-  --background: #F4F5F6;
+  --background: #F4F6F8;
   --header-bg: rgba(255, 255, 255, 0.96);
 
   --glass-bg: #FFFFFF;
-  --glass-border: #E5E7EB;
+  --glass-border: #E5E9EC;
 
   --panel-bg: #FFFFFF;
-  --panel-bg-hover: #F9FAFB;
-  --panel-border: #E5E7EB;
-  --panel-border-hover: #D1D5DB;
+  --panel-bg-hover: #FAFBFB;
+  --panel-border: #E5E9EC;
+  --panel-border-hover: #D1D9DF;
 
-  --foreground: #111111;
-  --text-primary: #111111;
-  --text-secondary: #525252;
-  --text-tertiary: #737373;
+  --foreground: #111827;
+  --text-primary: #111827;
+  --text-secondary: #6B7280;
+  --text-tertiary: #6B7280;
   --text-disabled: #9CA3AF;
 
   /* Semantic trading colors — kept muted, never used as UI chrome */
@@ -91,7 +91,7 @@ body {
 /* Selection */
 ::selection {
   background: rgba(17, 17, 17, 0.14);
-  color: #111111;
+  color: #111827;
 }
 
 #root {
@@ -220,8 +220,8 @@ body {
 
 .nofx-toast {
   background: #FFFFFF !important;
-  border: 1px solid #E5E7EB !important;
-  color: #111111 !important;
+  border: 1px solid #E5E9EC !important;
+  color: #111827 !important;
   box-shadow: 0 4px 16px rgba(17, 17, 17, 0.08) !important;
   border-radius: 8px !important;
   font-size: 13px !important;
@@ -229,13 +229,13 @@ body {
 
 .nofx-toast .sonner-title,
 .nofx-toast [data-title] {
-  color: #111111 !important;
+  color: #111827 !important;
   font-weight: 600 !important;
 }
 
 .nofx-toast .sonner-description,
 .nofx-toast [data-description] {
-  color: #525252 !important;
+  color: #6B7280 !important;
 }
 
 /* Success / Error / Warning tint — uniform light minimal style */
@@ -243,13 +243,13 @@ body {
 .nofx-toast[data-type='warning'],
 .nofx-toast[data-type='info'] {
   background: #FFFFFF !important;
-  border: 1px solid #E5E7EB !important;
+  border: 1px solid #E5E9EC !important;
 }
 
 .nofx-toast[data-type='success'] [data-icon],
 .nofx-toast[data-type='warning'] [data-icon],
 .nofx-toast[data-type='info'] [data-icon] {
-  color: #111111 !important;
+  color: #111827 !important;
 }
 
 .nofx-toast[data-type='error'] {
@@ -266,14 +266,14 @@ body {
 .nofx-toast .sonner-close-button,
 .nofx-toast [data-close-button] {
   background: #FFFFFF !important;
-  border-color: #E5E7EB !important;
-  color: #737373 !important;
+  border-color: #E5E9EC !important;
+  color: #6B7280 !important;
 }
 
 .nofx-toast .sonner-close-button:hover,
 .nofx-toast [data-close-button]:hover {
-  background: #F3F4F6 !important;
-  color: #111111 !important;
+  background: #EEF2F5 !important;
+  color: #111827 !important;
 }
 
 /* Monospace numbers */
@@ -571,7 +571,7 @@ textarea::placeholder {
 
 /* Skeleton loading */
 .skeleton {
-  background: #E5E7EB;
+  background: #E5E9EC;
   background-image: linear-gradient(90deg,
       transparent,
       rgba(255, 255, 255, 0.6),
@@ -616,7 +616,7 @@ th {
   text-transform: uppercase;
   letter-spacing: 0.05em;
   padding: 0.75rem 0.5rem;
-  background-color: #F9FAFB;
+  background-color: #FAFBFB;
 }
 
 td {

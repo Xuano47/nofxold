@@ -55,16 +55,16 @@ function StepIndicator({ currentStep, labels }: { currentStep: number; labels: s
             <div
               className="w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold transition-all"
               style={{
-                background: index <= currentStep ? '#111111' : '#F3F3F1',
-                color: index <= currentStep ? '#FFFFFF' : '#737373',
-                border: index <= currentStep ? 'none' : '1px solid #E5E7EB',
+                background: index <= currentStep ? '#111827' : '#F0F3F6',
+                color: index <= currentStep ? '#FFFFFF' : '#6B7280',
+                border: index <= currentStep ? 'none' : '1px solid #E5E9EC',
               }}
             >
               {index < currentStep ? <Check className="w-4 h-4 text-white" /> : index + 1}
             </div>
             <span
               className="text-xs font-semibold hidden sm:block"
-              style={{ color: index === currentStep ? '#111111' : '#737373' }}
+              style={{ color: index === currentStep ? '#111827' : '#6B7280' }}
             >
               {label}
             </span>
@@ -72,7 +72,7 @@ function StepIndicator({ currentStep, labels }: { currentStep: number; labels: s
           {index < labels.length - 1 && (
             <div
               className="w-8 h-0.5 mx-1"
-              style={{ background: index < currentStep ? '#111111' : '#E5E7EB' }}
+              style={{ background: index < currentStep ? '#111827' : '#E5E9EC' }}
             />
           )}
         </React.Fragment>
@@ -100,15 +100,15 @@ function ExchangeCard({
       disabled={disabled}
       className={`flex flex-col items-center gap-2 p-4 rounded-xl transition-all hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed ${
         selected
-          ? 'bg-[#F3F3F1] border-2 border-[#111111] shadow-sm'
-          : 'bg-white border border-[#E5E7EB] hover:border-[#D1D5DB] shadow-sm'
+          ? 'bg-[#F0F3F6] border-2 border-[#111827] shadow-sm'
+          : 'bg-white border border-[#E5E9EC] hover:border-[#D1D9DF] shadow-sm'
       }`}
     >
       <div className="relative">
         {getExchangeIcon(template.exchange_type, { width: 48, height: 48 })}
         {selected && (
           <div
-            className="absolute -top-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center bg-[#111111] text-white"
+            className="absolute -top-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center bg-[#111827] text-white"
           >
             <Check className="w-3 h-3 text-white" />
           </div>
@@ -120,8 +120,8 @@ function ExchangeCard({
       <span
         className={`text-xs px-2 py-0.5 rounded-full font-medium ${
           template.type === 'cex'
-            ? 'bg-[#F3F3F1] text-[#111111]'
-            : 'bg-[#F3F3F1] text-[#525252]'
+            ? 'bg-[#F0F3F6] text-[#111827]'
+            : 'bg-[#F0F3F6] text-[#6B7280]'
         }`}
       >
         {template.type.toUpperCase()}
@@ -313,7 +313,7 @@ export function ExchangeConfigModal({
   return (
     <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 overflow-y-auto">
       <div
-        className="rounded-2xl w-full max-w-2xl relative my-8 shadow-2xl bg-white border border-[#E5E7EB]"
+        className="rounded-2xl w-full max-w-2xl relative my-8 shadow-2xl bg-white border border-[#E5E9EC]"
         style={{ maxHeight: 'calc(100vh - 4rem)' }}
       >
         {/* Header */}
@@ -333,7 +333,7 @@ export function ExchangeConfigModal({
               <button
                 type="button"
                 onClick={() => setShowGuide(true)}
-                className="px-3 py-2 rounded-lg text-sm font-semibold transition-all hover:scale-105 flex items-center gap-2 bg-[#F9FAFB] text-[#111111] border border-[#E5E7EB]"
+                className="px-3 py-2 rounded-lg text-sm font-semibold transition-all hover:scale-105 flex items-center gap-2 bg-[#FAFBFB] text-[#111827] border border-[#E5E9EC]"
               >
                 <BookOpen className="w-4 h-4" />
                 {t('viewGuide', language)}
@@ -369,7 +369,7 @@ export function ExchangeConfigModal({
               {/* WebCrypto Check */}
               <div className="space-y-2">
                 <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  <Shield className="w-4 h-4 text-[#111111]" />
+                  <Shield className="w-4 h-4 text-[#111827]" />
                   {t('environmentSteps.checkTitle', language)}
                 </div>
                 <WebCryptoEnvironmentCheck language={language} variant="card" onStatusChange={setWebCryptoStatus} />
@@ -383,7 +383,7 @@ export function ExchangeConfigModal({
 
                 {/* CEX */}
                 <div className="space-y-3">
-                  <div className="text-xs font-semibold uppercase tracking-wide text-[#111111]">
+                  <div className="text-xs font-semibold uppercase tracking-wide text-[#111827]">
                     {pickLang(language, { zh: '中心化交易所 (CEX)', en: 'Centralized Exchanges', ja: '中央集権型取引所 (CEX)', ko: '중앙화 거래소 (CEX)' })}
                   </div>
                   <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
@@ -401,7 +401,7 @@ export function ExchangeConfigModal({
 
                 {/* DEX */}
                 <div className="space-y-3">
-                  <div className="text-xs font-semibold uppercase tracking-wide text-[#525252]">
+                  <div className="text-xs font-semibold uppercase tracking-wide text-[#6B7280]">
                     {pickLang(language, { zh: '去中心化交易所 (DEX)', en: 'Decentralized Exchanges', ja: '分散型取引所 (DEX)', ko: '탈중앙화 거래소 (DEX)' })}
                   </div>
                   <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
@@ -424,7 +424,7 @@ export function ExchangeConfigModal({
           {(currentStep === 1 || editingExchangeId) && selectedTemplate && (
             <form onSubmit={handleSubmit} className="space-y-5">
               {/* Selected Exchange Header */}
-              <div className="p-4 rounded-xl flex items-center gap-4 bg-[#F9FAFB] border border-[#E5E7EB]">
+              <div className="p-4 rounded-xl flex items-center gap-4 bg-[#FAFBFB] border border-[#E5E9EC]">
                 {getExchangeIcon(selectedTemplate.exchange_type, { width: 48, height: 48 })}
                 <div className="flex-1">
                   <div className="font-semibold text-lg text-slate-900">
@@ -438,10 +438,10 @@ export function ExchangeConfigModal({
                   href={exchangeRegistrationLinks[currentExchangeType || '']?.url || '#'}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center gap-2 px-4 py-2 rounded-lg transition-all hover:scale-105 bg-[#F9FAFB] border border-[#E5E7EB]"
+                  className="flex items-center gap-2 px-4 py-2 rounded-lg transition-all hover:scale-105 bg-[#FAFBFB] border border-[#E5E9EC]"
                 >
-                  <UserPlus className="w-4 h-4 text-[#111111]" />
-                  <span className="text-sm font-medium text-[#111111]">
+                  <UserPlus className="w-4 h-4 text-[#111827]" />
+                  <span className="text-sm font-medium text-[#111827]">
                     {pickLang(language, { zh: '前往官网', en: 'Official Site', ja: '公式サイトへ', ko: '공식 사이트' })}
                   </span>
                 </a>
@@ -450,7 +450,7 @@ export function ExchangeConfigModal({
               {/* Account Name */}
               <div className="space-y-2">
                 <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
-                  <Key className="w-4 h-4 text-[#111111]" />
+                  <Key className="w-4 h-4 text-[#111827]" />
                   {pickLang(language, { zh: '账户名称', en: 'Account Name', ja: 'アカウント名', ko: '계정 이름' })} *
                 </label>
                 <input
@@ -458,7 +458,7 @@ export function ExchangeConfigModal({
                   value={accountName}
                   onChange={(e) => setAccountName(e.target.value)}
                   placeholder={pickLang(language, { zh: '例如：主账户、套利账户', en: 'e.g., Main Account', ja: '例：メインアカウント', ko: '예: 메인 계정' })}
-                  className="w-full px-4 py-3 rounded-xl text-base bg-white border border-[#E5E7EB] text-slate-900 focus:border-[#111111] focus:outline-none"
+                  className="w-full px-4 py-3 rounded-xl text-base bg-white border border-[#E5E9EC] text-slate-900 focus:border-[#111827] focus:outline-none"
                   required
                 />
               </div>
@@ -468,12 +468,12 @@ export function ExchangeConfigModal({
                 <>
                   {currentExchangeType === 'binance' && (
                     <div
-                      className="p-4 rounded-xl cursor-pointer transition-colors bg-[#F9FAFB] border border-[#E5E7EB]"
+                      className="p-4 rounded-xl cursor-pointer transition-colors bg-[#FAFBFB] border border-[#E5E9EC]"
                       onClick={() => setShowBinanceGuide(!showBinanceGuide)}
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
-                          <span className="text-[#111111]">ℹ️</span>
+                          <span className="text-[#111827]">ℹ️</span>
                           <span className="text-sm font-medium text-slate-800">
                             {pickLang(language, {
                               zh: '币安用户必读：使用「现货与合约交易」API',
@@ -486,12 +486,12 @@ export function ExchangeConfigModal({
                         <span className="text-slate-400">{showBinanceGuide ? '▲' : '▼'}</span>
                       </div>
                       {showBinanceGuide && (
-                        <div className="mt-3 pt-3 text-sm border-t border-[#E5E7EB] text-slate-600">
+                        <div className="mt-3 pt-3 text-sm border-t border-[#E5E9EC] text-slate-600">
                           <a
                             href="https://www.binance.com/zh-CN/support/faq/how-to-create-api-keys-on-binance-360002502072"
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 hover:underline text-[#111111]"
+                            className="inline-flex items-center gap-1 hover:underline text-[#111827]"
                             onClick={(e) => e.stopPropagation()}
                           >
                             {pickLang(language, { zh: '查看官方教程', en: 'View Tutorial', ja: '公式ガイドを見る', ko: '공식 가이드 보기' })} <ExternalLink className="w-3 h-3" />
@@ -503,7 +503,7 @@ export function ExchangeConfigModal({
 
                   <div className="space-y-2">
                     <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
-                      <Key className="w-4 h-4 text-[#111111]" />
+                      <Key className="w-4 h-4 text-[#111827]" />
                       {t('apiKey', language)}
                     </label>
                     <input
@@ -511,14 +511,14 @@ export function ExchangeConfigModal({
                       value={apiKey}
                       onChange={(e) => setApiKey(e.target.value)}
                       placeholder={t('enterAPIKey', language)}
-                      className="w-full px-4 py-3 rounded-xl bg-white border border-[#E5E7EB] text-slate-900 focus:border-[#111111] focus:outline-none"
+                      className="w-full px-4 py-3 rounded-xl bg-white border border-[#E5E9EC] text-slate-900 focus:border-[#111827] focus:outline-none"
                       required
                     />
                   </div>
 
                   <div className="space-y-2">
                     <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
-                      <Shield className="w-4 h-4 text-[#111111]" />
+                      <Shield className="w-4 h-4 text-[#111827]" />
                       {t('secretKey', language)}
                     </label>
                     <input
@@ -526,7 +526,7 @@ export function ExchangeConfigModal({
                       value={secretKey}
                       onChange={(e) => setSecretKey(e.target.value)}
                       placeholder={t('enterSecretKey', language)}
-                      className="w-full px-4 py-3 rounded-xl bg-white border border-[#E5E7EB] text-slate-900 focus:border-[#111111] focus:outline-none"
+                      className="w-full px-4 py-3 rounded-xl bg-white border border-[#E5E9EC] text-slate-900 focus:border-[#111827] focus:outline-none"
                       required
                     />
                   </div>
@@ -534,7 +534,7 @@ export function ExchangeConfigModal({
                   {(currentExchangeType === 'okx' || currentExchangeType === 'bitget') && (
                     <div className="space-y-2">
                       <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
-                        <Key className="w-4 h-4 text-[#111111]" />
+                        <Key className="w-4 h-4 text-[#111827]" />
                         {t('passphrase', language)}
                       </label>
                       <input
@@ -542,15 +542,15 @@ export function ExchangeConfigModal({
                         value={passphrase}
                         onChange={(e) => setPassphrase(e.target.value)}
                         placeholder={t('enterPassphrase', language)}
-                        className="w-full px-4 py-3 rounded-xl bg-white border border-[#E5E7EB] text-slate-900 focus:border-[#111111] focus:outline-none"
+                        className="w-full px-4 py-3 rounded-xl bg-white border border-[#E5E9EC] text-slate-900 focus:border-[#111827] focus:outline-none"
                         required
                       />
                     </div>
                   )}
 
                   {currentExchangeType === 'binance' && (
-                    <div className="p-4 rounded-xl bg-[#F9FAFB] border border-[#E5E7EB]">
-                      <div className="text-sm font-semibold mb-2 text-[#111111]">
+                    <div className="p-4 rounded-xl bg-[#FAFBFB] border border-[#E5E9EC]">
+                      <div className="text-sm font-semibold mb-2 text-[#111827]">
                         {t('whitelistIP', language)}
                       </div>
                       <div className="text-xs mb-3 text-slate-600">
@@ -559,12 +559,12 @@ export function ExchangeConfigModal({
                       {loadingIP ? (
                         <div className="text-xs text-slate-500">{t('loadingServerIP', language)}</div>
                       ) : serverIP?.public_ip ? (
-                        <div className="flex items-center gap-2 p-3 rounded-lg bg-white border border-[#E5E7EB]">
-                          <code className="flex-1 text-sm font-mono text-[#111111]">{serverIP.public_ip}</code>
+                        <div className="flex items-center gap-2 p-3 rounded-lg bg-white border border-[#E5E9EC]">
+                          <code className="flex-1 text-sm font-mono text-[#111827]">{serverIP.public_ip}</code>
                           <button
                             type="button"
                             onClick={() => handleCopyIP(serverIP.public_ip)}
-                            className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all hover:scale-105 bg-[#111111] text-white"
+                            className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all hover:scale-105 bg-[#111827] text-white"
                           >
                             <Copy className="w-3 h-3" />
                             {copiedIP ? t('ipCopied', language) : t('copyIP', language)}
@@ -591,15 +591,15 @@ export function ExchangeConfigModal({
                   <div className="space-y-2">
                     <label className="text-sm font-semibold text-slate-700">{t('hyperliquidAgentPrivateKey', language)}</label>
                     <div className="flex gap-2">
-                      <input type="text" value={maskSecret(apiKey)} readOnly placeholder={t('enterHyperliquidAgentPrivateKey', language)} className="flex-1 px-4 py-3 rounded-xl bg-slate-50 border border-[#E5E7EB] text-slate-900" />
-                      <button type="button" onClick={() => setSecureInputTarget('hyperliquid')} className="px-4 py-3 rounded-xl text-sm font-semibold transition-all hover:scale-105 bg-[#111111] text-white shadow-sm">
+                      <input type="text" value={maskSecret(apiKey)} readOnly placeholder={t('enterHyperliquidAgentPrivateKey', language)} className="flex-1 px-4 py-3 rounded-xl bg-slate-50 border border-[#E5E9EC] text-slate-900" />
+                      <button type="button" onClick={() => setSecureInputTarget('hyperliquid')} className="px-4 py-3 rounded-xl text-sm font-semibold transition-all hover:scale-105 bg-[#111827] text-white shadow-sm">
                         {apiKey ? t('secureInputReenter', language) : t('secureInputButton', language)}
                       </button>
                     </div>
                   </div>
                   <div className="space-y-2">
                     <label className="text-sm font-semibold text-slate-700">{t('hyperliquidMainWalletAddress', language)}</label>
-                    <input type="text" value={hyperliquidWalletAddr} onChange={(e) => setHyperliquidWalletAddr(e.target.value)} placeholder={t('enterHyperliquidMainWalletAddress', language)} className="w-full px-4 py-3 rounded-xl bg-white border border-[#E5E7EB] text-slate-900 focus:border-[#111111] focus:outline-none" required />
+                    <input type="text" value={hyperliquidWalletAddr} onChange={(e) => setHyperliquidWalletAddr(e.target.value)} placeholder={t('enterHyperliquidMainWalletAddress', language)} className="w-full px-4 py-3 rounded-xl bg-white border border-[#E5E9EC] text-slate-900 focus:border-[#111827] focus:outline-none" required />
                   </div>
                 </>
               )}
@@ -612,7 +612,7 @@ export function ExchangeConfigModal({
                 <button
                   type="submit"
                   disabled={isSaving || !accountName.trim()}
-                  className="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-bold transition-all hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed bg-[#111111] hover:bg-black text-white shadow-sm"
+                  className="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-bold transition-all hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed bg-[#111827] hover:bg-black text-white shadow-sm"
                 >
                   {isSaving ? (t('saving', language) || pickLang(language, { zh: '保存中...', en: 'Saving...', ja: '保存中...', ko: '저장 중...' })) : (
                     <>{t('saveConfig', language)} <ArrowRight className="w-4 h-4" /></>
@@ -627,10 +627,10 @@ export function ExchangeConfigModal({
       {/* Binance Guide Modal */}
       {showGuide && (
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4" onClick={() => setShowGuide(false)}>
-          <div className="rounded-2xl p-6 w-full max-w-4xl bg-white border border-[#E5E7EB] shadow-2xl" onClick={(e) => e.stopPropagation()}>
+          <div className="rounded-2xl p-6 w-full max-w-4xl bg-white border border-[#E5E9EC] shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-xl font-bold flex items-center gap-2 text-slate-900">
-                <BookOpen className="w-6 h-6 text-[#111111]" />
+                <BookOpen className="w-6 h-6 text-[#111827]" />
                 {t('binanceSetupGuide', language)}
               </h3>
               <button onClick={() => setShowGuide(false)} className="px-4 py-2 rounded-lg text-sm font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300">

@@ -51,15 +51,15 @@ export function CompetitionPage() {
 
   if (!competition) {
     return (
-      <div className="min-h-screen bg-[#F4F5F6] text-[#111111] pb-14">
+      <div className="min-h-screen bg-[#F4F6F8] text-[#111827] pb-14">
         <div className="max-w-[1600px] mx-auto px-4 md:px-6 pt-5 space-y-4 animate-pulse">
-          <div className="bg-white border border-[#E5E7EB] rounded-lg p-6">
-            <div className="h-5 w-48 bg-[#ECEEF1] rounded mb-2" />
-            <div className="h-3 w-32 bg-[#F3F4F6] rounded" />
+          <div className="bg-white border border-[#E5E9EC] rounded-lg p-6">
+            <div className="h-5 w-48 bg-[#E9EDF1] rounded mb-2" />
+            <div className="h-3 w-32 bg-[#EEF2F5] rounded" />
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="bg-white border border-[#E5E7EB] rounded-lg h-96" />
-            <div className="bg-white border border-[#E5E7EB] rounded-lg h-96" />
+            <div className="bg-white border border-[#E5E9EC] rounded-lg h-96" />
+            <div className="bg-white border border-[#E5E9EC] rounded-lg h-96" />
           </div>
         </div>
       </div>
@@ -68,31 +68,31 @@ export function CompetitionPage() {
 
   if (!competition.traders || competition.traders.length === 0) {
     return (
-      <div className="min-h-screen bg-[#F4F5F6] text-[#111111] pb-14">
+      <div className="min-h-screen bg-[#F4F6F8] text-[#111827] pb-14">
         <div className="max-w-[1600px] mx-auto px-4 md:px-6 pt-5 space-y-4">
-          <section className="bg-white border border-[#E5E7EB] rounded-lg px-5 py-4 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-md bg-[#F9FAFB] border border-[#E5E7EB] flex items-center justify-center text-[#111111]">
+          <section className="bg-white border border-[#E5E9EC] rounded-lg px-5 py-4 flex items-center gap-3">
+            <div className="w-9 h-9 rounded-md bg-[#FAFBFB] border border-[#E5E9EC] flex items-center justify-center text-[#111827]">
               <Trophy className="w-4 h-4" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-base font-semibold text-[#111111]">
+                <h1 className="text-base font-semibold text-[#111827]">
                   {t('aiCompetition', language)}
                 </h1>
-                <span className="font-mono text-xs tabular-nums bg-[#F3F4F6] text-[#525252] border border-[#E5E7EB] px-2 py-0.5 rounded">
+                <span className="font-mono text-xs tabular-nums bg-[#EEF2F5] text-[#6B7280] border border-[#E5E9EC] px-2 py-0.5 rounded">
                   0 {t('traders', language)}
                 </span>
               </div>
-              <p className="text-xs text-[#737373]">{t('liveBattle', language)}</p>
+              <p className="text-xs text-[#6B7280]">{t('liveBattle', language)}</p>
             </div>
           </section>
 
-          <section className="bg-white border border-[#E5E7EB] rounded-lg p-16 text-center">
+          <section className="bg-white border border-[#E5E9EC] rounded-lg p-16 text-center">
             <Trophy className="w-8 h-8 mx-auto mb-3 text-[#9CA3AF]" />
-            <h3 className="text-sm font-semibold mb-1 text-[#111111]">
+            <h3 className="text-sm font-semibold mb-1 text-[#111827]">
               {t('noTraders', language)}
             </h3>
-            <p className="text-xs text-[#737373]">{t('createFirstTrader', language)}</p>
+            <p className="text-xs text-[#6B7280]">{t('createFirstTrader', language)}</p>
           </section>
         </div>
       </div>
@@ -105,32 +105,32 @@ export function CompetitionPage() {
   const leader = sortedTraders[0]
 
   return (
-    <div className="min-h-screen bg-[#F4F5F6] text-[#111111] pb-14">
+    <div className="min-h-screen bg-[#F4F6F8] text-[#111827] pb-14">
       <div className="max-w-[1600px] mx-auto px-4 md:px-6 pt-5 space-y-4">
         {/* Header Bar */}
-        <section className="relative overflow-hidden bg-white border border-[#E5E7EB] rounded-lg px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <section className="relative overflow-hidden bg-[#FAFBFB] border border-[#E5E9EC] rounded-lg px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <HeaderWaves />
           <div className="relative z-10 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-md bg-[#F9FAFB] border border-[#E5E7EB] flex items-center justify-center text-[#111111]">
+            <div className="w-9 h-9 rounded-md bg-[#FAFBFB] border border-[#E5E9EC] flex items-center justify-center text-[#111827]">
               <Trophy className="w-4 h-4" />
             </div>
             <div>
               <div className="flex items-center gap-2.5">
-                <h1 className="text-base font-semibold text-[#111111]">
+                <h1 className="text-base font-semibold text-[#111827]">
                   {t('aiCompetition', language)}
                 </h1>
-                <span className="font-mono text-xs tabular-nums bg-[#F3F4F6] text-[#525252] border border-[#E5E7EB] px-2 py-0.5 rounded">
+                <span className="font-mono text-xs tabular-nums bg-[#EEF2F5] text-[#6B7280] border border-[#E5E9EC] px-2 py-0.5 rounded">
                   {competition.count} {t('traders', language)}
                 </span>
               </div>
-              <p className="text-xs text-[#737373] mt-0.5">{t('liveBattle', language)}</p>
+              <p className="text-xs text-[#6B7280] mt-0.5">{t('liveBattle', language)}</p>
             </div>
           </div>
 
           <div className="relative z-10 sm:text-right font-mono tabular-nums">
-            <div className="text-[11px] font-sans text-[#737373]">{t('leader', language)}</div>
+            <div className="text-[11px] font-sans text-[#6B7280]">{t('leader', language)}</div>
             <div className="flex sm:justify-end items-baseline gap-2">
-              <span className="text-sm font-sans font-semibold text-[#111111]">
+              <span className="text-sm font-sans font-semibold text-[#111827]">
                 {leader?.trader_name}
               </span>
               <span
@@ -148,12 +148,12 @@ export function CompetitionPage() {
         {/* Chart + Leaderboard */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           {/* Left: Comparison Chart */}
-          <section className="lg:col-span-7 bg-white border border-[#E5E7EB] rounded-lg overflow-hidden">
-            <div className="px-5 py-3 border-b border-[#E5E7EB] flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-[#111111]">
+          <section className="lg:col-span-7 bg-white border border-[#E5E9EC] rounded-lg overflow-hidden">
+            <div className="px-5 py-3 border-b border-[#E5E9EC] flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-[#111827]">
                 {t('performanceComparison', language)}
               </h2>
-              <span className="text-xs text-[#737373]">{t('realTimePnL', language)}</span>
+              <span className="text-xs text-[#6B7280]">{t('realTimePnL', language)}</span>
             </div>
             <div className="p-5">
               <ComparisonChart traders={sortedTraders.slice(0, 10)} />
@@ -161,9 +161,9 @@ export function CompetitionPage() {
           </section>
 
           {/* Right: Leaderboard */}
-          <section className="lg:col-span-5 bg-white border border-[#E5E7EB] rounded-lg overflow-hidden">
-            <div className="px-5 py-3 border-b border-[#E5E7EB] flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-[#111111]">
+          <section className="lg:col-span-5 bg-white border border-[#E5E9EC] rounded-lg overflow-hidden">
+            <div className="px-5 py-3 border-b border-[#E5E9EC] flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-[#111827]">
                 {t('leaderboard', language)}
               </h2>
               <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-mono bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]">
@@ -172,7 +172,7 @@ export function CompetitionPage() {
               </span>
             </div>
 
-            <div className="divide-y divide-[#ECEEF1]">
+            <div className="divide-y divide-[#E9EDF1]">
               {sortedTraders.map((trader, index) => {
                 const isLeader = index === 0
                 const traderColor = getTraderColor(sortedTraders, trader.trader_id)
@@ -182,8 +182,8 @@ export function CompetitionPage() {
                   <div
                     key={trader.trader_id}
                     onClick={() => void handleTraderClick(trader.trader_id)}
-                    className={`px-5 py-3.5 transition-colors cursor-pointer hover:bg-[#F9FAFB] ${
-                      isLeader ? 'bg-[#F9FAFB]/60' : ''
+                    className={`px-5 py-3.5 transition-colors cursor-pointer hover:bg-[#FAFBFB] ${
+                      isLeader ? 'bg-[#FAFBFB]/60' : ''
                     }`}
                   >
                     <div className="flex items-center justify-between gap-3">
@@ -191,17 +191,17 @@ export function CompetitionPage() {
                         <div
                           className={`w-6 h-6 rounded flex items-center justify-center text-xs font-mono font-semibold shrink-0 ${
                             isLeader
-                              ? 'bg-[#111111] text-white'
-                              : 'bg-[#F3F4F6] text-[#525252] border border-[#E5E7EB]'
+                              ? 'bg-[#111827] text-white'
+                              : 'bg-[#EEF2F5] text-[#6B7280] border border-[#E5E9EC]'
                           }`}
                         >
                           {index + 1}
                         </div>
                         <div className="min-w-0">
-                          <div className="text-xs font-semibold text-[#111111] truncate">
+                          <div className="text-xs font-semibold text-[#111827] truncate">
                             {trader.trader_name}
                           </div>
-                          <div className="text-[11px] font-mono flex items-center gap-1.5 text-[#737373]">
+                          <div className="text-[11px] font-mono flex items-center gap-1.5 text-[#6B7280]">
                             <span
                               className="w-1.5 h-1.5 rounded-full shrink-0"
                               style={{ background: traderColor }}
@@ -215,10 +215,10 @@ export function CompetitionPage() {
 
                       <div className="flex items-center gap-4 shrink-0 font-mono tabular-nums text-xs">
                         <div className="text-right hidden sm:block">
-                          <div className="text-[10px] font-sans text-[#737373]">
+                          <div className="text-[10px] font-sans text-[#6B7280]">
                             {t('equity', language)}
                           </div>
-                          <div className="font-medium text-[#111111]">
+                          <div className="font-medium text-[#111827]">
                             {trader.total_equity?.toFixed(2) || '0.00'}
                           </div>
                         </div>
@@ -232,25 +232,25 @@ export function CompetitionPage() {
                             {isPositive ? '+' : ''}
                             {trader.total_pnl_pct?.toFixed(2) || '0.00'}%
                           </div>
-                          <div className="text-[10px] text-[#737373]">
+                          <div className="text-[10px] text-[#6B7280]">
                             {isPositive ? '+' : ''}
                             {trader.total_pnl?.toFixed(2) || '0.00'}
                           </div>
                         </div>
 
                         <div className="text-right hidden md:block min-w-[44px]">
-                          <div className="text-[10px] font-sans text-[#737373]">
+                          <div className="text-[10px] font-sans text-[#6B7280]">
                             {t('pos', language)}
                           </div>
-                          <div className="text-[#111111]">{trader.position_count}</div>
-                          <div className="text-[10px] text-[#737373]">
+                          <div className="text-[#111827]">{trader.position_count}</div>
+                          <div className="text-[10px] text-[#6B7280]">
                             {trader.margin_used_pct.toFixed(1)}%
                           </div>
                         </div>
 
                         <span
                           className={`w-2 h-2 rounded-full shrink-0 ${
-                            trader.is_running ? 'bg-[#16A34A]' : 'bg-[#D1D5DB]'
+                            trader.is_running ? 'bg-[#16A34A]' : 'bg-[#D1D9DF]'
                           }`}
                           title={trader.is_running ? t('running', language) : t('stopped', language)}
                         />
@@ -265,13 +265,13 @@ export function CompetitionPage() {
 
         {/* Head-to-Head Stats */}
         {competition.traders.length === 2 && (
-          <section className="bg-white border border-[#E5E7EB] rounded-lg overflow-hidden">
-            <div className="px-5 py-3 border-b border-[#E5E7EB]">
-              <h2 className="text-sm font-semibold text-[#111111]">
+          <section className="bg-white border border-[#E5E9EC] rounded-lg overflow-hidden">
+            <div className="px-5 py-3 border-b border-[#E5E9EC]">
+              <h2 className="text-sm font-semibold text-[#111827]">
                 {t('headToHead', language)}
               </h2>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-[#ECEEF1]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-[#E9EDF1]">
               {sortedTraders.map((trader, index) => {
                 const isWinning = index === 0
                 const opponent = sortedTraders[1 - index]
@@ -289,9 +289,9 @@ export function CompetitionPage() {
                 return (
                   <div
                     key={trader.trader_id}
-                    className={`p-5 text-center ${isWinning ? 'bg-[#F9FAFB]/60' : ''}`}
+                    className={`p-5 text-center ${isWinning ? 'bg-[#FAFBFB]/60' : ''}`}
                   >
-                    <div className="text-sm font-semibold text-[#111111] mb-1.5 flex items-center justify-center gap-2">
+                    <div className="text-sm font-semibold text-[#111827] mb-1.5 flex items-center justify-center gap-2">
                       <span
                         className="w-2 h-2 rounded-full"
                         style={{ backgroundColor: getTraderColor(sortedTraders, trader.trader_id) }}
@@ -317,7 +317,7 @@ export function CompetitionPage() {
                         {t('behindBy', language, { gap: Math.abs(gap).toFixed(2) })}
                       </div>
                     )}
-                    {!hasValidData && <div className="text-xs text-[#737373]">—</div>}
+                    {!hasValidData && <div className="text-xs text-[#6B7280]">—</div>}
                   </div>
                 )
               })}

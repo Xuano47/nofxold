@@ -14,7 +14,7 @@ export function DeepVoidBackground({
 }: DeepVoidBackgroundProps) {
   return (
     <div
-      className={`relative w-full min-h-screen bg-[#F4F5F6] text-[#111111] flex flex-col ${className}`}
+      className={`relative w-full min-h-screen bg-[#F4F6F8] text-[#111827] flex flex-col ${className}`}
       {...props}
     >
       <div className="relative z-10 flex-1 flex flex-col h-full w-full">

@@ -94,23 +94,23 @@ export default function TerminalHero({ onLoginClick }: TerminalHeroProps) {
     })
 
     return (
-        <section className="relative w-full min-h-[calc(100vh-4rem)] bg-[#F4F5F6] text-[#111111] flex flex-col justify-center items-center py-16 md:py-24">
+        <section className="relative w-full min-h-[calc(100vh-4rem)] bg-[#F4F6F8] text-[#111827] flex flex-col justify-center items-center py-16 md:py-24">
             <div className="max-w-5xl mx-auto px-6 text-center">
                 {/* Brand Tag */}
-                <div className="mb-8 inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full border border-[#E5E7EB] bg-white">
+                <div className="mb-8 inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full border border-[#E5E9EC] bg-white">
                     <span className="w-2 h-2 rounded-full bg-[#15803D]" />
-                    <span className="text-xs font-mono font-medium text-[#525252] tracking-wider">
+                    <span className="text-xs font-mono font-medium text-[#6B7280] tracking-wider">
                         BUNNY TRADE QUANTITATIVE SYSTEM
                     </span>
                 </div>
 
                 {/* Main Heading */}
-                <h1 className="text-5xl sm:text-6xl md:text-8xl font-bold tracking-tight text-[#111111] mb-6 select-none">
-                    BUNNY <span className="text-[#737373] font-normal">TRADE</span>
+                <h1 className="text-5xl sm:text-6xl md:text-8xl font-bold tracking-tight text-[#111827] mb-6 select-none">
+                    BUNNY <span className="text-[#6B7280] font-normal">TRADE</span>
                 </h1>
 
                 {/* Subtitle */}
-                <p className="max-w-2xl mx-auto text-base sm:text-lg md:text-xl text-[#525252] mb-10 leading-relaxed font-normal">
+                <p className="max-w-2xl mx-auto text-base sm:text-lg md:text-xl text-[#6B7280] mb-10 leading-relaxed font-normal">
                     {pickLang(language, {
                         zh: '自主多模型AI交易系统。',
                         en: 'Autonomous Multi-Model AI Trading System.',
@@ -124,7 +124,7 @@ export default function TerminalHero({ onLoginClick }: TerminalHeroProps) {
                     <button
                         type="button"
                         onClick={handlePrimaryClick}
-                        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#111111] hover:bg-[#262626] text-white px-8 py-3.5 font-medium text-sm tracking-wide rounded-lg transition-colors"
+                        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#111827] hover:bg-[#111827] text-white px-8 py-3.5 font-medium text-sm tracking-wide rounded-lg transition-colors"
                     >
                         <span>
                             {pickLang(language, {
@@ -143,15 +143,15 @@ export default function TerminalHero({ onLoginClick }: TerminalHeroProps) {
                     {features.map((feature, i) => (
                         <div
                             key={i}
-                            className="p-6 rounded-lg bg-white border border-[#E5E7EB] hover:border-[#D1D5DB] transition-colors"
+                            className="p-6 rounded-lg bg-white border border-[#E5E9EC] hover:border-[#D1D9DF] transition-colors"
                         >
-                            <div className="w-9 h-9 rounded-md bg-[#F3F4F6] border border-[#E5E7EB] flex items-center justify-center text-[#111111] mb-4">
+                            <div className="w-9 h-9 rounded-md bg-[#EEF2F5] border border-[#E5E9EC] flex items-center justify-center text-[#111827] mb-4">
                                 <feature.icon className="w-4 h-4" />
                             </div>
-                            <h3 className="text-base font-semibold text-[#111111] mb-2">
+                            <h3 className="text-base font-semibold text-[#111827] mb-2">
                                 {feature.title}
                             </h3>
-                            <p className="text-sm text-[#525252] leading-relaxed">
+                            <p className="text-sm text-[#6B7280] leading-relaxed">
                                 {feature.desc}
                             </p>
                         </div>
