@@ -171,8 +171,8 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
 
   if (isLoading) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 text-[#737373]">
-        <Loader2 className="w-6 h-6 animate-spin text-[#111111] mb-3" />
+      <div className="flex flex-col items-center justify-center py-20 text-[#6B7280]">
+        <Loader2 className="w-6 h-6 animate-spin text-[#111827] mb-3" />
         <div className="text-xs font-medium">
           {t('loadingChartData', language) || 'Loading chart data...'}
         </div>
@@ -183,11 +183,11 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
   if (combinedData.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
-        <BarChart3 className="w-7 h-7 text-[#A3A3A0] mb-2.5" />
-        <div className="text-sm font-medium text-[#111111] mb-1">
+        <BarChart3 className="w-7 h-7 text-[#9CA3AF] mb-2.5" />
+        <div className="text-sm font-medium text-[#111827] mb-1">
           {t('noHistoricalData', language)}
         </div>
-        <div className="text-xs text-[#737373] max-w-xs">
+        <div className="text-xs text-[#6B7280] max-w-xs">
           {t('dataWillAppear', language)}
         </div>
       </div>
@@ -229,8 +229,8 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
       })
 
       return (
-        <div className="rounded-md p-3 shadow-md bg-white border border-[#E5E5E2] min-w-[200px] font-mono tabular-nums">
-          <div className="pb-2 mb-2 border-b border-[#ECECE8] text-[11px] text-[#737373]">
+        <div className="rounded-md p-3 shadow-md bg-white border border-[#E5E9EC] min-w-[200px] font-mono tabular-nums">
+          <div className="pb-2 mb-2 border-b border-[#E9EDF1] text-[11px] text-[#6B7280]">
             {dateStr} {data.time}
           </div>
           <div className="space-y-1.5">
@@ -247,7 +247,7 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
                       className="w-2 h-2 rounded-full shrink-0"
                       style={{ background: traderColor(trader.trader_id) }}
                     />
-                    <span className="text-xs font-sans font-medium truncate max-w-[100px] text-[#111111]">
+                    <span className="text-xs font-sans font-medium truncate max-w-[100px] text-[#111827]">
                       {trader.trader_name}
                     </span>
                   </div>
@@ -265,7 +265,7 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
                       {isPositive ? '+' : ''}
                       {pnlPct.toFixed(2)}%
                     </div>
-                    <div className="text-[10px] text-[#737373]">${equity?.toFixed(2)}</div>
+                    <div className="text-[10px] text-[#6B7280]">${equity?.toFixed(2)}</div>
                   </div>
                 </div>
               )
@@ -303,7 +303,7 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
     <div className="space-y-4">
       {/* Period Selector + Mini Stats */}
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <div className="inline-flex items-center bg-[#F3F3F1] border border-[#E5E5E2] rounded-md p-0.5">
+        <div className="inline-flex items-center bg-[#F0F3F6] border border-[#E5E9EC] rounded-md p-0.5">
           {TIME_PERIODS.map((period) => (
             <button
               key={period.key}
@@ -311,8 +311,8 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
               onClick={() => setSelectedPeriod(period.key)}
               className={`px-2.5 py-1 text-[11px] font-mono font-medium rounded transition-colors ${
                 selectedPeriod === period.key
-                  ? 'bg-[#111111] text-white'
-                  : 'text-[#525252] hover:text-[#111111]'
+                  ? 'bg-[#111827] text-white'
+                  : 'text-[#6B7280] hover:text-[#111827]'
               }`}
             >
               {pickLang(language, period.label)}
@@ -325,14 +325,14 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
             <div
               key={trader.trader_id}
               className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs ${
-                idx === 0 ? 'bg-[#FAFAF9] border-[#D4D4D0]' : 'bg-white border-[#E5E5E2]'
+                idx === 0 ? 'bg-[#FAFBFB] border-[#D1D9DF]' : 'bg-white border-[#E5E9EC]'
               }`}
             >
               <span
                 className="w-2 h-2 rounded-full shrink-0"
                 style={{ background: traderColor(trader.trader_id) }}
               />
-              <span className="font-medium truncate max-w-[85px] text-[#111111]">
+              <span className="font-medium truncate max-w-[85px] text-[#111827]">
                 {trader.trader_name}
               </span>
               <span
@@ -349,7 +349,7 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
       </div>
 
       {/* Chart */}
-      <div className="rounded-md overflow-hidden bg-white border border-[#E5E5E2] p-2">
+      <div className="rounded-md overflow-hidden bg-white border border-[#E5E9EC] p-2">
         <ResponsiveContainer width="100%" height={390}>
           <ComposedChart
             data={displayData}
@@ -371,20 +371,20 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
               ))}
             </defs>
 
-            <CartesianGrid strokeDasharray="3 3" stroke="#EFEFED" vertical={false} />
+            <CartesianGrid strokeDasharray="3 3" stroke="#EEF2F5" vertical={false} />
 
             <XAxis
               dataKey="time"
-              stroke="#E5E5E2"
-              tick={{ fill: '#737373', fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' }}
+              stroke="#E5E9EC"
+              tick={{ fill: '#6B7280', fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' }}
               tickLine={false}
-              axisLine={{ stroke: '#E5E5E2' }}
+              axisLine={{ stroke: '#E5E9EC' }}
               interval={Math.max(Math.floor(displayData.length / 8), 1)}
             />
 
             <YAxis
-              stroke="#E5E5E2"
-              tick={{ fill: '#737373', fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' }}
+              stroke="#E5E9EC"
+              tick={{ fill: '#6B7280', fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' }}
               tickLine={false}
               axisLine={false}
               domain={calculateYDomain()}
@@ -394,7 +394,7 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
 
             <Tooltip content={<CustomTooltip />} />
 
-            <ReferenceLine y={0} stroke="#A3A3A0" strokeDasharray="6 4" strokeWidth={1} />
+            <ReferenceLine y={0} stroke="#9CA3AF" strokeDasharray="6 4" strokeWidth={1} />
 
             {traders.slice(0, 2).map((trader) => (
               <Area
@@ -448,7 +448,7 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
                             className="w-2 h-2 rounded-full"
                             style={{ backgroundColor: entry.color }}
                           />
-                          <span className="font-medium text-[#111111]">{entry.value}</span>
+                          <span className="font-medium text-[#111827]">{entry.value}</span>
                           <span
                             className={`font-mono tabular-nums ${
                               pnl >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'
@@ -469,15 +469,15 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
       </div>
 
       {/* Bottom Stats Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 border border-[#E5E5E2] rounded-md overflow-hidden bg-white divide-y sm:divide-y-0 sm:divide-x divide-[#ECECE8]">
+      <div className="grid grid-cols-2 sm:grid-cols-4 border border-[#E5E9EC] rounded-md overflow-hidden bg-white divide-y sm:divide-y-0 sm:divide-x divide-[#E9EDF1]">
         <div className="p-3 text-center">
-          <div className="text-[11px] text-[#737373] mb-0.5">{t('leader', language)}</div>
-          <div className="text-xs font-semibold text-[#111111] truncate">
+          <div className="text-[11px] text-[#6B7280] mb-0.5">{t('leader', language)}</div>
+          <div className="text-xs font-semibold text-[#111827] truncate">
             {leader?.trader_name || '-'}
           </div>
         </div>
         <div className="p-3 text-center">
-          <div className="text-[11px] text-[#737373] mb-0.5">
+          <div className="text-[11px] text-[#6B7280] mb-0.5">
             {t('leadPnL', language) || 'Lead PnL'}
           </div>
           <div
@@ -490,14 +490,14 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
           </div>
         </div>
         <div className="p-3 text-center">
-          <div className="text-[11px] text-[#737373] mb-0.5">{t('currentGap', language)}</div>
-          <div className="text-xs font-mono tabular-nums font-semibold text-[#111111]">
+          <div className="text-[11px] text-[#6B7280] mb-0.5">{t('currentGap', language)}</div>
+          <div className="text-xs font-mono tabular-nums font-semibold text-[#111827]">
             {gap}%
           </div>
         </div>
         <div className="p-3 text-center">
-          <div className="text-[11px] text-[#737373] mb-0.5">{t('dataPoints', language)}</div>
-          <div className="text-xs font-mono tabular-nums font-semibold text-[#111111]">
+          <div className="text-[11px] text-[#6B7280] mb-0.5">{t('dataPoints', language)}</div>
+          <div className="text-xs font-mono tabular-nums font-semibold text-[#111827]">
             {displayData.length}
           </div>
         </div>

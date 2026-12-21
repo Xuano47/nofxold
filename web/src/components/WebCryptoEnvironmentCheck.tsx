@@ -73,10 +73,10 @@ export function WebCryptoEnvironmentCheck({
 
   const isCompact = variant === 'compact'
   const containerClass = isCompact
-    ? 'p-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] space-y-3'
-    : 'p-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] space-y-4'
+    ? 'p-3 rounded-lg border border-[#E5E9EC] bg-[#FAFBFB] space-y-3'
+    : 'p-4 rounded-xl border border-[#E5E9EC] bg-[#FAFBFB] space-y-4'
 
-  const descriptionColor = '#64748B'
+  const descriptionColor = '#6B7280'
   const showInfo = status !== 'idle'
 
   const statusRendererMap: Record<WebCryptoCheckStatus, () => ReactNode> = {
@@ -136,7 +136,7 @@ export function WebCryptoEnvironmentCheck({
       <div
         className="flex items-center gap-2 text-xs text-slate-600"
       >
-        <Loader2 className="w-4 h-4 animate-spin text-[#111111]" />
+        <Loader2 className="w-4 h-4 animate-spin text-[#111827]" />
         <span>{t('environmentCheck.checking', language)}</span>
       </div>
     ),

@@ -186,11 +186,11 @@ export function IndicatorEditor({
       {/* ============================================ */}
       {/* Section 1: Market Data (Required)           */}
       {/* ============================================ */}
-      <div className="rounded-lg overflow-hidden bg-white border border-[#E5E5E2]">
-        <div className="px-4 py-2.5 flex items-center gap-2 bg-[#FAFAF9] border-b border-[#E5E5E2]">
-          <BarChart2 className="w-4 h-4 text-[#111111]" />
-          <span className="text-sm font-semibold text-[#111111]">{t('marketData')}</span>
-          <span className="text-xs text-[#737373]">- {t('marketDataDesc')}</span>
+      <div className="rounded-lg overflow-hidden bg-white border border-[#E5E9EC]">
+        <div className="px-4 py-2.5 flex items-center gap-2 bg-[#FAFBFB] border-b border-[#E5E9EC]">
+          <BarChart2 className="w-4 h-4 text-[#111827]" />
+          <span className="text-sm font-semibold text-[#111827]">{t('marketData')}</span>
+          <span className="text-xs text-[#6B7280]">- {t('marketDataDesc')}</span>
         </div>
 
         <div className="p-3.5 space-y-4">
@@ -198,26 +198,26 @@ export function IndicatorEditor({
           {(() => {
             const currentStyle = config.klines.kline_style || (config.klines.compact_mode ? 'compact' : 'full')
             return (
-              <div className="p-3 rounded-lg bg-[#FAFAF9] border border-[#E5E5E2] space-y-2.5">
+              <div className="p-3 rounded-lg bg-[#FAFBFB] border border-[#E5E9EC] space-y-2.5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-md flex items-center justify-center bg-[#ECECE8] flex-shrink-0">
-                      <TrendingUp className="w-4 h-4 text-[#111111]" />
+                    <div className="w-8 h-8 rounded-md flex items-center justify-center bg-[#E9EDF1] flex-shrink-0">
+                      <TrendingUp className="w-4 h-4 text-[#111827]" />
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold text-[#111111]">{t('rawKlines')}</span>
-                        <span className="px-1.5 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 bg-white text-[#525252] border border-[#E5E5E2]">
+                        <span className="text-sm font-semibold text-[#111827]">{t('rawKlines')}</span>
+                        <span className="px-1.5 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 bg-white text-[#6B7280] border border-[#E5E9EC]">
                           <Lock className="w-2.5 h-2.5" />
                           {t('required')}
                         </span>
                       </div>
-                      <p className="text-xs mt-0.5 text-[#737373]">{t('rawKlinesDesc')}</p>
+                      <p className="text-xs mt-0.5 text-[#6B7280]">{t('rawKlinesDesc')}</p>
                     </div>
                   </div>
 
                   {/* Mode switch: Full vs Compact */}
-                  <div className="flex items-center bg-white border border-[#E5E5E2] rounded-md p-0.5 text-xs font-medium flex-shrink-0 self-start sm:self-auto">
+                  <div className="flex items-center bg-white border border-[#E5E9EC] rounded-md p-0.5 text-xs font-medium flex-shrink-0 self-start sm:self-auto">
                     <button
                       type="button"
                       onClick={() =>
@@ -230,8 +230,8 @@ export function IndicatorEditor({
                       disabled={disabled}
                       className={`px-2.5 py-1 rounded transition-colors ${
                         currentStyle === 'full'
-                          ? 'bg-[#111111] text-white'
-                          : 'text-[#525252] hover:text-[#111111]'
+                          ? 'bg-[#111827] text-white'
+                          : 'text-[#6B7280] hover:text-[#111827]'
                       }`}
                     >
                       {t('fullKlines')}
@@ -248,8 +248,8 @@ export function IndicatorEditor({
                       disabled={disabled}
                       className={`px-2.5 py-1 rounded transition-colors ${
                         currentStyle === 'compact'
-                          ? 'bg-[#111111] text-white'
-                          : 'text-[#525252] hover:text-[#111111]'
+                          ? 'bg-[#111827] text-white'
+                          : 'text-[#6B7280] hover:text-[#111827]'
                       }`}
                     >
                       {t('compactKlines')}
@@ -258,7 +258,7 @@ export function IndicatorEditor({
                 </div>
 
                 {currentStyle === 'compact' && (
-                  <p className="text-xs text-[#525252] bg-white p-2.5 rounded-md leading-relaxed border border-[#E5E5E2]">
+                  <p className="text-xs text-[#6B7280] bg-white p-2.5 rounded-md leading-relaxed border border-[#E5E9EC]">
                     {t('compactTip')}
                   </p>
                 )}
@@ -270,11 +270,11 @@ export function IndicatorEditor({
           <div>
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
-                <Clock className="w-3.5 h-3.5 text-[#525252]" />
-                <span className="text-xs font-semibold text-[#111111]">{t('timeframes')}</span>
+                <Clock className="w-3.5 h-3.5 text-[#6B7280]" />
+                <span className="text-xs font-semibold text-[#111827]">{t('timeframes')}</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-xs text-[#737373]">{t('klineCount')}:</span>
+                <span className="text-xs text-[#6B7280]">{t('klineCount')}:</span>
                 <input
                   type="number"
                   value={config.klines.primary_count}
@@ -288,11 +288,11 @@ export function IndicatorEditor({
                   disabled={disabled}
                   min={10}
                   max={200}
-                  className="w-16 px-2 py-1 rounded-md text-xs text-center font-mono bg-white border border-[#E5E5E2] text-[#111111] focus:border-[#111111] focus:outline-none"
+                  className="w-16 px-2 py-1 rounded-md text-xs text-center font-mono bg-white border border-[#E5E9EC] text-[#111827] focus:border-[#111827] focus:outline-none"
                 />
               </div>
             </div>
-            <p className="text-xs mb-2.5 text-[#737373]">{t('timeframesDesc')}</p>
+            <p className="text-xs mb-2.5 text-[#6B7280]">{t('timeframesDesc')}</p>
 
             {/* Timeframe Grid */}
             <div className="space-y-2">
@@ -300,7 +300,7 @@ export function IndicatorEditor({
                 const categoryTfs = allTimeframes.filter((tf) => tf.category === category)
                 return (
                   <div key={category} className="flex items-center gap-2">
-                    <span className="text-xs w-12 flex-shrink-0 font-medium text-[#737373]">
+                    <span className="text-xs w-12 flex-shrink-0 font-medium text-[#6B7280]">
                       {t(category)}
                     </span>
                     <div className="flex flex-wrap gap-1.5">
@@ -316,10 +316,10 @@ export function IndicatorEditor({
                             disabled={disabled}
                             className={`px-2.5 py-1 rounded-md text-xs font-mono font-medium border transition-colors ${
                               isPrimary
-                                ? 'bg-[#111111] text-white border-[#111111]'
+                                ? 'bg-[#111827] text-white border-[#111827]'
                                 : isSelected
-                                  ? 'bg-[#F5F5F3] text-[#111111] border-[#111111]'
-                                  : 'bg-white text-[#737373] border-[#E5E5E2] hover:border-[#D4D4D0] hover:text-[#111111]'
+                                  ? 'bg-[#EEF2F5] text-[#111827] border-[#111827]'
+                                  : 'bg-white text-[#6B7280] border-[#E5E9EC] hover:border-[#D1D9DF] hover:text-[#111827]'
                             }`}
                             title={isPrimary ? `${tf.label} (Primary)` : tf.label}
                           >
@@ -334,18 +334,18 @@ export function IndicatorEditor({
               })}
             </div>
 
-            <div className="mt-3.5 pt-3 border-t border-[#E5E5E2]">
+            <div className="mt-3.5 pt-3 border-t border-[#E5E9EC]">
               <div className="flex items-center gap-2 mb-2">
-                <span className="text-xs font-semibold text-[#111111]">{t('perTimeframeCount')}</span>
-                <span className="text-xs text-[#737373]">{t('perTimeframeCountDesc')}</span>
+                <span className="text-xs font-semibold text-[#111827]">{t('perTimeframeCount')}</span>
+                <span className="text-xs text-[#6B7280]">{t('perTimeframeCountDesc')}</span>
               </div>
               <div className="grid grid-cols-3 gap-2">
                 {selectedTimeframes.map((tf) => (
                   <div
                     key={tf}
-                    className="flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-md bg-[#FAFAF9] border border-[#E5E5E2]"
+                    className="flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-md bg-[#FAFBFB] border border-[#E5E9EC]"
                   >
-                    <span className="text-xs font-mono font-medium text-[#525252]">{tf}</span>
+                    <span className="text-xs font-mono font-medium text-[#6B7280]">{tf}</span>
                     <input
                       type="number"
                       value={config.klines.counts_by_timeframe?.[tf] ?? ''}
@@ -364,7 +364,7 @@ export function IndicatorEditor({
                       disabled={disabled}
                       min={10}
                       max={200}
-                      className="w-12 px-1 py-0.5 rounded text-xs font-mono text-center bg-white border border-[#E5E5E2] text-[#111111] focus:border-[#111111] focus:outline-none"
+                      className="w-12 px-1 py-0.5 rounded text-xs font-mono text-center bg-white border border-[#E5E9EC] text-[#111827] focus:border-[#111827] focus:outline-none"
                     />
                   </div>
                 ))}
@@ -377,18 +377,18 @@ export function IndicatorEditor({
       {/* ============================================ */}
       {/* Section 2: Technical Indicators (Optional)  */}
       {/* ============================================ */}
-      <div className="rounded-lg overflow-hidden bg-white border border-[#E5E5E2]">
-        <div className="px-4 py-2.5 flex items-center gap-2 bg-[#FAFAF9] border-b border-[#E5E5E2]">
-          <Activity className="w-4 h-4 text-[#111111]" />
-          <span className="text-sm font-semibold text-[#111111]">{t('technicalIndicators')}</span>
-          <span className="text-xs text-[#737373]">- {t('technicalIndicatorsDesc')}</span>
+      <div className="rounded-lg overflow-hidden bg-white border border-[#E5E9EC]">
+        <div className="px-4 py-2.5 flex items-center gap-2 bg-[#FAFBFB] border-b border-[#E5E9EC]">
+          <Activity className="w-4 h-4 text-[#111827]" />
+          <span className="text-sm font-semibold text-[#111827]">{t('technicalIndicators')}</span>
+          <span className="text-xs text-[#6B7280]">- {t('technicalIndicatorsDesc')}</span>
         </div>
 
         <div className="p-3.5">
           {/* Tip */}
-          <div className="flex items-start gap-2 mb-3 p-2.5 rounded-md bg-[#FAFAF9] border border-[#E5E5E2]">
-            <Info className="w-3.5 h-3.5 mt-0.5 flex-shrink-0 text-[#525252]" />
-            <p className="text-xs text-[#525252]">{t('aiCanCalculate')}</p>
+          <div className="flex items-start gap-2 mb-3 p-2.5 rounded-md bg-[#FAFBFB] border border-[#E5E9EC]">
+            <Info className="w-3.5 h-3.5 mt-0.5 flex-shrink-0 text-[#6B7280]" />
+            <p className="text-xs text-[#6B7280]">{t('aiCanCalculate')}</p>
           </div>
 
           {/* Indicator Grid */}
@@ -407,31 +407,31 @@ export function IndicatorEditor({
                   key={key}
                   className={`p-3 rounded-lg border transition-colors ${
                     enabled
-                      ? 'bg-[#FAFAF9] border-[#111111]'
-                      : 'bg-white border-[#E5E5E2]'
+                      ? 'bg-[#FAFBFB] border-[#111827]'
+                      : 'bg-white border-[#E5E9EC]'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1">
                     <div className="flex items-center gap-2">
-                      <div className={`w-2 h-2 rounded-full ${enabled ? 'bg-[#111111]' : 'bg-[#D4D4D0]'}`} />
-                      <span className="text-xs font-semibold text-[#111111]">{t(label)}</span>
+                      <div className={`w-2 h-2 rounded-full ${enabled ? 'bg-[#111827]' : 'bg-[#D1D9DF]'}`} />
+                      <span className="text-xs font-semibold text-[#111827]">{t(label)}</span>
                     </div>
                     <input
                       type="checkbox"
                       checked={enabled}
                       onChange={(e) => !disabled && onChange({ ...config, [key]: e.target.checked })}
                       disabled={disabled}
-                      className="w-4 h-4 rounded accent-[#111111] cursor-pointer"
+                      className="w-4 h-4 rounded accent-[#111827] cursor-pointer"
                     />
                   </div>
-                  <p className="text-xs mb-1.5 text-[#737373]">{t(desc)}</p>
+                  <p className="text-xs mb-1.5 text-[#6B7280]">{t(desc)}</p>
                   {fixedPeriods && enabled && (
-                    <div className="flex items-center justify-between gap-1.5 px-2 py-1 rounded text-[11px] bg-white border border-[#E5E5E2] text-[#525252]">
-                      <span className="inline-flex items-center gap-1 text-[#737373]">
+                    <div className="flex items-center justify-between gap-1.5 px-2 py-1 rounded text-[11px] bg-white border border-[#E5E9EC] text-[#6B7280]">
+                      <span className="inline-flex items-center gap-1 text-[#6B7280]">
                         <Lock className="w-2.5 h-2.5" />
                         {pickLang(language, { zh: '固定周期', en: 'Fixed', ja: '固定期間', ko: '고정 주기' })}
                       </span>
-                      <span className="font-mono font-semibold text-[#111111]">{fixedPeriods}</span>
+                      <span className="font-mono font-semibold text-[#111827]">{fixedPeriods}</span>
                     </div>
                   )}
                 </div>
@@ -445,11 +445,11 @@ export function IndicatorEditor({
       {/* ============================================ */}
       {/* Section 3: Market Sentiment & Benchmark     */}
       {/* ============================================ */}
-      <div className="rounded-lg overflow-hidden bg-white border border-[#E5E5E2]">
-        <div className="px-4 py-2.5 flex items-center gap-2 bg-[#FAFAF9] border-b border-[#E5E5E2]">
-          <TrendingUp className="w-4 h-4 text-[#111111]" />
-          <span className="text-sm font-semibold text-[#111111]">{t('marketSentiment')}</span>
-          <span className="text-xs text-[#737373]">- {t('marketSentimentDesc')}</span>
+      <div className="rounded-lg overflow-hidden bg-white border border-[#E5E9EC]">
+        <div className="px-4 py-2.5 flex items-center gap-2 bg-[#FAFBFB] border-b border-[#E5E9EC]">
+          <TrendingUp className="w-4 h-4 text-[#111827]" />
+          <span className="text-sm font-semibold text-[#111827]">{t('marketSentiment')}</span>
+          <span className="text-xs text-[#6B7280]">- {t('marketSentimentDesc')}</span>
         </div>
 
         <div className="p-3.5 space-y-2.5">
@@ -457,15 +457,15 @@ export function IndicatorEditor({
           <div
             className={`p-3 rounded-lg border transition-colors ${
               config.enable_btc_benchmark !== false
-                ? 'bg-[#FAFAF9] border-[#111111]'
-                : 'bg-white border-[#E5E5E2]'
+                ? 'bg-[#FAFBFB] border-[#111827]'
+                : 'bg-white border-[#E5E9EC]'
             }`}
           >
             <div className="flex items-center justify-between mb-1">
               <div className="flex items-center gap-2">
-                <div className={`w-2 h-2 rounded-full ${config.enable_btc_benchmark !== false ? 'bg-[#111111]' : 'bg-[#D4D4D0]'}`} />
-                <span className="text-xs font-semibold text-[#111111]">{t('btcBenchmark')}</span>
-                <span className="text-[11px] px-1.5 py-0.5 rounded font-mono font-medium bg-[#F5F5F3] text-[#525252] border border-[#E5E5E2]">
+                <div className={`w-2 h-2 rounded-full ${config.enable_btc_benchmark !== false ? 'bg-[#111827]' : 'bg-[#D1D9DF]'}`} />
+                <span className="text-xs font-semibold text-[#111827]">{t('btcBenchmark')}</span>
+                <span className="text-[11px] px-1.5 py-0.5 rounded font-mono font-medium bg-[#EEF2F5] text-[#6B7280] border border-[#E5E9EC]">
                   BTC Benchmark
                 </span>
               </div>
@@ -474,10 +474,10 @@ export function IndicatorEditor({
                 checked={config.enable_btc_benchmark !== false}
                 onChange={(e) => !disabled && onChange({ ...config, enable_btc_benchmark: e.target.checked })}
                 disabled={disabled}
-                className="w-4 h-4 rounded accent-[#111111] cursor-pointer"
+                className="w-4 h-4 rounded accent-[#111827] cursor-pointer"
               />
             </div>
-            <p className="text-xs text-[#737373]">{t('btcBenchmarkDesc')}</p>
+            <p className="text-xs text-[#6B7280]">{t('btcBenchmarkDesc')}</p>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
@@ -491,24 +491,24 @@ export function IndicatorEditor({
                   key={key}
                   className={`p-3 rounded-lg border transition-colors ${
                     enabled
-                      ? 'bg-[#FAFAF9] border-[#111111]'
-                      : 'bg-white border-[#E5E5E2]'
+                      ? 'bg-[#FAFBFB] border-[#111827]'
+                      : 'bg-white border-[#E5E9EC]'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1">
                     <div className="flex items-center gap-2">
-                      <div className={`w-2 h-2 rounded-full ${enabled ? 'bg-[#111111]' : 'bg-[#D4D4D0]'}`} />
-                      <span className="text-xs font-semibold text-[#111111]">{t(label)}</span>
+                      <div className={`w-2 h-2 rounded-full ${enabled ? 'bg-[#111827]' : 'bg-[#D1D9DF]'}`} />
+                      <span className="text-xs font-semibold text-[#111827]">{t(label)}</span>
                     </div>
                     <input
                       type="checkbox"
                       checked={enabled}
                       onChange={(e) => !disabled && onChange({ ...config, [key]: e.target.checked })}
                       disabled={disabled}
-                      className="w-4 h-4 rounded accent-[#111111] cursor-pointer"
+                      className="w-4 h-4 rounded accent-[#111827] cursor-pointer"
                     />
                   </div>
-                  <p className="text-xs text-[#737373]">{t(desc)}</p>
+                  <p className="text-xs text-[#6B7280]">{t(desc)}</p>
                 </div>
               )
             })}

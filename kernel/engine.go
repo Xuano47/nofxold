@@ -257,21 +257,7 @@ func GetFullDecisionWithStrategy(ctx *Context, mcpClient mcp.AIClient, engine *S
 
 	// 2. Build System Prompt using strategy engine
 	riskConfig := engine.GetRiskControlConfig()
-	features := SchemaFeatures{}
-	for _, d := range ctx.MarketDataMap {
-		if d == nil {
-			continue
-		}
-		if d.OptionsContext != nil {
-			features.Options = true
-		}
-		if d.CrossExchangeFunding != nil && d.CrossExchangeFunding.Quarterly != nil {
-			features.QuarterlyBasis = true
-		}
-		if d.LiqFlow != nil && d.LiqFlow.BNOnlySample {
-			features.BNOnlySampled = true
-		}
-	}
+	features := BuildSchemaFeatures(ctx)
 	systemPrompt := engine.BuildSystemPrompt(ctx.Account.TotalEquity, variant, features)
 
 	// 3. Build User Prompt using strategy engine
@@ -311,6 +297,32 @@ func GetFullDecisionWithStrategy(ctx *Context, mcpClient mcp.AIClient, engine *S
 // ============================================================================
 // Market Data Fetching
 // ============================================================================
+
+// BuildSchemaFeatures inspects the current context and reports which optional
+// data blocks are actually rendered in the user prompt, so <Key_Data_Conventions>
+// stays in sync no matter which symbols are in the candidate list. It must be
+// derived from the same formatters that render the user prompt.
+func BuildSchemaFeatures(ctx *Context) SchemaFeatures {
+	var features SchemaFeatures
+	if ctx == nil {
+		return features
+	}
+	for _, d := range ctx.MarketDataMap {
+		if d == nil {
+			continue
+		}
+		if market.FormatOptionsContextPrompt(d.OptionsContext) != "" {
+			features.Options = true
+		}
+		if d.CrossExchangeFunding != nil && d.CrossExchangeFunding.Quarterly != nil {
+			features.QuarterlyBasis = true
+		}
+		if d.LiqFlow != nil && d.LiqFlow.BNOnlySample {
+			features.BNOnlySampled = true
+		}
+	}
+	return features
+}
 
 // FetchMarketDataWithStrategy fetches the full production multi-timeframe and enrichment market data
 // (Order Flow, Spot/Perp, Liq Flow, Liquidation Map, 1D Context/VP/RV, Options, Macro) for dry-run testing.
@@ -710,7 +722,7 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	if cooldownMins > 0 {
 		sb.WriteString(fmt.Sprintf("- Re-entry Cooldown: %d minutes after closing a symbol (all new positions on this symbol are strictly locked during cooldown)\n", cooldownMins))
 	}
-	sb.WriteString(fmt.Sprintf("- Risk-Reward floor on open (code enforced): (take_profit - current_price) / (current_price - stop_loss) ≥ %.1f — an entry FILTER, not a target: place take_profit at a real structural level; if the ratio doesn't fit, skip the trade or move the stop beyond invalidation, never stretch the target\n", riskControl.MinRiskRewardRatio))
+	sb.WriteString(fmt.Sprintf("- Risk-Reward floor on open (code enforced): (take_profit - current_price) / (current_price - stop_loss) ≥ %.1f — an entry FILTER, not a target: place take_profit at a real structural level; if the ratio doesn't fit, skip the trade, never stretch the target\n", riskControl.MinRiskRewardRatio))
 	sb.WriteString("- Position Sizing: choose `position_size_usd` autonomously within `[Min Position Size, Position Value Limit]` above; do NOT size from `available_balance` alone\n")
 	sb.WriteString("</Code_Enforced>\n\n")
 
@@ -1008,21 +1020,13 @@ func (e *StrategyEngine) writeMarketContext(sb *strings.Builder, ctx *Context, s
 			btcData, hasBTC = ctx.MarketDataMap["BTC"]
 		}
 		if hasBTC && btcData != nil {
-			// Prefer 4h MACD/RSI as the market benchmark so 1h noise doesn't whip-saw
-			// altcoin filtering; fall back to primary timeframe when 4h isn't loaded.
-			btcTF := e.resolvePrimaryTimeframe()
-			btcMACD := btcData.CurrentMACD
-			btcRSI := btcData.CurrentRSI7
-			var btcMACDValues []float64
+			// BTC Benchmark carries only non-lagging price/EMA context; MACD and RSI
+			// are intentionally omitted here to stay consistent with per-coin data.
 			var ema20Val float64
 			var ema20SlopePct float64
 			hasEMA20 := false
 			hasEMA20Slope := false
-			if tf4h, ok := btcData.TimeframeData["4h"]; ok && tf4h != nil && len(tf4h.MACDValues) > 0 && len(tf4h.RSI7Values) > 0 {
-				btcTF = "4h"
-				btcMACDValues = tf4h.MACDValues
-				btcMACD = tf4h.MACDValues[len(tf4h.MACDValues)-1]
-				btcRSI = tf4h.RSI7Values[len(tf4h.RSI7Values)-1]
+			if tf4h, ok := btcData.TimeframeData["4h"]; ok && tf4h != nil {
 				if len(tf4h.EMA20Values) > 0 {
 					ema20Val = tf4h.EMA20Values[len(tf4h.EMA20Values)-1]
 					hasEMA20 = ema20Val > 0
@@ -1044,16 +1048,6 @@ func (e *StrategyEngine) writeMarketContext(sb *strings.Builder, ctx *Context, s
 				} else {
 					marketCtx.WriteString(fmt.Sprintf(" | EMA20 (4h): %.2f (%+.2f%%)", ema20Val, distPct))
 				}
-			}
-			if !snapshotMode || e.config == nil || e.config.Indicators.EnableMACD {
-				if state := macdMomentumState(btcMACDValues); state != "" {
-					marketCtx.WriteString(fmt.Sprintf(" | MACD (%s): %.4f (%s)", btcTF, btcMACD, state))
-				} else {
-					marketCtx.WriteString(fmt.Sprintf(" | MACD (%s): %.4f", btcTF, btcMACD))
-				}
-			}
-			if !snapshotMode || e.config == nil || e.config.Indicators.EnableRSI {
-				marketCtx.WriteString(fmt.Sprintf(" | RSI (%s): %.2f", btcTF, btcRSI))
 			}
 			marketCtx.WriteString("\n")
 		}
@@ -1401,7 +1395,6 @@ func (e *StrategyEngine) formatCompactTimeframeSeriesData(sb *strings.Builder, d
 
 	lastBar := data.Klines[len(data.Klines)-1]
 	priceDec := market.PriceDecimals(lastBar.Close)
-	volDec := market.VolumeDecimals(lastBar.Volume)
 	closedKlines, formingBar, elapsedPct, _, _ := splitQuantBars(data.Klines, time.Now().UnixMilli())
 
 	// 1. Calculate Range (High / Low across closed lookback bars) and Position in Range percentage
@@ -1434,7 +1427,7 @@ func (e *StrategyEngine) formatCompactTimeframeSeriesData(sb *strings.Builder, d
 	if len(bars) > compactBarCount {
 		bars = bars[len(bars)-compactBarCount:]
 	}
-	writeOHLCVRows(sb, bars, priceDec, volDec, formingBar != nil, elapsedPct)
+	writeOHLCVRows(sb, bars, priceDec, formingBar != nil, elapsedPct)
 
 	// 4. Moving Averages: EMA stays at 8 closed points
 	if indicators.EnableEMA {
@@ -1471,8 +1464,8 @@ func (e *StrategyEngine) formatCompactTimeframeSeriesData(sb *strings.Builder, d
 	sb.WriteString("\n")
 }
 
-func writeOHLCVRows(sb *strings.Builder, bars []market.KlineBar, priceDec, volDec int, hasForming bool, elapsedPct int) {
-	sb.WriteString("\nTime,O,H,L,C,V\n")
+func writeOHLCVRows(sb *strings.Builder, bars []market.KlineBar, priceDec int, hasForming bool, elapsedPct int) {
+	sb.WriteString("\nTime,O,H,L,C,V(USDT)\n")
 	for i, k := range bars {
 		t := time.Unix(k.Time/1000, 0).UTC()
 		timeLabel := t.Format("01-02 15:04")
@@ -1485,10 +1478,28 @@ func writeOHLCVRows(sb *strings.Builder, bars []market.KlineBar, priceDec, volDe
 			market.FormatCompact(k.High, priceDec),
 			market.FormatCompact(k.Low, priceDec),
 			market.FormatCompact(k.Close, priceDec),
-			market.FormatCompact(k.Volume, volDec),
+			formatCompactNotional(k.Volume*k.Close),
 		))
 	}
 	sb.WriteString("\n")
+}
+
+// formatCompactNotional renders an unsigned USDT turnover with K/M/B units so
+// low-priced contracts do not dump 11-digit base volume into the CSV.
+func formatCompactNotional(v float64) string {
+	if v < 0 {
+		v = -v
+	}
+	switch {
+	case v >= 1_000_000_000:
+		return market.FormatCompact(v/1_000_000_000, 2) + "B"
+	case v >= 1_000_000:
+		return market.FormatCompact(v/1_000_000, 2) + "M"
+	case v >= 1_000:
+		return market.FormatCompact(v/1_000, 1) + "K"
+	default:
+		return market.FormatCompact(v, 2)
+	}
 }
 
 func writeClosedEMAs(sb *strings.Builder, data *market.TimeframeSeriesData, hasForming bool) {
@@ -1502,8 +1513,21 @@ func writeClosedEMAs(sb *strings.Builder, data *market.TimeframeSeriesData, hasF
 			ema50 = ema50[:len(ema50)-1]
 		}
 	}
-	sb.WriteString(formatTailEMA("EMA20", ema20, emaTailPoints))
-	sb.WriteString(formatTailEMA("EMA50", ema50, emaTailPoints))
+	currentPrice := 0.0
+	if len(data.Klines) > 0 {
+		currentPrice = data.Klines[len(data.Klines)-1].Close
+	}
+	parts := make([]string, 0, 2)
+	if line := formatCompactEMA("EMA20", ema20, currentPrice, emaTailPoints); line != "" {
+		parts = append(parts, line)
+	}
+	if line := formatCompactEMA("EMA50", ema50, currentPrice, emaTailPoints); line != "" {
+		parts = append(parts, line)
+	}
+	if len(parts) > 0 {
+		sb.WriteString(strings.Join(parts, " | "))
+		sb.WriteString("\n")
+	}
 }
 
 // splitQuantBars separates an unclosed trailing bar from closed bars and computes the trailing
@@ -1555,22 +1579,32 @@ func formatClosedRangeLine(allBars, closedBars []market.KlineBar, liveClose floa
 	}
 	low := rangeBars[0].Low
 	high := rangeBars[0].High
-	for _, k := range rangeBars[1:] {
-		if k.Low < low {
+	lowIdx := 0
+	highIdx := 0
+	for i, k := range rangeBars[1:] {
+		idx := i + 1
+		// Ties keep the most recent touch so the bar age reflects the latest test of the level.
+		if k.Low <= low {
 			low = k.Low
+			lowIdx = idx
 		}
-		if k.High > high {
+		if k.High >= high {
 			high = k.High
+			highIdx = idx
 		}
 	}
 	posPct := 50.0
 	if high > low {
 		posPct = ((liveClose - low) / (high - low)) * 100.0
 	}
-	return fmt.Sprintf("Range (%d bars): [%s ~ %s] | Position in Range: %.1f%%\n",
+	barsAgoLow := len(rangeBars) - lowIdx
+	barsAgoHigh := len(rangeBars) - highIdx
+	return fmt.Sprintf("Range (%d bars): [%s (%db) ~ %s (%db)] | Position in Range: %.1f%%\n",
 		len(rangeBars),
 		market.FormatCompact(low, priceDec),
+		barsAgoLow,
 		market.FormatCompact(high, priceDec),
+		barsAgoHigh,
 		posPct,
 	)
 }
@@ -1581,10 +1615,9 @@ func (e *StrategyEngine) formatFullTimeframeSeriesData(sb *strings.Builder, data
 		// 每个块统一取一次小数位：保证 OHLC 列精度一致，且低价币（SHIB/PEPE）不会被四舍五入成 0。
 		lastBar := data.Klines[len(data.Klines)-1]
 		priceDec := market.PriceDecimals(lastBar.Close)
-		volDec := market.VolumeDecimals(lastBar.Volume)
 		_, formingBar, elapsedPct, _, _ := splitQuantBars(data.Klines, time.Now().UnixMilli())
 		hasForming = formingBar != nil
-		writeOHLCVRows(sb, data.Klines, priceDec, volDec, hasForming, elapsedPct)
+		writeOHLCVRows(sb, data.Klines, priceDec, hasForming, elapsedPct)
 	} else if len(data.MidPrices) > 0 {
 		sb.WriteString(fmt.Sprintf("Mid prices: %s\n\n", formatFloatSlice(data.MidPrices)))
 		if indicators.EnableVolume && len(data.Volume) > 0 {
@@ -1653,14 +1686,12 @@ func FormatDurationHuman(d time.Duration) string {
 // curvature; the full series only repeats what the kline rows carry.
 const emaTailPoints = 8
 
-// formatTailEMA renders the last maxTail values of an EMA series, labelled with
-// the count actually kept. The label matters: without it the model tends to line
-// EMA[i] up with the first kline row, which is hours old. EMA20 and EMA50 warm up
-// after a different number of bars (19 vs 49), so a short history can leave
-// EMA50 with only a couple of points — each series is therefore truncated on its
-// own length, never on a shared one. Empty series are skipped instead of being
-// rendered as "(last 0): []".
-func formatTailEMA(name string, values []float64, maxTail int) string {
+// formatCompactEMA compresses the trailing EMA window into one line:
+// `EMA20 45487.35 (-1.4%, slope↓)`. The ±% is live price distance from the EMA
+// (same convention as 1D Context), and the slope is the net change across the
+// kept window (first → last), using the shared 0.15% flat threshold. Empty
+// series return "" so the caller can skip them; a single point has no slope.
+func formatCompactEMA(name string, values []float64, currentPrice float64, maxTail int) string {
 	n := len(values)
 	if n == 0 || maxTail <= 0 {
 		return ""
@@ -1669,7 +1700,23 @@ func formatTailEMA(name string, values []float64, maxTail int) string {
 	if n < tail {
 		tail = n
 	}
-	return fmt.Sprintf("%s (last %d): %s\n", name, tail, formatFloatSlice(values[n-tail:]))
+	window := values[n-tail:]
+	last := window[len(window)-1]
+	valueStr := market.FormatCompact(last, market.PriceDecimals(last))
+
+	details := make([]string, 0, 2)
+	if currentPrice > 0 && last > 0 {
+		distPct := ((currentPrice - last) / last) * 100.0
+		details = append(details, fmt.Sprintf("%+.1f%%", distPct))
+	}
+	if len(window) >= 2 && window[0] != 0 {
+		slopePct := ((last - window[0]) / window[0]) * 100.0
+		details = append(details, emaSlopeLabel(slopePct))
+	}
+	if len(details) == 0 {
+		return fmt.Sprintf("%s %s", name, valueStr)
+	}
+	return fmt.Sprintf("%s %s (%s)", name, valueStr, strings.Join(details, ", "))
 }
 
 func formatFloatSlice(values []float64) string {

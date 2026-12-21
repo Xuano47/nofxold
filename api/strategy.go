@@ -1,14 +1,14 @@
 package api
 
 import (
-	"encoding/json"
-	"fmt"
-	"net/http"
 	"bunnytrade/kernel"
 	"bunnytrade/logger"
 	"bunnytrade/market"
 	"bunnytrade/mcp"
 	"bunnytrade/store"
+	"encoding/json"
+	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -317,9 +317,9 @@ func (s *Server) handlePreviewPrompt(c *gin.Context) {
 	}
 
 	var req struct {
-		Config          store.StrategyConfig `json:"config" binding:"required"`
-		AccountEquity   float64              `json:"account_equity"`
-		PromptVariant   string               `json:"prompt_variant"`
+		Config        store.StrategyConfig `json:"config" binding:"required"`
+		AccountEquity float64              `json:"account_equity"`
+		PromptVariant string               `json:"prompt_variant"`
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -348,7 +348,7 @@ func (s *Server) handlePreviewPrompt(c *gin.Context) {
 		"system_prompt":  systemPrompt,
 		"prompt_variant": req.PromptVariant,
 		"config_summary": gin.H{
-			"coin_source":      req.Config.CoinSource.SourceType,
+			"coin_source":   req.Config.CoinSource.SourceType,
 			"primary_tf":    req.Config.Indicators.Klines.PrimaryTimeframe,
 			"max_leverage":  req.Config.RiskControl.GetMaxLeverage(),
 			"max_positions": req.Config.RiskControl.MaxPositions,
@@ -412,7 +412,7 @@ func (s *Server) handleStrategyTestRun(c *gin.Context) {
 		if clientErr != nil {
 			_ = kernel.FetchMarketDataWithStrategy(testContext, engine)
 			c.JSON(http.StatusOK, gin.H{
-				"system_prompt":     engine.BuildSystemPrompt(equity, "balanced"),
+				"system_prompt":     engine.BuildSystemPrompt(equity, "balanced", kernel.BuildSchemaFeatures(testContext)),
 				"user_prompt":       engine.BuildUserPrompt(testContext),
 				"candidate_count":   len(candidates),
 				"candidates":        candidates,
@@ -454,7 +454,7 @@ func (s *Server) handleStrategyTestRun(c *gin.Context) {
 			errMsg = aiErr.Error()
 		}
 		c.JSON(http.StatusOK, gin.H{
-			"system_prompt":     engine.BuildSystemPrompt(equity, "balanced"),
+			"system_prompt":     engine.BuildSystemPrompt(equity, "balanced", kernel.BuildSchemaFeatures(testContext)),
 			"user_prompt":       engine.BuildUserPrompt(testContext),
 			"candidate_count":   len(candidates),
 			"candidates":        candidates,
@@ -474,7 +474,7 @@ func (s *Server) handleStrategyTestRun(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"system_prompt":     engine.BuildSystemPrompt(equity, "balanced"),
+		"system_prompt":     engine.BuildSystemPrompt(equity, "balanced", kernel.BuildSchemaFeatures(testContext)),
 		"user_prompt":       engine.BuildUserPrompt(testContext),
 		"candidate_count":   len(candidates),
 		"candidates":        candidates,
@@ -534,5 +534,3 @@ func (s *Server) handleGetShortPool(c *gin.Context) {
 func (s *Server) handleRefreshShortPool(c *gin.Context) {
 	c.JSON(http.StatusOK, market.RefreshShortPoolNow())
 }
-
-

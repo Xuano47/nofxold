@@ -1700,6 +1700,44 @@ func (at *AutoTrader) executeOpenShortWithRecord(decision *kernel.Decision, acti
 	return nil
 }
 
+// stopLossUpdateKind classifies an AI-requested stop against the stop currently
+// live on the exchange (which already includes code-level breakeven and ATR
+// chandelier pushes, since both modify the exchange stop order directly).
+type stopLossUpdateKind int
+
+const (
+	stopLossUpdatePlace stopLossUpdateKind = iota
+	stopLossUpdateUnchanged
+	stopLossUpdateTighten
+	stopLossUpdateSkipLooser
+)
+
+// classifyStopLossUpdate decides whether to place, keep, tighten, or ignore an
+// AI stop update. Long stops may only move up and short stops only down; a
+// looser request is skipped silently rather than treated as a fatal error.
+func classifyStopLossUpdate(side string, currentSL, requestedSL float64) stopLossUpdateKind {
+	if currentSL <= 0 {
+		return stopLossUpdatePlace
+	}
+	if requestedSL == currentSL {
+		return stopLossUpdateUnchanged
+	}
+	switch side {
+	case "long":
+		if requestedSL > currentSL {
+			return stopLossUpdateTighten
+		}
+		return stopLossUpdateSkipLooser
+	case "short":
+		if requestedSL < currentSL {
+			return stopLossUpdateTighten
+		}
+		return stopLossUpdateSkipLooser
+	default:
+		return stopLossUpdateTighten
+	}
+}
+
 // executeUpdateStopLossWithRecord moves the protective stop (and optionally the
 // take profit) of an existing position. The swap is fail-closed:
 //   - reading current protection fails -> abort, nothing is touched
@@ -1709,7 +1747,8 @@ func (at *AutoTrader) executeOpenShortWithRecord(decision *kernel.Decision, acti
 //     flow: never leave an unprotected position behind)
 //
 // Only risk-reducing stop moves are allowed: long stops may only move up,
-// short stops only move down.
+// short stops only move down. A looser AI request is skipped without aborting
+// the rest of the decision.
 func (at *AutoTrader) executeUpdateStopLossWithRecord(decision *kernel.Decision, actionRecord *store.DecisionAction) error {
 	if decision.StopLoss <= 0 && decision.TakeProfit <= 0 && decision.ActivationPrice <= 0 && decision.CallbackRatio <= 0 {
 		return fmt.Errorf("update_stop_loss requires stop_loss, take_profit, activation_price and/or callback_ratio")
@@ -1774,24 +1813,22 @@ func (at *AutoTrader) executeUpdateStopLossWithRecord(decision *kernel.Decision,
 			}
 		}
 
-		switch {
-		case oldSL <= 0:
+		switch classifyStopLossUpdate(side, oldSL, newSL) {
+		case stopLossUpdatePlace:
 			// No stop found on the exchange; placing one restores protection.
 			logger.Infof("  ⚠ No existing stop loss found for %s; placing new stop %.4f", decision.Symbol, newSL)
 			if err := at.setStopLossWithRetry(decision.Symbol, positionSide, quantity, newSL); err != nil {
 				return err
 			}
 			actionRecord.StopLoss = newSL
-		case newSL == oldSL:
+		case stopLossUpdateUnchanged:
 			logger.Infof("  ℹ Stop loss already at %.4f, nothing to do", newSL)
-		default:
-			// Only risk-reducing moves are allowed (long: up, short: down).
-			if side == "long" && newSL < oldSL {
-				return fmt.Errorf("long stop loss can only move up (current %.4f, requested %.4f)", oldSL, newSL)
-			}
-			if side == "short" && newSL > oldSL {
-				return fmt.Errorf("short stop loss can only move down (current %.4f, requested %.4f)", oldSL, newSL)
-			}
+		case stopLossUpdateSkipLooser:
+			// Code-level breakeven/ATR trailing (or a prior AI move) already pushed
+			// the live stop tighter. Silently keep it instead of erroring out and
+			// blocking the rest of this decision (TP update, status note, etc.).
+			logger.Infof("  ⏭️ %s: ignoring looser stop loss %.4f (current live stop %.4f is tighter)", decision.Symbol, newSL, oldSL)
+		case stopLossUpdateTighten:
 			if err := at.swapStopLoss(decision.Symbol, positionSide, side, quantity, oldSL, newSL); err != nil {
 				return err
 			}
@@ -2006,10 +2043,38 @@ func (at *AutoTrader) reanchorTakeProfit(symbol, positionSide, side string, tota
 	logger.Warnf("  ⚠ Failed to set/re-anchor take profit %.4f for %s after 3 attempts (stop loss intact): %v", effectiveTP, symbol, lastErr)
 }
 
+// resolveReanchorStopLoss keeps the live stop when the requested one is absent
+// or looser, so add_*/reduce_* can never pull a code-level breakeven/ATR
+// trailing stop back. A tighter request still wins; skippedLooser reports the
+// silent skip for logging.
+func resolveReanchorStopLoss(side string, oldSL, requestedSL float64) (sl float64, skippedLooser bool) {
+	if requestedSL <= 0 {
+		return oldSL, false
+	}
+	if oldSL <= 0 {
+		return requestedSL, false
+	}
+	switch classifyStopLossUpdate(side, oldSL, requestedSL) {
+	case stopLossUpdateSkipLooser:
+		return oldSL, true
+	case stopLossUpdateUnchanged:
+		return oldSL, false
+	default:
+		return requestedSL, false
+	}
+}
+
 // reanchorProtection places SL (fail-closed, with fallback to oldSL before emergency close)
 // and optional TP for totalQty after scaling.
 func (at *AutoTrader) reanchorProtection(symbol, side string, totalQty, oldSL, effectiveSL, effectiveTP, markPrice float64, actionRecord *store.DecisionAction) error {
 	positionSide := strings.ToUpper(side)
+	if effectiveSL > 0 {
+		resolvedSL, skippedLooser := resolveReanchorStopLoss(side, oldSL, effectiveSL)
+		if skippedLooser {
+			logger.Infof("  ⏭️ %s %s: ignoring looser stop loss %.4f (current live stop %.4f is tighter)", symbol, side, effectiveSL, oldSL)
+		}
+		effectiveSL = resolvedSL
+	}
 	if effectiveSL > 0 {
 		if !isValidSLForSide(side, effectiveSL, markPrice) {
 			logger.Warnf("  ⚠ Protection SL %.4f invalid vs mark %.4f for %s %s; attempting anyway or closing", effectiveSL, markPrice, symbol, side)

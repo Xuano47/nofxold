@@ -13,17 +13,17 @@ export default function FooterSection({ language }: FooterSectionProps) {
   ]
 
   return (
-    <footer className="bg-white border-t border-[#E5E5E2] text-[#737373]">
+    <footer className="bg-white border-t border-[#E5E9EC] text-[#6B7280]">
       <div className="max-w-6xl mx-auto px-4 py-10 md:py-12">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-8">
           {/* Brand */}
           <div className="md:col-span-1">
             <div className="flex items-center gap-2 mb-3">
-              <span className="text-lg font-semibold tracking-tight text-[#111111]">
+              <span className="text-lg font-semibold tracking-tight text-[#111827]">
                 Bunny Trade
               </span>
             </div>
-            <p className="text-sm leading-relaxed text-[#525252] mb-4">
+            <p className="text-sm leading-relaxed text-[#6B7280] mb-4">
               {pickLang(language, {
                 zh: '新一代多模型量化交易与自主策略系统。',
                 en: 'Next-generation multi-model quant trading & autonomous strategy system.',
@@ -31,7 +31,7 @@ export default function FooterSection({ language }: FooterSectionProps) {
                 ko: '차세대 멀티 모델 퀀트 트레이딩 및 자율 전략 시스템.',
               })}
             </p>
-            <div className="flex items-center gap-2 text-xs text-[#737373] font-mono">
+            <div className="flex items-center gap-2 text-xs text-[#6B7280] font-mono">
               <span className="w-2 h-2 rounded-full bg-[#15803D]" />
               <span>ENGINE: ONLINE</span>
             </div>
@@ -39,7 +39,7 @@ export default function FooterSection({ language }: FooterSectionProps) {
 
           {/* Navigation */}
           <div>
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-[#111111] mb-3">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-[#111827] mb-3">
               {t('links', language)}
             </h4>
             <ul className="space-y-2">
@@ -47,7 +47,7 @@ export default function FooterSection({ language }: FooterSectionProps) {
                 <li key={link.name}>
                   <a
                     href={link.href}
-                    className="text-sm text-[#525252] hover:text-[#111111] transition-colors"
+                    className="text-sm text-[#6B7280] hover:text-[#111827] transition-colors"
                   >
                     {link.name}
                   </a>
@@ -58,20 +58,20 @@ export default function FooterSection({ language }: FooterSectionProps) {
 
           {/* System Specs */}
           <div>
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-[#111111] mb-3">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-[#111827] mb-3">
               {pickLang(language, { zh: '架构特性', en: 'Architecture', ja: 'アーキテクチャ', ko: '아키텍처' })}
             </h4>
-            <ul className="space-y-2 text-sm text-[#525252]">
+            <ul className="space-y-2 text-sm text-[#6B7280]">
               <li className="flex items-center gap-2">
-                <Shield className="w-3.5 h-3.5 text-[#111111]" />
+                <Shield className="w-3.5 h-3.5 text-[#111827]" />
                 <span>{pickLang(language, { zh: '本地私钥加密存储', en: 'Local Key Vault', ja: 'ローカル秘密鍵暗号化保管', ko: '로컬 개인 키 암호화 보관' })}</span>
               </li>
               <li className="flex items-center gap-2">
-                <Activity className="w-3.5 h-3.5 text-[#111111]" />
+                <Activity className="w-3.5 h-3.5 text-[#111827]" />
                 <span>{pickLang(language, { zh: '低延迟多模型驱动', en: 'Low Latency Execution', ja: '低遅延マルチモデル実行', ko: '저지연 멀티 모델 실행' })}</span>
               </li>
               <li className="flex items-center gap-2">
-                <BarChart2 className="w-3.5 h-3.5 text-[#111111]" />
+                <BarChart2 className="w-3.5 h-3.5 text-[#111827]" />
                 <span>{pickLang(language, { zh: '双向对冲与风险自愈', en: 'Risk Management Guardrails', ja: 'リスク管理ガードレール', ko: '리스크 관리 가드레일' })}</span>
               </li>
             </ul>
@@ -79,11 +79,11 @@ export default function FooterSection({ language }: FooterSectionProps) {
         </div>
 
         {/* Bottom Section */}
-        <div className="pt-6 border-t border-[#ECECE8] text-center text-xs space-y-1.5">
-          <p className="font-medium text-[#111111]">
+        <div className="pt-6 border-t border-[#E9EDF1] text-center text-xs space-y-1.5">
+          <p className="font-medium text-[#111827]">
             {t('footerTitle', language)}
           </p>
-          <p className="text-xs text-[#737373] max-w-2xl mx-auto leading-normal">
+          <p className="text-xs text-[#6B7280] max-w-2xl mx-auto leading-normal">
             {t('footerWarning', language)}
           </p>
         </div>

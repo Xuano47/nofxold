@@ -30,6 +30,7 @@ import {
 import type { Strategy, StrategyConfig, AIModel } from '../types'
 import { confirmToast, notify } from '../lib/notify'
 import { pickLang } from '../i18n/translations'
+import { HeaderWaves } from '../components/HeaderWaves'
 import { CoinSourceEditor } from '../components/strategy/CoinSourceEditor'
 import { IndicatorEditor } from '../components/strategy/IndicatorEditor'
 import { RiskControlEditor } from '../components/strategy/RiskControlEditor'
@@ -537,8 +538,8 @@ export function StrategyStudioPage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-[calc(100vh-64px)] bg-[#F7F7F5] flex items-center justify-center">
-        <Loader2 className="w-6 h-6 text-[#111111] animate-spin" />
+      <div className="min-h-[calc(100vh-64px)] bg-[#F4F6F8] flex items-center justify-center">
+        <Loader2 className="w-6 h-6 text-[#111827] animate-spin" />
       </div>
     )
   }
@@ -605,15 +606,16 @@ export function StrategyStudioPage() {
   ]
 
   return (
-    <div className="h-[calc(100vh-64px)] flex flex-col bg-[#F7F7F5] text-[#111111] overflow-hidden">
+    <div className="h-[calc(100vh-64px)] flex flex-col bg-[#F4F6F8] text-[#111827] overflow-hidden">
       {/* Studio Top Bar */}
-      <div className="flex-shrink-0 px-5 py-3.5 border-b border-[#E5E5E2] bg-white flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-base font-semibold text-[#111111]">{t('strategyStudio')}</h1>
-          <p className="text-[13px] text-[#737373]">{t('subtitle')}</p>
+      <div className="relative overflow-hidden flex-shrink-0 px-5 py-3.5 border-b border-[#E5E9EC] bg-[#FAFBFB] flex items-center justify-between gap-4">
+        <HeaderWaves />
+        <div className="relative z-10">
+          <h1 className="text-base font-semibold text-[#111827]">{t('strategyStudio')}</h1>
+          <p className="text-[13px] text-[#6B7280]">{t('subtitle')}</p>
         </div>
         {error && (
-          <div className="flex items-center gap-2 px-3 py-1 rounded-md text-xs bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]">
+          <div className="relative z-10 flex items-center gap-2 px-3 py-1 rounded-md text-xs bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]">
             <span>{error}</span>
             <button type="button" onClick={() => setError(null)} className="hover:opacity-70">
               <X className="w-3.5 h-3.5" />
@@ -625,15 +627,15 @@ export function StrategyStudioPage() {
       {/* Main Split */}
       <div className="flex-1 flex overflow-hidden">
         {/* Left Sidebar */}
-        <aside className="w-56 flex-shrink-0 border-r border-[#E5E5E2] overflow-y-auto bg-white">
+        <aside className="w-56 flex-shrink-0 border-r border-[#E5E9EC] overflow-y-auto bg-white">
           <div className="p-3">
             <div className="flex items-center justify-between mb-2.5 px-1">
-              <span className="text-xs font-mono uppercase tracking-wider text-[#737373]">
+              <span className="text-xs font-mono uppercase tracking-wider text-[#6B7280]">
                 {t('strategies')}
               </span>
               <div className="flex items-center gap-1">
                 <label
-                  className="p-1 rounded hover:bg-[#F5F5F3] transition-colors cursor-pointer text-[#525252] hover:text-[#111111]"
+                  className="p-1 rounded hover:bg-[#EEF2F5] transition-colors cursor-pointer text-[#6B7280] hover:text-[#111827]"
                   title={pickLang(language, { zh: '导入策略', en: 'Import Strategy', ja: '戦略をインポート', ko: '전략 가져오기' })}
                 >
                   <Upload className="w-3.5 h-3.5" />
@@ -648,7 +650,7 @@ export function StrategyStudioPage() {
                   type="button"
                   onClick={() => void handleCreateStrategy()}
                   disabled={isCreating}
-                  className="p-1 rounded hover:bg-[#F5F5F3] transition-colors text-[#111111] disabled:opacity-40"
+                  className="p-1 rounded hover:bg-[#EEF2F5] transition-colors text-[#111827] disabled:opacity-40"
                   title={pickLang(language, { zh: '新建策略', en: 'New Strategy', ja: '新規戦略', ko: '새 전략' })}
                 >
                   {isCreating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
@@ -665,14 +667,14 @@ export function StrategyStudioPage() {
                     onClick={() => void handleSelectStrategy(strategy)}
                     className={`group px-2.5 py-2 rounded-md cursor-pointer transition-colors border ${
                       isSelected
-                        ? 'bg-[#F3F3F1] border-[#D4D4D0]'
-                        : 'bg-transparent border-transparent hover:bg-[#FAFAF9]'
+                        ? 'bg-[#F0F3F6] border-[#D1D9DF]'
+                        : 'bg-transparent border-transparent hover:bg-[#FAFBFB]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1">
                       <span
                         className={`text-[13px] truncate ${
-                          isSelected ? 'font-semibold text-[#111111]' : 'font-medium text-[#262626]'
+                          isSelected ? 'font-semibold text-[#111827]' : 'font-medium text-[#111827]'
                         }`}
                       >
                         {strategy.name}
@@ -684,7 +686,7 @@ export function StrategyStudioPage() {
                             e.stopPropagation()
                             handleExportStrategy(strategy)
                           }}
-                          className="p-1 rounded hover:bg-white text-[#525252] hover:text-[#111111]"
+                          className="p-1 rounded hover:bg-white text-[#6B7280] hover:text-[#111827]"
                           title={pickLang(language, { zh: '导出', en: 'Export', ja: 'エクスポート', ko: '내보내기' })}
                         >
                           <Download className="w-3 h-3" />
@@ -698,7 +700,7 @@ export function StrategyStudioPage() {
                                 void handleDuplicateStrategy(strategy.id)
                               }}
                               disabled={isDuplicating === strategy.id}
-                              className="p-1 rounded hover:bg-white text-[#525252] hover:text-[#111111] disabled:opacity-40"
+                              className="p-1 rounded hover:bg-white text-[#6B7280] hover:text-[#111827] disabled:opacity-40"
                               title={pickLang(language, { zh: '复制', en: 'Duplicate', ja: '複製', ko: '복제' })}
                             >
                               {isDuplicating === strategy.id ? (
@@ -713,7 +715,7 @@ export function StrategyStudioPage() {
                                 e.stopPropagation()
                                 void handleDeleteStrategy(strategy.id)
                               }}
-                              className="p-1 rounded hover:bg-[#FEF2F2] text-[#737373] hover:text-[#B91C1C]"
+                              className="p-1 rounded hover:bg-[#FEF2F2] text-[#6B7280] hover:text-[#B91C1C]"
                               title={pickLang(language, { zh: '删除', en: 'Delete', ja: '削除', ko: '삭제' })}
                             >
                               <Trash2 className="w-3 h-3" />
@@ -725,7 +727,7 @@ export function StrategyStudioPage() {
                     {(strategy.is_default || strategy.is_public) && (
                       <div className="flex items-center gap-1 mt-1 flex-wrap">
                         {strategy.is_default && (
-                          <span className="px-1.5 py-0.5 text-xs font-mono rounded bg-white border border-[#E5E5E2] text-[#525252]">
+                          <span className="px-1.5 py-0.5 text-xs font-mono rounded bg-white border border-[#E5E9EC] text-[#6B7280]">
                             {t('default')}
                           </span>
                         )}
@@ -749,7 +751,7 @@ export function StrategyStudioPage() {
           {selectedStrategy && editingConfig ? (
             <div className="p-5 max-w-5xl mx-auto">
               {/* Strategy Name & Actions */}
-              <div className="bg-white border border-[#E5E5E2] rounded-lg px-5 py-4 mb-4 flex items-start justify-between gap-4">
+              <div className="bg-white border border-[#E5E9EC] rounded-lg px-5 py-4 mb-4 flex items-start justify-between gap-4">
                 <div className="flex-1 min-w-0">
                   <input
                     type="text"
@@ -759,7 +761,7 @@ export function StrategyStudioPage() {
                       setHasChanges(true)
                     }}
                     disabled={selectedStrategy.is_default}
-                    className="text-lg font-semibold bg-transparent border-none outline-none w-full text-[#111111] placeholder-[#A3A3A0]"
+                    className="text-lg font-semibold bg-transparent border-none outline-none w-full text-[#111827] placeholder-[#9CA3AF]"
                   />
                   <input
                     type="text"
@@ -775,7 +777,7 @@ export function StrategyStudioPage() {
                       ja: '戦略の説明を追加...',
                       ko: '전략 설명 추가...',
                     })}
-                    className="text-[13px] bg-transparent border-none outline-none w-full text-[#737373] placeholder-[#A3A3A0] mt-1"
+                    className="text-[13px] bg-transparent border-none outline-none w-full text-[#6B7280] placeholder-[#9CA3AF] mt-1"
                   />
                   {hasChanges && (
                     <div className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-mono text-[#A16207]">
@@ -788,7 +790,7 @@ export function StrategyStudioPage() {
                   <button
                     type="button"
                     onClick={() => setIsDryRunOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-[13px] font-medium border border-[#D4D4D0] bg-white text-[#111111] hover:bg-[#FAFAF9] transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-[13px] font-medium border border-[#D1D9DF] bg-white text-[#111827] hover:bg-[#FAFBFB] transition-colors"
                   >
                     <Play className="w-3.5 h-3.5" />
                     {t('dryRunBtn')}
@@ -800,8 +802,8 @@ export function StrategyStudioPage() {
                       disabled={isSaving || !hasChanges}
                       className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-md text-[13px] font-medium transition-colors ${
                         hasChanges
-                          ? 'bg-[#111111] text-white hover:bg-[#262626]'
-                          : 'bg-[#F5F5F3] text-[#A3A3A0] cursor-not-allowed border border-[#E5E5E2]'
+                          ? 'bg-[#111827] text-white hover:bg-[#111827]'
+                          : 'bg-[#EEF2F5] text-[#9CA3AF] cursor-not-allowed border border-[#E5E9EC]'
                       }`}
                     >
                       {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
@@ -816,25 +818,25 @@ export function StrategyStudioPage() {
                 {configSections.map(({ key, icon: Icon, title, content }) => (
                   <div
                     key={key}
-                    className="rounded-lg overflow-hidden bg-white border border-[#E5E5E2]"
+                    className="rounded-lg overflow-hidden bg-white border border-[#E5E9EC]"
                   >
                     <button
                       type="button"
                       onClick={() => toggleSection(key)}
-                      className="w-full flex items-center justify-between px-4 py-3 hover:bg-[#FAFAF9] transition-colors"
+                      className="w-full flex items-center justify-between px-4 py-3 hover:bg-[#FAFBFB] transition-colors"
                     >
                       <div className="flex items-center gap-2.5">
-                        <Icon className="w-4 h-4 text-[#525252]" />
-                        <span className="text-sm font-semibold text-[#111111]">{title}</span>
+                        <Icon className="w-4 h-4 text-[#6B7280]" />
+                        <span className="text-sm font-semibold text-[#111827]">{title}</span>
                       </div>
                       {expandedSections[key] ? (
-                        <ChevronDown className="w-4 h-4 text-[#737373]" />
+                        <ChevronDown className="w-4 h-4 text-[#6B7280]" />
                       ) : (
-                        <ChevronRight className="w-4 h-4 text-[#737373]" />
+                        <ChevronRight className="w-4 h-4 text-[#6B7280]" />
                       )}
                     </button>
                     {expandedSections[key] && (
-                      <div className="px-4 pb-4 pt-2 border-t border-[#ECECE8]">
+                      <div className="px-4 pb-4 pt-2 border-t border-[#E9EDF1]">
                         {content}
                       </div>
                     )}
@@ -845,8 +847,8 @@ export function StrategyStudioPage() {
           ) : (
             <div className="flex items-center justify-center h-full">
               <div className="text-center">
-                <Activity className="w-8 h-8 mx-auto mb-2 text-[#A3A3A0]" />
-                <p className="text-xs text-[#737373]">
+                <Activity className="w-8 h-8 mx-auto mb-2 text-[#9CA3AF]" />
+                <p className="text-xs text-[#6B7280]">
                   {pickLang(language, {
                     zh: '选择或创建策略',
                     en: 'Select or create a strategy',
@@ -863,34 +865,34 @@ export function StrategyStudioPage() {
       {/* White-Box Strategy Dry-Run Modal */}
       {isDryRunOpen && editingConfig && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="bg-white border border-[#E5E5E2] rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+          <div className="bg-white border border-[#E5E9EC] rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
             {/* Modal Header */}
-            <div className="px-5 py-3.5 border-b border-[#E5E5E2] flex items-center justify-between bg-[#FAFAF9]">
+            <div className="px-5 py-3.5 border-b border-[#E5E9EC] flex items-center justify-between bg-[#FAFBFB]">
               <div>
-                <h2 className="text-sm font-semibold text-[#111111] flex items-center gap-2">
-                  <Play className="w-3.5 h-3.5 text-[#111111]" />
+                <h2 className="text-sm font-semibold text-[#111827] flex items-center gap-2">
+                  <Play className="w-3.5 h-3.5 text-[#111827]" />
                   {t('dryRunTitle')} — {selectedStrategy?.name}
                 </h2>
-                <p className="text-xs text-[#737373] mt-0.5">{t('testNote')}</p>
+                <p className="text-xs text-[#6B7280] mt-0.5">{t('testNote')}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsDryRunOpen(false)}
-                className="p-1.5 rounded-md text-[#737373] hover:text-[#111111] hover:bg-[#F5F5F3] transition-colors"
+                className="p-1.5 rounded-md text-[#6B7280] hover:text-[#111827] hover:bg-[#EEF2F5] transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Modal Controls */}
-            <div className="px-5 py-3 border-b border-[#ECECE8] flex flex-wrap items-center gap-2.5 bg-white">
+            <div className="px-5 py-3 border-b border-[#E9EDF1] flex flex-wrap items-center gap-2.5 bg-white">
               <div className="flex items-center gap-2 flex-1 min-w-[220px]">
-                <Bot className="w-4 h-4 text-[#525252] flex-shrink-0" />
+                <Bot className="w-4 h-4 text-[#6B7280] flex-shrink-0" />
                 {aiModels.length > 0 ? (
                   <select
                     value={selectedModelId}
                     onChange={(e) => setSelectedModelId(e.target.value)}
-                    className="w-full px-3 py-1.5 rounded-md text-xs font-mono bg-[#FAFAF9] border border-[#E5E5E2] text-[#111111] outline-none focus:border-[#111111]"
+                    className="w-full px-3 py-1.5 rounded-md text-xs font-mono bg-[#FAFBFB] border border-[#E5E9EC] text-[#111827] outline-none focus:border-[#111827]"
                   >
                     {aiModels.map((model) => (
                       <option key={model.id} value={model.id}>
@@ -906,7 +908,7 @@ export function StrategyStudioPage() {
                 type="button"
                 onClick={() => void runDryTest(false)}
                 disabled={isRunningAiTest}
-                className="px-3 py-1.5 rounded-md text-xs font-medium border border-[#E5E5E2] bg-white text-[#111111] hover:bg-[#FAFAF9] disabled:opacity-45 transition-colors"
+                className="px-3 py-1.5 rounded-md text-xs font-medium border border-[#E5E9EC] bg-white text-[#111827] hover:bg-[#FAFBFB] disabled:opacity-45 transition-colors"
               >
                 {t('dryRunInspectPrompt')}
               </button>
@@ -914,7 +916,7 @@ export function StrategyStudioPage() {
                 type="button"
                 onClick={() => void runDryTest(true)}
                 disabled={isRunningAiTest || !selectedModelId}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-medium text-white bg-[#111111] hover:bg-[#262626] disabled:opacity-45 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-medium text-white bg-[#111827] hover:bg-[#111827] disabled:opacity-45 transition-colors"
               >
                 {isRunningAiTest ? (
                   <>
@@ -933,8 +935,8 @@ export function StrategyStudioPage() {
             {/* Modal Body */}
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
               {isRunningAiTest ? (
-                <div className="flex flex-col items-center justify-center py-16 text-[#737373]">
-                  <Loader2 className="w-6 h-6 animate-spin text-[#111111] mb-3" />
+                <div className="flex flex-col items-center justify-center py-16 text-[#6B7280]">
+                  <Loader2 className="w-6 h-6 animate-spin text-[#111827] mb-3" />
                   <p className="text-xs font-medium">
                     {pickLang(language, {
                       zh: '正在并发拉取全套实盘行情并运行策略解析/风控校验...',
@@ -947,7 +949,7 @@ export function StrategyStudioPage() {
               ) : aiTestResult ? (
                 <>
                   {/* Status Banner */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-md border bg-[#FAFAF9] border-[#E5E5E2]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-md border bg-[#FAFBFB] border-[#E5E9EC]">
                     <div className="flex items-center gap-2">
                       {aiTestResult.error || aiTestResult.ai_error ? (
                         <>
@@ -994,7 +996,7 @@ export function StrategyStudioPage() {
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center gap-3 text-xs text-[#737373] font-mono tabular-nums">
+                    <div className="flex items-center gap-3 text-xs text-[#6B7280] font-mono tabular-nums">
                       {aiTestResult.candidate_count !== undefined && (
                         <span>
                           {pickLang(language, {
@@ -1024,22 +1026,22 @@ export function StrategyStudioPage() {
                   {/* Structured Decisions */}
                   {aiTestResult.decisions && aiTestResult.decisions.length > 0 && (
                     <div className="space-y-2">
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[#111111]">
-                        <Activity className="w-3.5 h-3.5 text-[#525252]" />
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[#111827]">
+                        <Activity className="w-3.5 h-3.5 text-[#6B7280]" />
                         <span>{t('decisions')} ({aiTestResult.decisions.length})</span>
                       </div>
                       <div className="grid grid-cols-1 gap-2">
                         {aiTestResult.decisions.map((d, idx) => (
-                          <div key={`${d.symbol}-${idx}`} className="p-3 rounded-md border border-[#E5E5E2] bg-white text-xs space-y-1.5">
+                          <div key={`${d.symbol}-${idx}`} className="p-3 rounded-md border border-[#E5E9EC] bg-white text-xs space-y-1.5">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div className="flex items-center gap-2 font-mono tabular-nums">
-                                <span className="font-semibold text-[#111111]">{d.symbol || 'ALL'}</span>
-                                <span className="px-1.5 py-0.5 rounded text-xs font-semibold uppercase bg-[#F5F5F3] text-[#111111] border border-[#E5E5E2]">
+                                <span className="font-semibold text-[#111827]">{d.symbol || 'ALL'}</span>
+                                <span className="px-1.5 py-0.5 rounded text-xs font-semibold uppercase bg-[#EEF2F5] text-[#111827] border border-[#E5E9EC]">
                                   {d.action}
                                   {d.close_pct ? ` (${Math.round(d.close_pct > 1 ? d.close_pct : d.close_pct * 100)}%)` : ''}
                                 </span>
-                                {d.leverage ? <span className="text-[#525252]">{d.leverage}x</span> : null}
-                                {d.position_size_usd ? <span className="text-[#525252]">${d.position_size_usd.toFixed(2)}</span> : null}
+                                {d.leverage ? <span className="text-[#6B7280]">{d.leverage}x</span> : null}
+                                {d.position_size_usd ? <span className="text-[#6B7280]">${d.position_size_usd.toFixed(2)}</span> : null}
                                 {d.confidence ? <span className="text-[#15803D] font-semibold">{d.confidence}%</span> : null}
                               </div>
                               {(d.stop_loss || d.take_profit) && (
@@ -1049,7 +1051,7 @@ export function StrategyStudioPage() {
                                 </div>
                               )}
                             </div>
-                            {d.reasoning && <p className="text-[#525252] leading-relaxed">{d.reasoning}</p>}
+                            {d.reasoning && <p className="text-[#6B7280] leading-relaxed">{d.reasoning}</p>}
                           </div>
                         ))}
                       </div>
@@ -1059,11 +1061,11 @@ export function StrategyStudioPage() {
                   {/* AI Chain of Thought */}
                   {aiTestResult.cot_trace && (
                     <div className="space-y-1.5">
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[#111111]">
-                        <Sparkles className="w-3.5 h-3.5 text-[#525252]" />
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[#111827]">
+                        <Sparkles className="w-3.5 h-3.5 text-[#6B7280]" />
                         <span>{t('reasoning')}</span>
                       </div>
-                      <pre className="p-3 rounded-md text-xs font-mono whitespace-pre-wrap max-h-64 overflow-y-auto bg-[#FAFAF9] border border-[#E5E5E2] text-[#262626]">
+                      <pre className="p-3 rounded-md text-xs font-mono whitespace-pre-wrap max-h-64 overflow-y-auto bg-[#FAFBFB] border border-[#E5E9EC] text-[#111827]">
                         {aiTestResult.cot_trace}
                       </pre>
                     </div>
@@ -1071,20 +1073,20 @@ export function StrategyStudioPage() {
 
                   {/* Collapsible White-Box Prompts & Raw Response */}
                   {aiTestResult.user_prompt && (
-                    <div className="border border-[#E5E5E2] rounded-md overflow-hidden">
+                    <div className="border border-[#E5E9EC] rounded-md overflow-hidden">
                       <button
                         type="button"
                         onClick={() => setShowRawUserPrompt(!showRawUserPrompt)}
-                        className="w-full px-3.5 py-2.5 bg-[#FAFAF9] flex items-center justify-between text-xs font-medium text-[#262626] hover:bg-[#F5F5F3]"
+                        className="w-full px-3.5 py-2.5 bg-[#FAFBFB] flex items-center justify-between text-xs font-medium text-[#111827] hover:bg-[#EEF2F5]"
                       >
                         <span className="flex items-center gap-1.5">
-                          <Terminal className="w-3.5 h-3.5 text-[#525252]" />
+                          <Terminal className="w-3.5 h-3.5 text-[#6B7280]" />
                           {t('userPrompt')} ({aiTestResult.user_prompt.length.toLocaleString()} chars)
                         </span>
-                        {showRawUserPrompt ? <ChevronDown className="w-4 h-4 text-[#737373]" /> : <ChevronRight className="w-4 h-4 text-[#737373]" />}
+                        {showRawUserPrompt ? <ChevronDown className="w-4 h-4 text-[#6B7280]" /> : <ChevronRight className="w-4 h-4 text-[#6B7280]" />}
                       </button>
                       {showRawUserPrompt && (
-                        <pre className="p-3 text-xs font-mono overflow-auto max-h-72 bg-white text-[#262626] whitespace-pre-wrap border-t border-[#ECECE8]">
+                        <pre className="p-3 text-xs font-mono overflow-auto max-h-72 bg-white text-[#111827] whitespace-pre-wrap border-t border-[#E9EDF1]">
                           {aiTestResult.user_prompt}
                         </pre>
                       )}
@@ -1092,20 +1094,20 @@ export function StrategyStudioPage() {
                   )}
 
                   {aiTestResult.system_prompt && (
-                    <div className="border border-[#E5E5E2] rounded-md overflow-hidden">
+                    <div className="border border-[#E5E9EC] rounded-md overflow-hidden">
                       <button
                         type="button"
                         onClick={() => setShowRawSystemPrompt(!showRawSystemPrompt)}
-                        className="w-full px-3.5 py-2.5 bg-[#FAFAF9] flex items-center justify-between text-xs font-medium text-[#262626] hover:bg-[#F5F5F3]"
+                        className="w-full px-3.5 py-2.5 bg-[#FAFBFB] flex items-center justify-between text-xs font-medium text-[#111827] hover:bg-[#EEF2F5]"
                       >
                         <span className="flex items-center gap-1.5">
-                          <FileText className="w-3.5 h-3.5 text-[#525252]" />
+                          <FileText className="w-3.5 h-3.5 text-[#6B7280]" />
                           {t('systemPrompt')} ({aiTestResult.system_prompt.length.toLocaleString()} chars)
                         </span>
-                        {showRawSystemPrompt ? <ChevronDown className="w-4 h-4 text-[#737373]" /> : <ChevronRight className="w-4 h-4 text-[#737373]" />}
+                        {showRawSystemPrompt ? <ChevronDown className="w-4 h-4 text-[#6B7280]" /> : <ChevronRight className="w-4 h-4 text-[#6B7280]" />}
                       </button>
                       {showRawSystemPrompt && (
-                        <pre className="p-3 text-xs font-mono overflow-auto max-h-72 bg-white text-[#262626] whitespace-pre-wrap border-t border-[#ECECE8]">
+                        <pre className="p-3 text-xs font-mono overflow-auto max-h-72 bg-white text-[#111827] whitespace-pre-wrap border-t border-[#E9EDF1]">
                           {aiTestResult.system_prompt}
                         </pre>
                       )}
@@ -1113,20 +1115,20 @@ export function StrategyStudioPage() {
                   )}
 
                   {aiTestResult.ai_response && (
-                    <div className="border border-[#E5E5E2] rounded-md overflow-hidden">
+                    <div className="border border-[#E5E9EC] rounded-md overflow-hidden">
                       <button
                         type="button"
                         onClick={() => setShowRawOutput(!showRawOutput)}
-                        className="w-full px-3.5 py-2.5 bg-[#FAFAF9] flex items-center justify-between text-xs font-medium text-[#262626] hover:bg-[#F5F5F3]"
+                        className="w-full px-3.5 py-2.5 bg-[#FAFBFB] flex items-center justify-between text-xs font-medium text-[#111827] hover:bg-[#EEF2F5]"
                       >
                         <span className="flex items-center gap-1.5">
-                          <FileText className="w-3.5 h-3.5 text-[#525252]" />
+                          <FileText className="w-3.5 h-3.5 text-[#6B7280]" />
                           {t('aiOutput')} ({aiTestResult.ai_response.length.toLocaleString()} chars)
                         </span>
-                        {showRawOutput ? <ChevronDown className="w-4 h-4 text-[#737373]" /> : <ChevronRight className="w-4 h-4 text-[#737373]" />}
+                        {showRawOutput ? <ChevronDown className="w-4 h-4 text-[#6B7280]" /> : <ChevronRight className="w-4 h-4 text-[#6B7280]" />}
                       </button>
                       {showRawOutput && (
-                        <pre className="p-3 text-xs font-mono overflow-auto max-h-72 bg-white text-[#262626] whitespace-pre-wrap border-t border-[#ECECE8]">
+                        <pre className="p-3 text-xs font-mono overflow-auto max-h-72 bg-white text-[#111827] whitespace-pre-wrap border-t border-[#E9EDF1]">
                           {aiTestResult.ai_response}
                         </pre>
                       )}
@@ -1134,8 +1136,8 @@ export function StrategyStudioPage() {
                   )}
                 </>
               ) : (
-                <div className="flex flex-col items-center justify-center py-16 text-[#737373]">
-                  <Play className="w-8 h-8 mb-2 text-[#A3A3A0]" />
+                <div className="flex flex-col items-center justify-center py-16 text-[#6B7280]">
+                  <Play className="w-8 h-8 mb-2 text-[#9CA3AF]" />
                   <p className="text-xs">
                     {pickLang(language, {
                       zh: '选择上方 AI 模型并点击「运行策略试跑」，或先「仅拉取实时行情 Prompt」检查投喂数据',

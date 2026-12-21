@@ -31,7 +31,7 @@ const ExchangeImage: React.FC<IconProps & { src: string; alt: string }> = ({
       borderRadius: 6,
       overflow: 'hidden',
       flexShrink: 0,
-      background: '#2B3139',
+      background: '#111827',
     }}
   >
     <img
@@ -59,13 +59,13 @@ const FallbackIcon: React.FC<IconProps & { label: string }> = ({
       width,
       height,
       borderRadius: 6,
-      background: '#2B3139',
+      background: '#111827',
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
       fontSize: Math.max(10, (width || 24) * 0.4),
       fontWeight: 'bold',
-      color: '#EAECEF',
+      color: '#E5E9EC',
       flexShrink: 0,
     }}
   >

@@ -25,8 +25,8 @@ func TestCompactKlinesMode(t *testing.T) {
 			Volume: 50.0,
 		}
 	}
-	// Closed bars are indices 0..8 (p=100..180 => Low 90, High 190); index 9 is forming (Close 190, High 200).
-	// Closed Range (9 bars): [90 ~ 190]; posPct = (190 - 90) / (190 - 90) * 100 = 100.0%.
+	// Closed bars are indices 0..8 (p=100..180 => Low 90 at idx 0, High 190 at idx 8); index 9 is forming (Close 190, High 200).
+	// Closed Range (9 bars): [90 (9b) ~ 190 (1b)]; posPct = (190 - 90) / (190 - 90) * 100 = 100.0%.
 
 	macd := make([]float64, 10)
 	rsi7 := make([]float64, 10)
@@ -82,8 +82,8 @@ func TestCompactKlinesMode(t *testing.T) {
 		engine.formatTimeframeSeriesData(&sb, tfData, indicators)
 		out := sb.String()
 
-		// 1. Should have Range & Position in Range (strictly over closed bars)
-		if !strings.Contains(out, "Range (9 bars): [90 ~ 190] | Position in Range: 100.0%") {
+		// 1. Should have Range & Position in Range (strictly over closed bars, with bars-ago tags)
+		if !strings.Contains(out, "Range (9 bars): [90 (9b) ~ 190 (1b)] | Position in Range: 100.0%") {
 			t.Errorf("Expected Range and Position in Range line, got:\n%s", out)
 		}
 
@@ -103,9 +103,9 @@ func TestCompactKlinesMode(t *testing.T) {
 			t.Errorf("Expected 6 CSV lines (header + 5 bars), got %d lines", csvLines)
 		}
 
-		// 4. EMA should remain last 8
-		if !strings.Contains(out, "EMA20 (last 8):") {
-			t.Errorf("Expected EMA20 (last 8), got:\n%s", out)
+		// 4. EMA should be compressed to one line with live-price distance and slope
+		if !strings.Contains(out, "EMA20 167 (+13.8%, slope↑) | EMA50 147 (+29.3%, slope↑)") {
+			t.Errorf("Expected compressed EMA line, got:\n%s", out)
 		}
 
 		// 5. MACD and RSI should be last 5
@@ -141,7 +141,13 @@ func TestCompactKlinesMode(t *testing.T) {
 			t.Errorf("Full mode should not contain Range summary line, got:\n%s", out)
 		}
 
-		// 2. Should have all 10 CSV rows (+ header = 11 lines)
+		// 2. Should have all 10 CSV rows (+ header = 11 lines), V column in compact USDT
+		if !strings.Contains(out, "Time,O,H,L,C,V(USDT)") {
+			t.Errorf("Expected USDT volume CSV header, got:\n%s", out)
+		}
+		if !strings.Contains(out, ",9.5K") {
+			t.Errorf("Expected compact USDT turnover (50 * 190 = 9.5K), got:\n%s", out)
+		}
 		csvLines := 0
 		for _, line := range strings.Split(out, "\n") {
 			if strings.Count(line, ",") == 5 {
@@ -176,9 +182,8 @@ func TestCompactKlinesMode(t *testing.T) {
 		var sb strings.Builder
 		engine.formatTimeframeSeriesData(&sb, breakoutData, indicators)
 		out := sb.String()
-		if !strings.Contains(out, "Range (9 bars): [90 ~ 190] | Position in Range: 110.0%") {
+		if !strings.Contains(out, "Range (9 bars): [90 (9b) ~ 190 (1b)] | Position in Range: 110.0%") {
 			t.Errorf("Expected unclamped breakout Position in Range 110.0%%, got:\n%s", out)
 		}
 	})
 }
-

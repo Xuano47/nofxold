@@ -23,7 +23,7 @@ export function Tooltip({ content, children }: TooltipProps) {
           style={{
             background: '#FFFFFF',
             color: '#1E293B',
-            border: '1px solid #E2E8F0',
+            border: '1px solid #E5E9EC',
             boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)',
           }}
         >
@@ -35,7 +35,7 @@ export function Tooltip({ content, children }: TooltipProps) {
               height: 0,
               borderLeft: '6px solid transparent',
               borderRight: '6px solid transparent',
-              borderTop: '6px solid #E2E8F0',
+              borderTop: '6px solid #E5E9EC',
             }}
           />
         </div>

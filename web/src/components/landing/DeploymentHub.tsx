@@ -15,20 +15,20 @@ export default function DeploymentHub() {
     }
 
     return (
-        <section className="py-20 bg-[#F7F7F5] border-t border-[#E5E5E2]">
+        <section className="py-20 bg-[#F4F6F8] border-t border-[#E5E9EC]">
             <div className="max-w-7xl mx-auto px-6">
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
                     {/* Left Column */}
                     <div className="space-y-6">
-                        <div className="flex items-center gap-2 text-[#525252] font-mono text-xs tracking-[0.18em] uppercase">
-                            <Server className="w-4 h-4 text-[#111111]" /> System Deployment
+                        <div className="flex items-center gap-2 text-[#6B7280] font-mono text-xs tracking-[0.18em] uppercase">
+                            <Server className="w-4 h-4 text-[#111827]" /> System Deployment
                         </div>
 
-                        <h2 className="text-4xl md:text-5xl font-bold text-[#111111] leading-tight tracking-tight">
-                            DEPLOY <span className="text-[#737373] font-normal">INSTANTLY</span>
+                        <h2 className="text-4xl md:text-5xl font-bold text-[#111827] leading-tight tracking-tight">
+                            DEPLOY <span className="text-[#6B7280] font-normal">INSTANTLY</span>
                         </h2>
 
-                        <p className="text-[#525252] text-base leading-relaxed">
+                        <p className="text-[#6B7280] text-base leading-relaxed">
                             Initialize your own high-frequency trading node in seconds.
                             Launch autonomous quant agents and services with a single command.
                         </p>
@@ -40,16 +40,16 @@ export default function DeploymentHub() {
                             ].map((item, i) => (
                                 <div
                                     key={i}
-                                    className="flex gap-3.5 items-start p-4 rounded-lg bg-white border border-[#E5E5E2] hover:border-[#D4D4D0] transition-colors"
+                                    className="flex gap-3.5 items-start p-4 rounded-lg bg-white border border-[#E5E9EC] hover:border-[#D1D9DF] transition-colors"
                                 >
-                                    <div className="p-2 rounded-md bg-[#F5F5F3] border border-[#E5E5E2] text-[#111111]">
+                                    <div className="p-2 rounded-md bg-[#EEF2F5] border border-[#E5E9EC] text-[#111827]">
                                         <item.icon className="w-4 h-4" />
                                     </div>
                                     <div>
-                                        <h4 className="text-[#111111] font-semibold font-mono text-sm mb-0.5">
+                                        <h4 className="text-[#111827] font-semibold font-mono text-sm mb-0.5">
                                             {item.label}
                                         </h4>
-                                        <p className="text-[#737373] text-xs">{item.desc}</p>
+                                        <p className="text-[#6B7280] text-xs">{item.desc}</p>
                                     </div>
                                 </div>
                             ))}
@@ -57,17 +57,17 @@ export default function DeploymentHub() {
                     </div>
 
                     {/* Right Column: Command Box */}
-                    <div className="rounded-lg overflow-hidden bg-white border border-[#E5E5E2] p-6">
-                        <div className="flex items-center justify-between pb-3.5 mb-4 border-b border-[#ECECE8]">
-                            <div className="text-xs font-mono text-[#737373] flex items-center gap-2 font-medium">
-                                <Terminal className="w-3.5 h-3.5 text-[#111111]" />
+                    <div className="rounded-lg overflow-hidden bg-white border border-[#E5E9EC] p-6">
+                        <div className="flex items-center justify-between pb-3.5 mb-4 border-b border-[#E9EDF1]">
+                            <div className="text-xs font-mono text-[#6B7280] flex items-center gap-2 font-medium">
+                                <Terminal className="w-3.5 h-3.5 text-[#111827]" />
                                 operator@bunny-trade:~
                             </div>
-                            <span className="text-xs font-mono text-[#737373]">Docker</span>
+                            <span className="text-xs font-mono text-[#6B7280]">Docker</span>
                         </div>
 
                         <div className="font-mono text-sm md:text-base">
-                            <div className="mb-3 text-[#737373] text-xs">
+                            <div className="mb-3 text-[#6B7280] text-xs">
                                 # {pickLang(language, {
                                     zh: '启动 Bunny Trade 节点',
                                     en: 'Start Bunny Trade node',
@@ -76,13 +76,13 @@ export default function DeploymentHub() {
                                 })}
                             </div>
                             <div
-                                className="group flex items-center gap-3 p-4 rounded-md bg-[#FAFAF9] border border-[#E5E5E2] hover:border-[#111111] cursor-pointer transition-colors"
+                                className="group flex items-center gap-3 p-4 rounded-md bg-[#FAFBFB] border border-[#E5E9EC] hover:border-[#111827] cursor-pointer transition-colors"
                                 onClick={handleCopy}
                             >
-                                <span className="text-[#111111]">
+                                <span className="text-[#111827]">
                                     <ChevronRight className="w-4 h-4" />
                                 </span>
-                                <code className="text-[#111111] font-semibold font-mono flex-1 break-all">
+                                <code className="text-[#111827] font-semibold font-mono flex-1 break-all">
                                     {installCmd}
                                 </code>
 
@@ -98,7 +98,7 @@ export default function DeploymentHub() {
                                             })}
                                         </div>
                                     ) : (
-                                        <div className="text-[#525252] bg-white border border-[#E5E5E2] p-1.5 rounded group-hover:text-[#111111] group-hover:border-[#D4D4D0] transition-colors">
+                                        <div className="text-[#6B7280] bg-white border border-[#E5E9EC] p-1.5 rounded group-hover:text-[#111827] group-hover:border-[#D1D9DF] transition-colors">
                                             <Copy className="w-4 h-4" />
                                         </div>
                                     )}

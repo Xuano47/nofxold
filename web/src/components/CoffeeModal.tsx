@@ -66,13 +66,13 @@ export function CoffeeModal({ isOpen, onClose, language }: CoffeeModalProps) {
       aria-modal="true"
     >
       <div
-        className="relative w-full max-w-md rounded-lg bg-white border border-[#E5E5E2] shadow-lg p-6 text-[#111111]"
+        className="relative w-full max-w-md rounded-lg bg-white border border-[#E5E9EC] shadow-lg p-6 text-[#111827]"
         onClick={(e) => e.stopPropagation()}
       >
         <button
           onClick={onClose}
           aria-label="Close"
-          className="absolute right-4 top-4 p-1.5 rounded-md text-[#737373] hover:text-[#111111] hover:bg-[#F5F5F3] transition-colors"
+          className="absolute right-4 top-4 p-1.5 rounded-md text-[#6B7280] hover:text-[#111827] hover:bg-[#EEF2F5] transition-colors"
         >
           <X className="w-4 h-4" />
         </button>
@@ -82,7 +82,7 @@ export function CoffeeModal({ isOpen, onClose, language }: CoffeeModalProps) {
             <Coffee className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="text-base font-semibold text-[#111111]">
+            <h3 className="text-base font-semibold text-[#111827]">
               {pickLang(language, {
                 zh: '请作者喝杯咖啡',
                 en: 'Buy Me a Coffee',
@@ -90,7 +90,7 @@ export function CoffeeModal({ isOpen, onClose, language }: CoffeeModalProps) {
                 ko: '커피 한 잔 후원하기',
               })}
             </h3>
-            <p className="text-xs text-[#737373]">
+            <p className="text-xs text-[#6B7280]">
               {pickLang(language, {
                 zh: '如果这套系统对你的交易有帮助，感谢支持持续维护',
                 en: 'If this project helps your trading, thanks for supporting ongoing maintenance',
@@ -102,7 +102,7 @@ export function CoffeeModal({ isOpen, onClose, language }: CoffeeModalProps) {
         </div>
 
         <div className="my-5 flex justify-center">
-          <div className="p-2.5 rounded-md bg-[#FAFAF9] border border-[#E5E5E2]">
+          <div className="p-2.5 rounded-md bg-[#FAFBFB] border border-[#E5E9EC]">
             <img
               src="/images/coffee-qr.jpg"
               alt="BSC Donation QR Code"
@@ -111,12 +111,12 @@ export function CoffeeModal({ isOpen, onClose, language }: CoffeeModalProps) {
           </div>
         </div>
 
-        <div className="rounded-md bg-[#FAFAF9] border border-[#E5E5E2] p-3">
-          <div className="text-[11px] font-mono font-medium uppercase tracking-wider text-[#737373] mb-1.5">
+        <div className="rounded-md bg-[#FAFBFB] border border-[#E5E9EC] p-3">
+          <div className="text-[11px] font-mono font-medium uppercase tracking-wider text-[#6B7280] mb-1.5">
             BNB Smart Chain (BSC / BEP-20)
           </div>
           <div className="flex items-center gap-2">
-            <code className="flex-1 text-xs font-mono text-[#111111] break-all select-all bg-white px-2.5 py-2 rounded border border-[#E5E5E2]">
+            <code className="flex-1 text-xs font-mono text-[#111827] break-all select-all bg-white px-2.5 py-2 rounded border border-[#E5E9EC]">
               {BSC_WALLET_ADDRESS}
             </code>
             <button
@@ -124,7 +124,7 @@ export function CoffeeModal({ isOpen, onClose, language }: CoffeeModalProps) {
               className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-medium transition-colors ${
                 copied
                   ? 'bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]'
-                  : 'bg-[#111111] hover:bg-[#262626] text-white'
+                  : 'bg-[#111827] hover:bg-[#111827] text-white'
               }`}
             >
               {copied ? (
