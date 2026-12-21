@@ -104,6 +104,58 @@ func TestStrategyEngine_BTCBenchmarkToggle(t *testing.T) {
 	}
 }
 
+func TestBuildSchemaFeatures_CoversOptionalBlocksWithoutBTC(t *testing.T) {
+	ctx := &Context{
+		CandidateCoins: []CandidateCoin{{Symbol: "ETHUSDT"}},
+		MarketDataMap: map[string]*market.Data{
+			"ETHUSDT": {
+				Symbol: "ETHUSDT",
+				OptionsContext: &market.OptionsContextData{
+					Currency: "ETH",
+					AsOfUTC:  "2026-12-22 00:00",
+					FrontExpiry: &market.OptionsExpirySummary{
+						ExpiryLabel:  "26DEC26",
+						DaysToExpiry: 4,
+						TotalOI:      1_000_000,
+						MaxPain:      3000,
+					},
+				},
+				CrossExchangeFunding: &market.CrossExchangeFundingData{
+					Quarterly: &market.QuarterlyBasisPoint{
+						Contract:      "ETHUSDT_270326",
+						DaysToExpiry:  90,
+						BasisPct:      0.5,
+						AnnualizedPct: 2.0,
+					},
+				},
+			},
+		},
+		MacroETF: &market.MacroETFContext{MacroSummary: "FOMC in 2d"},
+	}
+
+	features := BuildSchemaFeatures(ctx)
+	if !features.Options || !features.MacroCalendar || !features.QuarterlyBasis {
+		t.Fatalf("expected Options/MacroCalendar/QuarterlyBasis features, got %+v", features)
+	}
+
+	for _, tc := range []struct {
+		lang string
+		want []string
+	}{
+		{"zh", []string{"期权数据 (Options", "Macro Calendar", "Quarterly Basis"}},
+		{"en", []string{"**Options (Deribit)", "Macro Calendar", "Quarterly Basis"}},
+	} {
+		cfg := store.GetDefaultStrategyConfig(tc.lang)
+		cfg.Language = tc.lang
+		prompt := NewStrategyEngine(&cfg).BuildSystemPrompt(1000, "balanced", features)
+		for _, kw := range tc.want {
+			if !strings.Contains(prompt, kw) {
+				t.Errorf("%s prompt missing %q in <Key_Data_Conventions>:\n%s", tc.lang, kw, prompt)
+			}
+		}
+	}
+}
+
 func TestStrategyEngine_RecentClosedPositionsAndCooldown(t *testing.T) {
 	nowMs := time.Now().UTC().UnixMilli()
 

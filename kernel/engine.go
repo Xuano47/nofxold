@@ -259,24 +259,7 @@ func GetFullDecisionWithStrategy(ctx *Context, mcpClient mcp.AIClient, engine *S
 
 	// 2. Build System Prompt using strategy engine
 	riskConfig := engine.GetRiskControlConfig()
-	features := SchemaFeatures{}
-	if ctx.MacroETF != nil && ctx.MacroETF.MacroSummary != "" {
-		features.MacroCalendar = true
-	}
-	for _, d := range ctx.MarketDataMap {
-		if d == nil {
-			continue
-		}
-		if d.OptionsContext != nil {
-			features.Options = true
-		}
-		if d.CrossExchangeFunding != nil && d.CrossExchangeFunding.Quarterly != nil {
-			features.QuarterlyBasis = true
-		}
-		if d.LiqFlow != nil && d.LiqFlow.BNOnlySample {
-			features.BNOnlySampled = true
-		}
-	}
+	features := BuildSchemaFeatures(ctx)
 	systemPrompt := engine.BuildSystemPrompt(ctx.Account.TotalEquity, variant, features)
 
 	// 3. Build User Prompt using strategy engine
@@ -316,6 +299,35 @@ func GetFullDecisionWithStrategy(ctx *Context, mcpClient mcp.AIClient, engine *S
 // ============================================================================
 // Market Data Fetching
 // ============================================================================
+
+// BuildSchemaFeatures inspects the current context and reports which optional
+// data blocks are actually rendered in the user prompt, so <Key_Data_Conventions>
+// stays in sync no matter which symbols are in the candidate list. It must be
+// derived from the same formatters that render the user prompt.
+func BuildSchemaFeatures(ctx *Context) SchemaFeatures {
+	var features SchemaFeatures
+	if ctx == nil {
+		return features
+	}
+	if ctx.MacroETF != nil && ctx.MacroETF.MacroSummary != "" {
+		features.MacroCalendar = true
+	}
+	for _, d := range ctx.MarketDataMap {
+		if d == nil {
+			continue
+		}
+		if market.FormatOptionsContextPrompt(d.OptionsContext) != "" {
+			features.Options = true
+		}
+		if d.CrossExchangeFunding != nil && d.CrossExchangeFunding.Quarterly != nil {
+			features.QuarterlyBasis = true
+		}
+		if d.LiqFlow != nil && d.LiqFlow.BNOnlySample {
+			features.BNOnlySampled = true
+		}
+	}
+	return features
+}
 
 // FetchMarketDataWithStrategy fetches the full production multi-timeframe and enrichment market data
 // (Order Flow, Spot/Perp, Liq Flow, Liquidation Map, 1D Context/VP/RV, Options, Macro) for dry-run testing.
@@ -1687,7 +1699,7 @@ func (e *StrategyEngine) formatQuantTimeframeSeriesData(sb *strings.Builder, dat
 
 	lastBar := data.Klines[len(data.Klines)-1]
 	priceDec := market.PriceDecimals(lastBar.Close)
-	closedKlines, formingBar, elapsedPct, avgVol, volWindow := splitQuantBars(data.Klines, time.Now().UnixMilli())
+	closedKlines, formingBar, elapsedPct, avgVol, _ := splitQuantBars(data.Klines, time.Now().UnixMilli())
 
 	// 1. Calculate Macro Range (High / Low across closed lookback bars) and Position in Range percentage
 	sb.WriteString(formatClosedRangeLine(data.Klines, closedKlines, lastBar.Close, priceDec))
@@ -1739,18 +1751,11 @@ func (e *StrategyEngine) formatQuantTimeframeSeriesData(sb *strings.Builder, dat
 		spanPct = ((max3 - min3) / min3) * 100.0
 	}
 
-	volRatio := 1.0
-	if avgVol > 0 {
-		volRatio = bars[len(bars)-1].Volume / avgVol
-	}
-
 	sb.WriteString("\nMicro Price Action (last 3 closed bars):\n")
-	sb.WriteString(fmt.Sprintf("  - 3-bar Range: [%s ~ %s] (span: %.2f%%) | Avg Vol: %.2fx %d-bar avg (closed bars only)\n",
+	sb.WriteString(fmt.Sprintf("  - 3-bar Range: [%s ~ %s] (span: %.2f%%)\n",
 		market.FormatCompact(min3, priceDec),
 		market.FormatCompact(max3, priceDec),
 		spanPct,
-		volRatio,
-		volWindow,
 	))
 
 	for i, b := range bars {

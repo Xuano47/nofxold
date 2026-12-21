@@ -201,7 +201,7 @@ func TestCompactKlinesMode(t *testing.T) {
 		// 4. Should contain Micro Price Action (last 3 closed bars) with per-bar L~H, UW/LW, Vol
 		for _, want := range []string{
 			"Micro Price Action (last 3 closed bars):",
-			"3-bar Range: [150 ~ 190] (span: 26.67%) | Avg Vol: 1.00x 9-bar avg (closed bars only)",
+			"3-bar Range: [150 ~ 190] (span: 26.67%)",
 			"bar[t-1] (",
 			"L~H: [170 ~ 190] | UW: 5.62%, LW: 4.49% | Vol: 1.00x",
 			"bar[t-3] (",
