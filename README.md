@@ -1,4 +1,4 @@
-> **维护提醒（约每 7~14 天手动重训一次做空池 Meta-LGBM 模型）**：在非美区宿主机运行 `cd /opt/BunnymarketMCP/backtest && .venv/bin/python exp_short_4h_180d/fetch_180d_4h.py --days 180 && .venv/bin/python train_meta_short_model.py`（基于近 180 天全市场 4h 数据训练并同步导出到 `Bunny-Trade` 与 `BunnymarketMCP` 的 `meta_short_model.json`，确认 OOF 指标正常后提交推送即可）。
+> **维护提醒（约每 7~14 天手动重训一次做空池 Meta-LGBM 模型）**：在非美区宿主机运行 `cd /opt/BunnymarketMCP/backtest && .venv/bin/python exp_short_4h_180d/fetch_180d_4h.py --days 180 && .venv/bin/python train_meta_short_model.py`（基于近 180 天全市场 4h 数据训练并同步导出到 `Bunny-Trade/market/meta_short_model.json` 与 `BunnymarketMCP/BunnymarketMCP/internal/market/meta_short_model.json`，确认 OOF 指标正常后提交推送即可）。
 
 # Bunny-Trade
 
@@ -86,9 +86,10 @@ docker compose up -d --build                  # 改代码后本地重新构建
 #### 3. 开仓保护与紧急平仓校验
 
 - **止损强制**：未提供止损、或止损方向错误（多单止损 ≥ 现价 / 空单止损 ≤ 现价）→ **拒绝开仓**。
+- **止损距离上限**：止损距离超过 `10×ATR14`（按保本参考周期，ATR 不可用时跳过并告警）视为无效保护，拒绝开仓，避免名义上有止损、实际等于裸奔。
 - **盈亏比地板（代码强制）**：以现价为入场参考计算 `(止盈−现价)/(现价−止损)`，低于风控面板「最小风险回报比」→ **拒绝开仓**（单决策拒绝，本批其他决策照常执行）。该阈值为入口过滤器而非目标：止盈应放在真实结构位，不够盈亏比宁可放弃或把止损移到失效位，禁止硬拽止盈凑数。
 - **止盈可选**：未提供止盈可正常开仓；若提供则方向必须正确，否则拒绝开仓。
-- **保护失败兜底**：止损或止盈在交易所下单失败时，立即平掉刚开的仓位，并校验交易所已无残留持仓、清理遗留挂单（重试 3 次）。
+- **保护失败兜底**：止损或止盈在交易所下单失败（`SetStopLossClosePosition` 等）时，立即平掉刚开的仓位，并校验交易所已无残留持仓、清理遗留挂单（重试 3 次）。
 
 #### 4. 持仓保护调整（移动止损止盈）
 
@@ -100,9 +101,25 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
 - **可见性**：AI 提示词中显示每个持仓的当前 SL/TP 价格；若当前止损价读取失败，该动作整体拒绝（fail-closed，不做任何改动）。
 - 受 AI 决策周期约束（每周期检查一次）；不参与交易节流与最短持仓判定。
 
+#### 4.1 自动推保本守卫与 ATR 吊灯移动止损（Auto Breakeven + Chandelier Exit）
+
+除 AI 主动改单外，系统在开仓后由 Go 层后台守卫自动推进交易所止损，不依赖 AI 轮询：
+
+- **自动推保本（新策略默认开启）**：
+  - 开仓后登记守卫，后台每 **4 秒**通过 REST 轮询现价（`GetMarketPrice` 最新成交价）；触发距离取 `min(BreakevenR × 初始风险, BreakevenAtrMult × ATR14)`（默认 `R=0.8`、`ATR×1.5`、周期 `5m`，任一乘数为 0 表示关闭对应分量）。
+  - 到达触发价后，将交易所止损推到保本价（入场价 ±0.15% 缓冲，触发价与保本价之间额外保留 0.05% 安全垫，防止 tick 四舍五入倒挂）。
+  - **交易所挂单是唯一事实基准**：改单前查询交易所当前活跃止损单，若已等于或优于保本价则直接标记完成跳过，绝不反向拉回；只允许单向收紧，失败带退避重试 3 次并明确告警，失败时恢复旧止损；平仓后清理残留保护单。
+  - 重启后从交易所持仓与挂单恢复守卫；若止损已在保本位，直接标记完成并用当前价初始化峰值。
+- **ATR 吊灯移动止损（默认关闭，仅保本完成后生效）**：
+  - 公式：多单 `peakPrice − mult × ATR14`，空单 `peakPrice + mult × ATR14`（`peakPrice` 为持仓以来最高/最低价）；默认倍数 `2.5`、参考周期 `1h`（周期必须来自策略已选 K 线，否则回退到已选最小周期）。
+  - **单向棘轮 + 最小步长防抖**：多单仅允许候选价高于交易所当前止损，空单仅允许低于当前止损；变动幅度需达到 `max(0.2% × 现价, 0.15 × ATR)` 才发请求，避免震荡行情频繁改单。
+  - ATR 缓存 15 分钟且拉取不持锁；改单前二次读取交易所挂单校验棘轮（AI 若已手动推高止损则自动让路）；检测到原生追踪委托存在时跳过本轮，避免双重止损冲突；失败重试 3 次并恢复旧止损。
+  - UI 位于策略风控「ATR 移动止损」卡片，依赖「自动推保本」开启，保本关闭时置灰禁用。
+- **代码层原生追踪委托能力保留**（`SetTrailingStop` / `GetTrailingStop`），但系统提示词不再向 AI 暴露 `activation_price` / `callback_ratio` 参数，避免模型自行塞入未经策略授权的追踪单；当前盈利段管理以 ATR 吊灯为主。
+
 #### 5. 策略热重载
 
-每个交易周期从数据库读取策略配置，检测到变更即重建策略引擎，**修改提示词/风控后无需重启服务**。
+每个交易周期从数据库读取策略配置，检测到变更即重建策略引擎，**修改策略提示词/风控后无需重启服务**。注意区分：交易员级参数（模型、轮询间隔等）需先停止交易员再编辑保存并重启实例生效。
 
 #### 6. AI 模型备用链（Fallback）
 
@@ -116,6 +133,7 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
 - **配置来源**：备用模型的 Key / URL / 模型名取自 `ai_models` 表（与主模型同一套映射），下拉里选一个即可，无需重复填写凭证。
 - **归因**：每次决策在 `decision_records.ai_model_used` 记录**实际产出决策的模型**，日志中也有 `⚠️ switching to fallback model` / `✅ Decision produced by fallback model`，并显示在决策详情「💭 AI思维链分析」标题旁（模型名非空时），便于日后对比主备模型的决策质量。
 - **注意事项**：备用模型必须能输出相同格式（`<reasoning>` + `<decision>` JSON）；不建议主备使用同一家供应商（同一故障域，等于没有备用）。
+- **思考型模型预算**：客户端全局固定 `reasoning_effort=medium`（接口不支持时自动去掉该参数重试）；`docker-compose.yml` 硬编码 `AI_MAX_TOKENS=16000`（优先于 `.env`），避免 DeepSeek 等思考型模型把 `max_tokens` 烧在 `reasoning_content` 上导致正文截断为空。响应日志记录 `finish_reason` 与 token 用量便于区分截断和异常。
 
 #### 7. 持仓认知连续性（Agent Memory / 开仓逻辑与轮询状态追踪）
 
@@ -182,14 +200,14 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
 
 彻底解除对官方云端服务和特定 AI 供应商的死板绑定，全面拥抱标准的 OpenAI 兼容协议（POST `/chat/completions`）：
 
-- **通用化解耦**：无论是 DeepSeek、OpenAI、Claude、Qwen、Moonshot、Groq，还是本地 Ollama / vLLM 或第三方聚合中转（OneAPI / NewAPI / OpenRouter），均可统一接入。
-- **8 槽位平铺架构（Slot 1~8）**：提供 8 个平铺的模型配置插槽，每个插槽支持自定义显示别名（Alias）、API Key、Base URL 与 Model Name，并预置主流模型一键填充模板。
+- **通用化解耦**：内置 **DeepSeek / OpenAI / Claude / Qwen / Kimi / MiniMax / Gemini / Grok** 预设，也支持本地 Ollama / vLLM 或第三方聚合中转（OneAPI / NewAPI / OpenRouter）等任意 OpenAI 兼容端点。
+- **8 槽位平铺架构（Slot 1~8）**：提供 8 个平铺的模型配置插槽，每个插槽支持自定义显示别名（Alias）、API Key、Base URL 与 Model Name，并预置主流模型一键填充模板（OpenAI 兼容客户端实现已收口为表驱动的 `mcp/openai_compat.go`，Claude 独立保留 `mcp/claude_client.go`）。
 - **交易员灵活指派**：创建与配置交易员时，主模型与备用模型均平铺展示自定义名称与槽位，单选直达，告别繁琐下拉与多层弹窗。
 
 #### 13. 仪表盘持仓保护价（TP/SL 紧凑合并列）与极简工业化重构
 
 - **持仓实时保护价可视化**：在交易员监控看板的「当前持仓」列表中，将原有分散冗余的止盈价、止损价等多列重构为紧凑的「保护价（止盈/止损）」合并列。绿色直观显示实时止盈价（TP）、红色显示实时止损价（SL），无配置显示极简短横线 `-`，在有限屏幕空间内对持仓风控状态一目了然。
-- **极简工业化面板**：剔除 Web 前端所有花哨的装饰性 Emoji 与低质图标，回归专业硬核的高对比度深浅工业控制台质感。
+- **MiMo 风格浅色单色界面**：全局采用冷调浅灰背景（`#F4F5F6`）、白卡片、墨黑文字的瑞士极简配色；交易仪表盘顶部信息栏内嵌淡灰色波浪 + 同心圆装饰曲线，曲线严格裁切在顶部信息栏内部（`overflow-hidden`），不铺满页面主体。交易红绿仅用于盈亏语义色，不进入 UI 装饰。
 
 #### 14. K 线多模态呈现体系（完整 / 精简 / 量化模式 · 宏观骨架提炼 + 微观决胜形态）
 
@@ -210,13 +228,14 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
   - `ATR14` 与 `订单流 (Order Flow)` 完整保留。
 - **平滑非破坏性**：策略工作台提供 `[ 完整 K 线 ]`、`[ 精简 K 线 ]` 与 `[ 量化 K 线 (3根特征) ]` 胶囊式平铺切换，老策略默认 100% 兼容平滑过渡。
 
-#### 15. 提示词数据字段约定极简重构（Key Data Conventions & 自主仓位边界）
+#### 15. 提示词数据字段约定与系统级 Prompt 精简（Key Data Conventions & 自主仓位边界）
 
-此前系统在 System Prompt 最前面注入了包含 4 大类、21 个字段的完整数据字典并夹带小学算式，单次轮询消耗 600~800 Tokens。系统进行了高信噪比的提示词重构：
+系统对 System Prompt 做了高信噪比精简与去重，在降低固定 Token 开销的同时消除前后矛盾（不修改 `<User_Strategy>` 内容）：
 
-- **纯客观数据字段约定**：`kernel/schema.go` 仅保留不夹带策略偏见的系统专有口径说明（`Order Flow` 与 `delta_ratio`、`Liquidation Map` 各字段、20 根已收盘量比、`current_ema20` 与收盘 EMA 序列差异、`closed / forming / elapsed`、持仓记忆 `Entry reason / Last cycle`、平仓 `Reason` 枚举 `stop_loss / take_profit / ai_close / sync`、`OI`、`Funding`、`Range`、`Peak PnL / Drawdown` 及顶部 BTC 基准行）。
+- **核心口径常驻 + 按需动态拼接**：`kernel/schema.go` 仅常驻保留 `Order Flow`、`Spot vs Perp`、`Liq Flow`、`Liquidation Map`、`current_ema20`、`OI`、`Funding / Cross-Exchange`、`1D Context`、`Volume Profile / RV` 等核心口径；`Options, Deribit`、`Macro Calendar`、`Quarterly Basis`、`BN-only sampled` 由 `SchemaFeatures` 根据当轮快照是否实际包含对应数据动态拼接，无数据时不输出。
+- **已移除冗余/过期内容**：整块删除 `<Available_Market_Indicators>`（仅复述快照字段）；删除不言自明的 `量比 (Volume x)`、`closed / forming`、`Entry reason / Last cycle` 条目；删除 `Field_Descriptions` 中 `add_*` / `reduce_*` 的 `status_note recommended` 重复描述（统一保留底部 `status_note (required on hold / update_stop_loss / add_* / reduce_*)`）、旧例子解释行与冗长方向匹配警告；`Re-entry Cooldown` 禁用时不输出无效行，独立 `<Position_Sizing_Guidance>` 区块合并入 `<Code_Enforced>`。
 - **移除硬编码信心仓位比例**：System Prompt 不再硬编码“高信心用最大仓位的 80–100%”，只声明 `[Min Position Size, Position Value Limit]` 硬边界，由 AI 结合用户策略自行决定仓位大小；同时放开并兼容全观望输出 `[{"symbol": "ALL", "action": "wait"}]` 与空数组 `[]`。
-- **100% 完整保留交易输出规范**：XML 标签（`<reasoning>` / `<decision>`）、JSON 决策格式规范、动作语义与字段要求完全独立且完好无损。
+- **100% 完整保留交易输出规范**：XML 标签（`<reasoning>` / `<decision>`）、JSON 决策格式规范、动作语义与字段要求完全独立且完好无损。原生追踪委托参数（`activation_price` / `callback_ratio`）不再出现在提示词示例与 Schema 中。
 
 #### 16. 24H 清算图集成（24H Liquidation Map / 全网清算热力与大额磁吸池）
 
@@ -240,11 +259,14 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
 
 将所有跨品种全局背景收口在 User Prompt 顶部的统一 `Market Context:` 区块（未开启或无活跃数据时自动精简隐藏），为合约短波段提供“大盘水位与风险偏好”坐标：
 
-- **BTC 基准行 (`BTC Benchmark`)**：优先读取 `4h` 周期的 `MACD`/`RSI7`（避免 1h 噪音干扰山寨过滤；未开启 4h 时自动回退到主周期）并保留 `1h` / `4h` 涨跌幅。
-- **传统市场风险偏好 (`Macro Risk`)**：并发接入 Yahoo Finance 公开接口（免 Key）实时拉取 **纳指 ETF `QQQ`（1d + 1h + 美股交易时段标签 `[US Regular]` / `[US Pre]` / `[US After]`）** 与 **美元指数 `DXY`（1d）**：
+- **BTC 基准行 (`BTC Benchmark`)**：输出 BTC 现价与 `24h` 涨跌幅、`1h` / `4h` 涨跌幅，`EMA20 (4h)` 价位、偏离度与斜率（`slope↑/→/↓`），`MACD (4h)` 及方向状态（`expanding↑` / `shrinking↑` 等），以及 `RSI (4h)`；优先读取 `4h` 周期，未开启 `4h` 时自动回退到主周期。
+- **传统市场风险偏好 (`Macro Risk`)**：并发接入 Yahoo Finance 公开接口（免 Key）实时拉取 **纳指 ETF `QQQ`（1d + 1h + 美股交易时段标签 `[US Regular]` / `[US Pre]` / `[US After]`）**、**美元指数 `DXY`（1d）**、**`VIX`** 与 **`US10Y`**：
   - 全局 **5 分钟内存缓存**（失败静默退避 1 分钟，绝不阻塞主交易）；扩展时段自动取最新 K 线价格替代冻结的常规收盘价；
-  - **休市自动隐藏**：基于 `currentTradingPeriod` 自动识别周末或美国法定节假日，非活跃时段不渲染，避免拿周五旧涨跌误导周末交易；与 `BTC Benchmark` 开关联动，无需额外 UI 开关。
-- **现货 ETF 净申赎与宏观日历 (`Spot ETF Net Flow` & `Macro Calendar`)**：复用 ByKaranteli 开关与 Key（30 分钟全局缓存），注入美国现货 ETF 最近结算净流入/流出及 FOMC/CPI/NFP 日程倒计时。
+  - **休市自动隐藏/标注**：基于 `currentTradingPeriod` 自动识别周末或美国法定节假日，`QQQ` 非活跃时段不渲染，`VIX`/`US10Y` 等休市时标注 `[closed]`；与 `BTC Benchmark` 开关联动，无需额外 UI 开关。
+- **加密轮动 (`Crypto Rotation`)**：同步输出 `BTC.D`（附 24h 变化，单位为百分点 `pp`）与 `ETH/BTC`（附 24h 涨跌幅）。
+- **现货 ETF 净申赎与宏观日历 (`Spot ETF Net Flow` & `Macro Calendar`)**：复用 ByKaranteli 开关与 Key（30 分钟全局缓存）：
+  - ETF 净流量按真实字段 `latest_finalized.net_inflow_usd` 解析，净流量为 `$0` 的币种省略；前一日值从 `last_30_days` 回溯（跳过当日）并以 `(prev: ±$xx.xM)` 附注，方便对比趋势；
+  - 宏观日历按真实字段 `event_time` / `kind` / `label` 与 `next_meeting` 解析，过滤历史记录、不再限制仅未来 30 天，按时间排序保留最近 3 个未来事件；`cpi`/`nfp` 的 `next_release` 为 `null` 时安全跳过，无数据自然省略。
 
 #### 18. 每币种常驻日线坐标（1D Context，刻意不给 1D ATR）
 
@@ -301,10 +323,10 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
 | BYOK | **通用 OpenAI 兼容协议接入**：提供 8 槽位平铺选择，支持自定义别名、BaseURL、Model Name 及 API Key，并附带主流厂商一键填充预设模板 |
 | 多交易所 | 支持 **Binance、OKX、Gate、Bitget、Hyperliquid**（均已适配强制止损/止盈、精准撤单与合约精度/步长校验；其中 Binance、OKX、Gate 具备原生 K 线/费率/OI、Order Flow 补齐与水位线增量同步） |
 | 自定义提示词 | **统一 Markdown 编辑器 + XML 作用域沙盒**：自由排版角色、入场、风控意图，支持纯 Markdown 或自定义 XML 标签；底层自动封装于 `<User_Strategy>` 沙盒内，与系统风控顶层严格隔离，支持热重载 |
-| 订单流与现合约背离 | **Order Flow + Spot/Perp + 强平流**：已收盘 + Forming 实时拆分（含 `4h/24h` 闭盘 CVD）；非 `xyz` 标的并发对比币安现货 `1h/4h` K 线（基差%、现合约量比与买卖共识/背离标签，不拉高权重 `aggTrades`）；后台常驻 Binance+OKX+Bybit(Top50) 三所强平 WS 流统计 `1h/4h/24h` 已发生强平（分钟级持久化至 `./data/liq_flow_state.json`，按覆盖集合显式标注 `BN+OKX+BYB` / `BN+OKX` / `BN-only sampled`） |
+| 订单流与现合约背离 | **Order Flow + Spot/Perp + 强平流**：已收盘 + Forming 实时拆分（含 `4h/24h` 闭盘 CVD）；非 `xyz` 标的并发对比币安现货 `1h/4h` K 线（基差%、现合约量比与买卖共识/背离标签，不拉高权重 `aggTrades`）；`1000000*` / `10000*` / `1000*` / `1M*` / `k*` 等带乘数永续合约自动对齐现货价格再算基差，`|basis| > 50%` 时判定口径异常并熔断跳过展示（`spot_vol` / `spot_delta` 本身为 USDT 成交额，不乘乘数）；后台常驻 Binance+OKX+Bybit(Top50) 三所强平 WS 流统计 `1h/4h/24h` 已发生强平（分钟级持久化至 `./data/liq_flow_state.json`，按覆盖集合显式标注 `BN+OKX+BYB` / `BN+OKX` / `BN-only sampled`） |
 | 跨所费率与基差 | **Binance / Bybit / OKX 费率对照 + 季度年化基差**：多所上市自动渲染 `(2/3)` / `(3/3)` 费率差值（自动标注 `/4h`、`/1h` 异常结算周期，单所独占不重复输出），主流币附加币安交割合约基差与年化收益（5m 缓存） |
 | 清算图分析 | **24H Liquidation Map (ByKaranteli)**：全网多所聚合清算热力，输出多空总量、Nearest 爆仓带、Largest 磁吸池，以及现价上下各最多 6 档显著带分布（含距现价%与同侧累计占比 `cum %`，自动剔除已穿破旧带） |
-| 宏观风向 (`Market Context`) | **BTC 4h 基准 + `QQQ`/`DXY`/`VIX`/`US10Y` + 加密轮动 + ETF/日历**：Yahoo 免费拉取 `QQQ`/`DXY`/`VIX`/`US10Y`（休市自动隐藏或标 `[closed]`）；同步拉取 `BTC.D`（15m 缓存）与 `ETH/BTC`；ByKaranteli 提供现货 ETF 净流与 FOMC/CPI/NFP 日历 |
+| 宏观风向 (`Market Context`) | **BTC 基准 + `QQQ`/`DXY`/`VIX`/`US10Y` + 加密轮动 + ETF/日历**：BTC 基准含 `24h` 涨跌幅、`EMA20 (4h)` 斜率与 `MACD (4h)` 方向状态；Yahoo 免费拉取 `QQQ`/`DXY`/`VIX`/`US10Y`（休市自动隐藏或标 `[closed]`）；同步拉取 `BTC.D`（含 24h `pp` 变化）与 `ETH/BTC`；ByKaranteli 提供现货 ETF 净流（零流量省略、附前一日值）与 FOMC/CPI/NFP 日历（最近 3 个未来事件） |
 | 日线背景、VP 与波动率 | **1D Context + 30d Volume Profile + RV 期限结构**：已收盘日线算 `Range(30d)` 与 `EMA20`/`EMA50` 斜率；近 30 日 `1h` K 线近似构建 `POC / 70% VA / Top-3 HVN`（1h 缓存）；同步输出 `1d/7d/30d` 年化已实现波动率 `RV` 与 90 日分位 |
 | K 线展示模式 | **完整 / 精简 (5根) / 量化 (3根已收盘特征 + Forming 行)**：非破坏性三段开关，量化模式严格区分已收盘与正在走的 K 线，杜绝刚开盘缩量误判 |
 | 统一风控联动 | **统一杠杆（1~125X）与持仓倍数互锁**：滑动条自动 clamp 杜绝倒挂，提示词动态计算当前 USDT 名义持仓限额，后端硬核校验 |
@@ -393,6 +415,7 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
               │
               ▼
   交易节流 → 保护校验 → 交易所下单 → 水位线增量同步（stop_loss / take_profit / ai_close）
+              └── 后台保本守卫 → ATR 吊灯移动止损（4s 轮询改单，交易所挂单为唯一事实基准）
 ```
 
 > **注意**：未走完 K 线在 Order Flow 与 Quant 模式下均会与已收盘 K 线严格拆分，避免刚开盘缩量造成误判。
@@ -405,7 +428,7 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
    现正式维护 **5 大交易所**：**Binance、OKX、Gate、Bitget、Hyperliquid**。行情优先直连原生公开接口，仅 Gate 不支持的 `3m` 周期及原生未上架标的回退 CoinAnk 免费中转；Bitget 与 Hyperliquid 的成交同步采用 24 小时窗口去重（Binance/OKX/Gate 为水位线增量同步）。
 
 2. **止损挂单失败会触发“开仓即平仓”**
-   开仓后若交易所侧 `SetStopLoss` 因瞬时网络抖动失败，会立即紧急平掉刚开的仓位。若交易所止损接口持续不稳，可能出现“开→即平→再开”的反复，白交手续费与滑点。建议在止损接口可靠的环境使用；可关注日志中 `failed to set mandatory stop loss` 的出现频率。
+   开仓后若交易所侧 `SetStopLossClosePosition`（或对应交易所止损接口）因瞬时网络抖动失败，会立即紧急平掉刚开的仓位。若交易所止损接口持续不稳，可能出现“开→即平→再开”的反复，白交手续费与滑点。建议在止损接口可靠的环境使用；可关注日志中 `failed to set mandatory stop loss` 的出现频率。
 
 3. **指标周期为内置固定默认参数（只读展示）**
    策略 UI 的技术指标卡片统一以**只读固定周期**展示后端实际口径：EMA（`20, 50`）、MACD（`12, 26, 9`）、RSI（`7, 14`）、ATR（`14`）、BOLL（`20, 2`）。
