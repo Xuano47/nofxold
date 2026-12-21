@@ -111,6 +111,11 @@ Make sure you have **no open positions** and match your exchange's position mode
 
 ## Changelog
 
+### v1.10.5 (2026-12-22)
+- Fresh cool gray-blue UI palette with subtle header waves.
+- Fixed most known bugs; looser stop-loss updates from the AI are now ignored instead of aborting the whole decision cycle.
+- More precise indicator values: kline volume now shows USDT turnover, EMA is compressed into one line with distance and slope, and range extremes include bars-ago tags.
+
 ### v1.10.2 (2026-12-21)
 - **Code-level auto-breakeven + ATR chandelier trailing stop**: no more waiting for the AI to wake up and move the stop by hand. Once price reaches the trigger distance, the program pushes the stop to breakeven on its own; after that an ATR chandelier trail can keep tightening the stop in the favorable direction only. Toggle and tune it in Strategy Studio.
 - **Fixed spot/perp basis for 1000x-multiplier symbols across exchanges**: tickers like 1000PEPE or kPEPE encode a 1000/10000/1000000 multiplier, so the perp price sits orders of magnitude away from spot and the basis percentage came out wild. Multipliers are now parsed and aligned properly, and absurd values are auto-suppressed.
