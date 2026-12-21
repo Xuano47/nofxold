@@ -4,25 +4,26 @@ import "time"
 
 // Data market data structure
 type Data struct {
-	Symbol            string
-	CurrentPrice      float64
-	PriceChange1h     float64 // 1-hour price change percentage
-	PriceChange4h     float64 // 4-hour price change percentage
-	CurrentEMA20      float64
-	CurrentMACD       float64
-	CurrentRSI7       float64
-	OpenInterest      *OIData
-	FundingRate         float64                   // current funding rate (fraction, e.g. 0.0001 = 0.01%)
-	Funding             *FundingStats
+	Symbol               string
+	CurrentPrice         float64
+	PriceChange1h        float64 // 1-hour price change percentage
+	PriceChange4h        float64 // 4-hour price change percentage
+	PriceChange24h       float64 // 24-hour price change percentage
+	CurrentEMA20         float64
+	CurrentMACD          float64
+	CurrentRSI7          float64
+	OpenInterest         *OIData
+	FundingRate          float64 // current funding rate (fraction, e.g. 0.0001 = 0.01%)
+	Funding              *FundingStats
 	CrossExchangeFunding *CrossExchangeFundingData `json:"cross_exchange_funding,omitempty"`
-	OrderFlow           *OrderFlowData            // order flow statistics (taker buy/sell delta)
-	SpotPerp            *SpotPerpData             // spot vs perp volume, basis & taker delta divergence
-	LiqFlow             *LiqFlowSnapshot          `json:"liq_flow,omitempty"`
-	LiquidationMap      *LiquidationMapData       // liquidation heatmap/distribution (ByKaranteli)
-	DailyContext      *DailyContextData   // closed 1D range & EMA20/EMA50 context (always-on, no 1D ATR)
-	OptionsContext    *OptionsContextData `json:"options_context,omitempty"` // Deribit options context (BTC/ETH only)
-	IntradaySeries    *IntradayData
-	LongerTermContext *LongerTermData
+	OrderFlow            *OrderFlowData            // order flow statistics (taker buy/sell delta)
+	SpotPerp             *SpotPerpData             // spot vs perp volume, basis & taker delta divergence
+	LiqFlow              *LiqFlowSnapshot          `json:"liq_flow,omitempty"`
+	LiquidationMap       *LiquidationMapData       // liquidation heatmap/distribution (ByKaranteli)
+	DailyContext         *DailyContextData         // closed 1D range & EMA20/EMA50 context (always-on, no 1D ATR)
+	OptionsContext       *OptionsContextData       `json:"options_context,omitempty"` // Deribit options context (BTC/ETH only)
+	IntradaySeries       *IntradayData
+	LongerTermContext    *LongerTermData
 	// Multi-timeframe data (new)
 	TimeframeData map[string]*TimeframeSeriesData `json:"timeframe_data,omitempty"`
 }
@@ -39,15 +40,15 @@ type KlineBar struct {
 
 // DailyContextData summarizes closed 1D range and trend context (intentionally omits 1D ATR).
 type DailyContextData struct {
-	RangeDays       int     // Closed daily bars in range (up to 30; <3 omitted)
-	RangeLow        float64 // Lowest Low across last RangeDays closed daily bars
-	RangeHigh       float64 // Highest High across last RangeDays closed daily bars
-	HasEMA20        bool    // True when >= 20 closed daily bars
-	EMA20           float64 // Latest closed 1D EMA20
-	HasEMA20Slope   bool    // True when >= 23 closed daily bars (3-day lookback available)
-	EMA20SlopePct   float64 // 3-day % change of closed EMA20: (ema[n-1] - ema[n-4]) / ema[n-4] * 100
-	HasEMA50        bool    // True when >= 50 closed daily bars
-	EMA50           float64 // Latest closed 1D EMA50
+	RangeDays       int                // Closed daily bars in range (up to 30; <3 omitted)
+	RangeLow        float64            // Lowest Low across last RangeDays closed daily bars
+	RangeHigh       float64            // Highest High across last RangeDays closed daily bars
+	HasEMA20        bool               // True when >= 20 closed daily bars
+	EMA20           float64            // Latest closed 1D EMA20
+	HasEMA20Slope   bool               // True when >= 23 closed daily bars (3-day lookback available)
+	EMA20SlopePct   float64            // 3-day % change of closed EMA20: (ema[n-1] - ema[n-4]) / ema[n-4] * 100
+	HasEMA50        bool               // True when >= 50 closed daily bars
+	EMA50           float64            // Latest closed 1D EMA50
 	HasEMA50Slope   bool               // True when >= 55 closed daily bars (5-day lookback available)
 	EMA50SlopePct   float64            // 5-day % change of closed EMA50: (ema[n-1] - ema[n-6]) / ema[n-6] * 100
 	LastClosedClose int64              // CloseTime (unix ms) of latest closed 1D bar for rollover invalidation
@@ -135,9 +136,9 @@ type LiqFlowWindow struct {
 // LiqFlowSnapshot summarizes realized forced liquidations across monitored exchanges for one symbol.
 type LiqFlowSnapshot struct {
 	Symbol       string        `json:"symbol"`
-	Sources      []string      `json:"sources"`                  // e.g. ["BN","OKX","BYB"]
-	BNOnlySample bool          `json:"bn_only_sample"`           // True when only Binance feeds cover this symbol
-	CoverageMin  int           `json:"coverage_min"`             // Collected minutes in rolling 24h store (1..1440)
+	Sources      []string      `json:"sources"`        // e.g. ["BN","OKX","BYB"]
+	BNOnlySample bool          `json:"bn_only_sample"` // True when only Binance feeds cover this symbol
+	CoverageMin  int           `json:"coverage_min"`   // Collected minutes in rolling 24h store (1..1440)
 	W1h          LiqFlowWindow `json:"w1h"`
 	W4h          LiqFlowWindow `json:"w4h"`
 	W24h         LiqFlowWindow `json:"w24h"`
@@ -187,16 +188,16 @@ type FundingStats struct {
 // OrderFlowData order flow statistics derived from K-line taker volumes.
 // Delta values are in USDT (not base asset units) to maintain scale consistency across coins.
 type OrderFlowData struct {
-	Latest1hDeltaUSDT    float64   `json:"latest_1h_delta_usdt"`    // Net taker volume in latest closed 1h bar (USDT)
-	Latest1hDeltaRatio   float64   `json:"latest_1h_delta_ratio"`   // Net delta as % of closed 1h quote volume (e.g. +28.5)
-	Forming1hDeltaUSDT   float64   `json:"forming_1h_delta_usdt"`   // Net taker volume in current forming 1h bar (USDT)
-	Forming1hElapsedPct  int       `json:"forming_1h_elapsed_pct"`  // Elapsed % of current 1h bar (0-100)
-	HasForming1h         bool      `json:"has_forming_1h"`          // True when an unclosed 1h bar exists
-	Latest15mDeltaUSDT   float64   `json:"latest_15m_delta_usdt"`   // Net taker volume in latest closed 15m bar (USDT)
-	Trend15mDeltaUSDT    []float64 `json:"trend_15m_delta_usdt"`    // Net taker volume of last 3 closed 15m bars (oldest → latest)
-	Forming15mDeltaUSDT  float64   `json:"forming_15m_delta_usdt"`  // Net taker volume in current forming 15m bar (USDT)
-	Forming15mElapsedPct int       `json:"forming_15m_elapsed_pct"` // Elapsed % of current 15m bar (0-100)
-	HasForming15m        bool      `json:"has_forming_15m"`         // True when an unclosed 15m bar exists
+	Latest1hDeltaUSDT    float64   `json:"latest_1h_delta_usdt"`      // Net taker volume in latest closed 1h bar (USDT)
+	Latest1hDeltaRatio   float64   `json:"latest_1h_delta_ratio"`     // Net delta as % of closed 1h quote volume (e.g. +28.5)
+	Forming1hDeltaUSDT   float64   `json:"forming_1h_delta_usdt"`     // Net taker volume in current forming 1h bar (USDT)
+	Forming1hElapsedPct  int       `json:"forming_1h_elapsed_pct"`    // Elapsed % of current 1h bar (0-100)
+	HasForming1h         bool      `json:"has_forming_1h"`            // True when an unclosed 1h bar exists
+	Latest15mDeltaUSDT   float64   `json:"latest_15m_delta_usdt"`     // Net taker volume in latest closed 15m bar (USDT)
+	Trend15mDeltaUSDT    []float64 `json:"trend_15m_delta_usdt"`      // Net taker volume of last 3 closed 15m bars (oldest → latest)
+	Forming15mDeltaUSDT  float64   `json:"forming_15m_delta_usdt"`    // Net taker volume in current forming 15m bar (USDT)
+	Forming15mElapsedPct int       `json:"forming_15m_elapsed_pct"`   // Elapsed % of current 15m bar (0-100)
+	HasForming15m        bool      `json:"has_forming_15m"`           // True when an unclosed 15m bar exists
 	Delta4hUSDT          float64   `json:"delta_4h_usdt,omitempty"`   // Cumulative net taker delta over last 4 closed 1h bars
 	Delta4hRatio         float64   `json:"delta_4h_ratio,omitempty"`  // Cumulative 4h net delta as % of 4h quote volume
 	Has4hDelta           bool      `json:"has_4h_delta,omitempty"`    // True when >= 4 closed 1h bars with taker data exist
@@ -454,11 +455,11 @@ const (
 type GridDirection string
 
 const (
-	GridDirectionNeutral   GridDirection = "neutral"     // 50% buy + 50% sell
-	GridDirectionLong      GridDirection = "long"        // 100% buy
-	GridDirectionShort     GridDirection = "short"       // 100% sell
-	GridDirectionLongBias  GridDirection = "long_bias"   // 70% buy + 30% sell (default)
-	GridDirectionShortBias GridDirection = "short_bias"  // 30% buy + 70% sell (default)
+	GridDirectionNeutral   GridDirection = "neutral"    // 50% buy + 50% sell
+	GridDirectionLong      GridDirection = "long"       // 100% buy
+	GridDirectionShort     GridDirection = "short"      // 100% sell
+	GridDirectionLongBias  GridDirection = "long_bias"  // 70% buy + 30% sell (default)
+	GridDirectionShortBias GridDirection = "short_bias" // 30% buy + 70% sell (default)
 )
 
 // GetBuySellRatio returns the buy and sell ratio for this direction

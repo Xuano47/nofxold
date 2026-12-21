@@ -276,6 +276,7 @@ func GetWithExchange(symbol, exchange string) (*Data, error) {
 			priceChange4h = ((currentPrice - price4hAgo) / price4hAgo) * 100
 		}
 	}
+	priceChange24h := priceChangeOverDuration(klines4h, currentPrice, 24*time.Hour)
 
 	// Get OI data
 	oiData, err := getOpenInterestDataWithExchange(symbol, exchange)
@@ -301,6 +302,7 @@ func GetWithExchange(symbol, exchange string) (*Data, error) {
 		CurrentPrice:      currentPrice,
 		PriceChange1h:     priceChange1h,
 		PriceChange4h:     priceChange4h,
+		PriceChange24h:    priceChange24h,
 		CurrentEMA20:      currentEMA20,
 		CurrentMACD:       currentMACD,
 		CurrentRSI7:       currentRSI7,
@@ -381,6 +383,7 @@ func getWithTimeframes(symbol, exchange string, timeframes []string, primaryTime
 	timeframeData := make(map[string]*TimeframeSeriesData)
 	var primaryKlines []Kline
 	var klines1h []Kline
+	var klines4h []Kline
 	var klines15m []Kline
 	var klines1d []Kline
 
@@ -420,6 +423,9 @@ func getWithTimeframes(symbol, exchange string, timeframes []string, primaryTime
 		if tf == "1h" {
 			klines1h = klines
 		}
+		if tf == "4h" {
+			klines4h = klines
+		}
 		if tf == "15m" {
 			klines15m = klines
 		}
@@ -452,6 +458,16 @@ func getWithTimeframes(symbol, exchange string, timeframes []string, primaryTime
 	// Calculate price changes
 	priceChange1h := calculatePriceChangeByBars(primaryKlines, primaryTimeframe, 60)  // 1 hour
 	priceChange4h := calculatePriceChangeByBars(primaryKlines, primaryTimeframe, 240) // 4 hours
+	priceChange24h := 0.0
+	for _, series := range [][]Kline{klines1h, klines4h, klines15m, primaryKlines, klines1d} {
+		if len(series) == 0 {
+			continue
+		}
+		if change, ok := priceChangeOverDurationOK(series, currentPrice, 24*time.Hour); ok {
+			priceChange24h = change
+			break
+		}
+	}
 
 	// Get OI, Funding Rate, DailyContext+VP/RV, Cross-Exchange Funding, and SpotPerp concurrently (bounded per symbol).
 	var (
@@ -509,6 +525,7 @@ func getWithTimeframes(symbol, exchange string, timeframes []string, primaryTime
 		CurrentPrice:         currentPrice,
 		PriceChange1h:        priceChange1h,
 		PriceChange4h:        priceChange4h,
+		PriceChange24h:       priceChange24h,
 		CurrentEMA20:         currentEMA20,
 		CurrentMACD:          currentMACD,
 		CurrentRSI7:          currentRSI7,
@@ -1845,6 +1862,7 @@ func BuildDataFromKlines(symbol string, primary []Kline, longer []Kline) (*Data,
 		CurrentRSI7:       calculateRSI(primary, 7),
 		PriceChange1h:     priceChangeFromSeries(primary, time.Hour),
 		PriceChange4h:     priceChangeFromSeries(primary, 4*time.Hour),
+		PriceChange24h:    priceChangeFromSeries(primary, 24*time.Hour),
 		OpenInterest:      &OIData{},
 		FundingRate:       0,
 		IntradaySeries:    calculateIntradaySeries(primary),
@@ -1856,6 +1874,27 @@ func BuildDataFromKlines(symbol string, primary []Kline, longer []Kline) (*Data,
 	}
 
 	return data, nil
+}
+
+func priceChangeOverDuration(klines []Kline, currentPrice float64, duration time.Duration) float64 {
+	change, _ := priceChangeOverDurationOK(klines, currentPrice, duration)
+	return change
+}
+
+func priceChangeOverDurationOK(klines []Kline, currentPrice float64, duration time.Duration) (float64, bool) {
+	if len(klines) == 0 || currentPrice <= 0 || duration <= 0 {
+		return 0, false
+	}
+	target := klines[len(klines)-1].CloseTime - duration.Milliseconds()
+	for i := len(klines) - 1; i >= 0; i-- {
+		if klines[i].CloseTime <= target {
+			if price := klines[i].Close; price > 0 {
+				return ((currentPrice - price) / price) * 100, true
+			}
+			return 0, false
+		}
+	}
+	return 0, false
 }
 
 func priceChangeFromSeries(series []Kline, duration time.Duration) float64 {

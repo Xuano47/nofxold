@@ -156,16 +156,19 @@ func parseByKaranteliETF(body []byte) string {
 		if len(block) == 0 {
 			continue
 		}
-		flow, hasFlow := firstFloatField(block, "net_flow_usd", "net_inflow_usd", "total_net_flow_usd", "flow_usd", "net_flow", "total_usd", "net_usd")
-		if !hasFlow {
+		flow, hasFlow := firstFloatField(block, etfFlowKeys...)
+		if !hasFlow || flow == 0 {
 			continue
 		}
-		if latestDate == "" {
-			if d := firstStringField(block, "date", "trade_date", "as_of", "session_date"); d != "" {
-				latestDate = d
-			}
+		blockDate := firstStringField(block, etfDateKeys...)
+		if latestDate == "" && blockDate != "" {
+			latestDate = blockDate
 		}
-		parts = append(parts, fmt.Sprintf("%s %s%s", sym, formatSignedUSDCompact(flow), tag))
+		part := fmt.Sprintf("%s %s%s", sym, formatSignedUSDCompact(flow), tag)
+		if prevFlow, hasPrev := extractPreviousETFFlow(rawAsset, block, blockDate, flow); hasPrev {
+			part += fmt.Sprintf(" (prev: %s)", formatSignedUSDCompact(prevFlow))
+		}
+		parts = append(parts, part)
 	}
 
 	if len(parts) == 0 {
@@ -176,6 +179,64 @@ func parseByKaranteliETF(body []byte) string {
 		out += fmt.Sprintf(" (as of %s)", latestDate)
 	}
 	return out
+}
+
+var (
+	etfFlowKeys = []string{"net_flow_usd", "net_inflow_usd", "total_net_flow_usd", "flow_usd", "net_flow", "total_usd", "net_usd"}
+	etfDateKeys = []string{"date", "trade_date", "as_of", "session_date"}
+)
+
+func extractPreviousETFFlow(rawAsset, currentBlock map[string]any, currentDate string, currentFlow float64) (float64, bool) {
+	if v, ok := firstFloatField(currentBlock, "prev_net_flow_usd", "previous_net_flow_usd", "prior_net_flow_usd", "prev_net_inflow_usd", "previous_flow_usd", "prev_flow_usd"); ok {
+		return v, true
+	}
+	for _, key := range []string{"previous_finalized", "prev_finalized", "previous", "prev"} {
+		if prevBlock := asMap(rawAsset[key]); len(prevBlock) > 0 {
+			if v, ok := firstFloatField(prevBlock, etfFlowKeys...); ok {
+				return v, true
+			}
+		}
+	}
+	for _, key := range []string{"history", "daily", "flows", "data"} {
+		arr, ok := rawAsset[key].([]any)
+		if !ok {
+			continue
+		}
+		for _, item := range arr {
+			m := asMap(item)
+			if len(m) == 0 {
+				continue
+			}
+			d := firstStringField(m, etfDateKeys...)
+			if d != "" && currentDate != "" && d == currentDate {
+				continue
+			}
+			v, ok := firstFloatField(m, etfFlowKeys...)
+			if !ok {
+				continue
+			}
+			if d == "" && currentDate == "" && v == currentFlow {
+				continue
+			}
+			return v, true
+		}
+	}
+	if arr, ok := rawAsset["last_30_days"].([]any); ok {
+		for i := len(arr) - 1; i >= 0; i-- {
+			m := asMap(arr[i])
+			if len(m) == 0 {
+				continue
+			}
+			d := firstStringField(m, etfDateKeys...)
+			if d != "" && currentDate != "" && d >= currentDate {
+				continue
+			}
+			if v, ok := firstFloatField(m, etfFlowKeys...); ok {
+				return v, true
+			}
+		}
+	}
+	return 0, false
 }
 
 type upcomingEvent struct {
@@ -205,7 +266,7 @@ func parseByKaranteliEvents(body []byte, nowUTC time.Time) string {
 			return
 		}
 		days := int(math.Round(t.Sub(todayUTC).Hours() / 24.0))
-		if days < 0 || days > 30 {
+		if days < 0 {
 			return
 		}
 		key := strings.ToUpper(name) + ":" + dateStr
@@ -232,6 +293,10 @@ func parseByKaranteliEvents(body []byte, nowUTC time.Time) string {
 	if d := firstStringField(root, "next_fomc", "fomc_next_release"); d != "" {
 		addEvent("FOMC", d)
 	}
+	if nextMeeting := asMap(root["next_meeting"]); len(nextMeeting) > 0 {
+		name := firstStringField(nextMeeting, "kind", "label", "event", "name")
+		addEvent(name, firstStringField(nextMeeting, "event_time", "date"))
+	}
 
 	// Calendar list under "events"
 	if evList, ok := root["events"].([]any); ok {
@@ -240,8 +305,11 @@ func parseByKaranteliEvents(body []byte, nowUTC time.Time) string {
 			if len(m) == 0 {
 				continue
 			}
-			name := firstStringField(m, "event", "name", "title", "type")
-			dateStr := firstStringField(m, "date", "release_date", "scheduled_at", "timestamp")
+			name := firstStringField(m, "kind", "event", "name", "title", "type")
+			if name == "" {
+				name = firstStringField(m, "label")
+			}
+			dateStr := firstStringField(m, "event_time", "date", "release_date", "scheduled_at", "timestamp")
 			addEvent(name, dateStr)
 		}
 	}
@@ -258,12 +326,14 @@ func parseByKaranteliEvents(body []byte, nowUTC time.Time) string {
 	if len(upcoming) > 3 {
 		upcoming = upcoming[:3]
 	}
-
 	parts := make([]string, 0, len(upcoming))
 	for _, ev := range upcoming {
-		if ev.daysLeft == 0 {
+		switch {
+		case ev.daysLeft == 0:
 			parts = append(parts, fmt.Sprintf("%s TODAY (%s)", ev.name, ev.dateStr))
-		} else {
+		case ev.daysLeft < 0:
+			parts = append(parts, fmt.Sprintf("%s %dd ago (%s)", ev.name, -ev.daysLeft, ev.dateStr))
+		default:
 			parts = append(parts, fmt.Sprintf("%s in %dd (%s)", ev.name, ev.daysLeft, ev.dateStr))
 		}
 	}

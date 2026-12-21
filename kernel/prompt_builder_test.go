@@ -10,12 +10,13 @@ import (
 
 func TestStrategyEngine_BTCBenchmarkToggle(t *testing.T) {
 	btcData := &market.Data{
-		Symbol:        "BTCUSDT",
-		CurrentPrice:  90000.0,
-		PriceChange1h: 0.5,
-		PriceChange4h: 1.2,
-		CurrentMACD:   100.5,
-		CurrentRSI7:   65.0,
+		Symbol:         "BTCUSDT",
+		CurrentPrice:   90000.0,
+		PriceChange1h:  0.5,
+		PriceChange4h:  1.2,
+		PriceChange24h: 2.4,
+		CurrentMACD:    100.5,
+		CurrentRSI7:    65.0,
 	}
 	solData := &market.Data{
 		Symbol:        "SOLUSDT",
@@ -81,14 +82,21 @@ func TestStrategyEngine_BTCBenchmarkToggle(t *testing.T) {
 	// 4. Prefers 4h MACD/RSI when 4h TimeframeData is available
 	btcData.TimeframeData = map[string]*market.TimeframeSeriesData{
 		"4h": {
-			Timeframe:  "4h",
-			MACDValues: []float64{100.0, 222.5},
-			RSI7Values: []float64{50.0, 58.25},
+			Timeframe:   "4h",
+			MACDValues:  []float64{100.0, 222.5},
+			RSI7Values:  []float64{50.0, 58.25},
+			EMA20Values: []float64{88000, 88100, 88200, 88500},
 		},
 	}
 	prompt4h := engineEnabled.BuildUserPrompt(ctx)
-	if !strings.Contains(prompt4h, "MACD (4h): 222.5000 | RSI (4h): 58.25") {
-		t.Errorf("Expected 4h MACD/RSI in BTC benchmark, got:\n%s", prompt4h)
+	for _, want := range []string{
+		"BTC Benchmark: 90000.00 (24h: +2.40%, 1h: +0.50%, 4h: +1.20%)",
+		"EMA20 (4h): 88500.00 (+1.69%, slope↑)",
+		"MACD (4h): 222.5000 (expanding↑) | RSI (4h): 58.25",
+	} {
+		if !strings.Contains(prompt4h, want) {
+			t.Errorf("Expected %q in BTC benchmark, got:\n%s", want, prompt4h)
+		}
 	}
 }
 
