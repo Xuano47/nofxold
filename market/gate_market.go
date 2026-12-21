@@ -171,6 +171,7 @@ func getKlinesFromGate(symbol, interval string, limit int) ([]Kline, error) {
 type gateContractDetail struct {
 	FundingRate      string `json:"funding_rate"`
 	FundingNextApply int64  `json:"funding_next_apply"`
+	FundingInterval  int64  `json:"funding_interval"` // seconds
 	PositionSize     int64  `json:"position_size"`
 	QuantoMultiplier string `json:"quanto_multiplier"`
 }
@@ -197,17 +198,23 @@ func getGateFundingRate(symbol string) (float64, *FundingStats, error) {
 	}
 	rate, _ := strconv.ParseFloat(detail.FundingRate, 64)
 	nextFundingMs := detail.FundingNextApply * 1000
+	intervalHours := 8
+	if detail.FundingInterval > 0 {
+		if h := int(detail.FundingInterval / 3600); h > 0 && h <= 24 {
+			intervalHours = h
+		}
+	}
 
 	histBody, err := gateDoGET(fmt.Sprintf("/funding_rate?contract=%s&limit=%d", contract, fundingHistoryLimit))
 	if err != nil {
-		return rate, &FundingStats{NextFundingMs: nextFundingMs}, nil
+		return rate, &FundingStats{NextFundingMs: nextFundingMs, FundingIntervalHours: intervalHours}, nil
 	}
 	var histRows []struct {
 		T int64  `json:"t"`
 		R string `json:"r"`
 	}
 	if err := json.Unmarshal(histBody, &histRows); err != nil {
-		return rate, &FundingStats{NextFundingMs: nextFundingMs}, nil
+		return rate, &FundingStats{NextFundingMs: nextFundingMs, FundingIntervalHours: intervalHours}, nil
 	}
 	if len(histRows) > 1 && histRows[0].T > histRows[len(histRows)-1].T {
 		for i, j := 0, len(histRows)-1; i < j; i, j = i+1, j-1 {
@@ -221,7 +228,9 @@ func getGateFundingRate(symbol string) (float64, *FundingStats, error) {
 			rates = append(rates, v)
 		}
 	}
-	return rate, buildFundingStats(rates, rate, nextFundingMs), nil
+	stats := buildFundingStats(rates, rate, nextFundingMs)
+	stats.FundingIntervalHours = intervalHours
+	return rate, stats, nil
 }
 
 func getGateOpenInterestData(symbol string) (*OIData, error) {

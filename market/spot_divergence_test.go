@@ -44,7 +44,7 @@ func TestComputeSpotPerpDivergence_DivergenceAndAlignment(t *testing.T) {
 	perp := makeSpotPerpBars(start, 5, hourMs, 50100, 100_000_000, 0.55, true)
 	spot := makeSpotPerpBars(start, 5, hourMs, 50000, 40_000_000, 0.45, true)
 
-	sp := ComputeSpotPerpDivergence("BTCUSDT", 50100, perp, spot, nowMs)
+	sp := ComputeSpotPerpDivergence("BTCUSDT", 1, 50100, perp, spot, nowMs)
 	if sp == nil {
 		t.Fatalf("expected non-nil SpotPerpData")
 	}
@@ -70,8 +70,73 @@ func TestComputeSpotPerpDivergence_DivergenceAndAlignment(t *testing.T) {
 
 	// Neutral zone check when |spotRatio| < 2%
 	spotNeutral := makeSpotPerpBars(start, 5, hourMs, 50000, 40_000_000, 0.505, false) // +1% ratio < 2%
-	spNeu := ComputeSpotPerpDivergence("BTCUSDT", 50000, perp, spotNeutral, nowMs)
+	spNeu := ComputeSpotPerpDivergence("BTCUSDT", 1, 50000, perp, spotNeutral, nowMs)
 	if spNeu == nil || spNeu.Aligned1h != "neutral" {
 		t.Fatalf("expected neutral below 2%% threshold, got %+v", spNeu)
+	}
+}
+
+func TestSpotMultiplierForPerp(t *testing.T) {
+	tests := []struct {
+		symbol     string
+		wantPrefix string
+		wantMult   float64
+	}{
+		{"1000PEPEUSDT", "1000", 1000},
+		{"10000SATSUSDT", "10000", 10000},
+		{"1MBABYDOGEUSDT", "1M", 1_000_000},
+		{"1000000MOGUSDT", "1000000", 1_000_000},
+		{"kPEPE", "k", 1000},
+		{"kPEPEUSDT", "k", 1000},
+		{"PEPEUSDT", "", 1},
+		{"KNCUSDT", "", 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.symbol, func(t *testing.T) {
+			prefix, mult := spotMultiplierForPerp(tt.symbol)
+			if prefix != tt.wantPrefix || mult != tt.wantMult {
+				t.Errorf("spotMultiplierForPerp(%q) = (%q, %v), want (%q, %v)", tt.symbol, prefix, mult, tt.wantPrefix, tt.wantMult)
+			}
+		})
+	}
+}
+
+func TestComputeSpotPerpDivergence_1000PrefixMultiplier(t *testing.T) {
+	const hourMs = int64(time.Hour / time.Millisecond)
+	start := int64(1_760_000_000_000)
+	nowMs := start + 5*hourMs + 10_000
+
+	perp := makeSpotPerpBars(start, 5, hourMs, 0.003917, 100_000_000, 0.55, true)
+	spot := makeSpotPerpBars(start, 5, hourMs, 0.00000392, 40_000_000, 0.45, true)
+
+	sp := ComputeSpotPerpDivergence("PEPEUSDT", 1000, 0.003917, perp, spot, nowMs)
+	if sp == nil {
+		t.Fatalf("expected non-nil SpotPerpData")
+	}
+	if math.Abs(sp.PerpSpotBasisPct-(-0.0765)) > 0.001 {
+		t.Fatalf("expected basis near -0.08%%, got %.6f", sp.PerpSpotBasisPct)
+	}
+	if sp.BasisSuppressed {
+		t.Fatalf("valid basis must not be suppressed")
+	}
+	if math.Abs(sp.SpotPerpVolRatio1-40.0) > 1e-6 {
+		t.Fatalf("USDT volume ratio must not be scaled by multiplier, got %.4f", sp.SpotPerpVolRatio1)
+	}
+	if math.Abs(sp.SpotDelta1hUSDT-(-4_000_000)) > 1 {
+		t.Fatalf("USDT delta must not be scaled by multiplier, got %.4f", sp.SpotDelta1hUSDT)
+	}
+	out := FormatSpotPerpPrompt(sp)
+	if !strings.Contains(out, "PEPEUSDT(×1000)") || !strings.Contains(out, "-0.077%") {
+		t.Fatalf("unexpected prompt formatting:\n%s", out)
+	}
+
+	// Mismatched units produce an absurd basis (>50%): suppress the basis line.
+	anomalous := ComputeSpotPerpDivergence("PEPEUSDT", 1, 0.003917, perp, spot, nowMs)
+	if anomalous == nil || !anomalous.BasisSuppressed {
+		t.Fatalf("expected basis > 50%% to be suppressed, got %+v", anomalous)
+	}
+	anomalousOut := FormatSpotPerpPrompt(anomalous)
+	if strings.Contains(anomalousOut, "basis:") || strings.Contains(anomalousOut, "(spot ") || !strings.Contains(anomalousOut, "spot_vol:") {
+		t.Fatalf("suppressed basis should be omitted while volume line remains:\n%s", anomalousOut)
 	}
 }

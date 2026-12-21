@@ -677,3 +677,18 @@ func TestCalculateOrderFlow(t *testing.T) {
 		t.Errorf("Expected forming delta lines in prompt, got:\n%s", splitPrompt)
 	}
 }
+
+func TestFormatFundingPromptLineInterval(t *testing.T) {
+	if got := FormatFundingPromptLine(0.00005, &FundingStats{FundingIntervalHours: 4}); !strings.HasPrefix(got, "Funding: 0.00500%/4h") {
+		t.Errorf("4h interval label wrong: %s", got)
+	}
+	if got := FormatFundingPromptLine(0.00005, &FundingStats{FundingIntervalHours: 1}); !strings.HasPrefix(got, "Funding: 0.00500%/1h") {
+		t.Errorf("1h interval label wrong: %s", got)
+	}
+	if got := FormatFundingPromptLine(0.00005, &FundingStats{}); !strings.HasPrefix(got, "Funding: 0.00500%/8h") {
+		t.Errorf("default 8h interval label wrong: %s", got)
+	}
+	if got := FormatFundingPromptLine(0.00005, nil); !strings.HasPrefix(got, "Funding: 0.00500%/8h") {
+		t.Errorf("nil stats default label wrong: %s", got)
+	}
+}
