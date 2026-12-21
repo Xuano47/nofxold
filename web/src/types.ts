@@ -408,6 +408,12 @@ export interface RiskControlConfig {
   // Minimum Hold Duration (CODE ENFORCED)
   enable_min_hold?: boolean;
   min_hold_minutes?: number;
+
+  // Automatic Breakeven Guard (CODE ENFORCED)
+  enable_auto_breakeven?: boolean;
+  breakeven_r?: number;
+  breakeven_atr_multiplier?: number;
+  breakeven_atr_timeframe?: string;
 }
 
 // Position History Types

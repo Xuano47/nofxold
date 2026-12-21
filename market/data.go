@@ -1,16 +1,16 @@
 package market
 
 import (
+	"bunnytrade/logger"
+	"bunnytrade/provider/coinank/coinank_api"
+	"bunnytrade/provider/coinank/coinank_enum"
+	"bunnytrade/provider/hyperliquid"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"math"
-	"bunnytrade/logger"
-	"bunnytrade/provider/coinank/coinank_api"
-	"bunnytrade/provider/coinank/coinank_enum"
-	"bunnytrade/provider/hyperliquid"
 	"strconv"
 	"strings"
 	"sync"
@@ -43,8 +43,8 @@ const (
 
 	// Funding settles every 8 hours, so 90 settlements cover 30 days
 	fundingHistoryLimit  = 90
-	fundingSamples7d     = 21  // 7 days x 3 settlements
-	fundingMinSamples7d  = 15  // below this the percentile is not meaningful
+	fundingSamples7d     = 21 // 7 days x 3 settlements
+	fundingMinSamples7d  = 15 // below this the percentile is not meaningful
 	fundingMinSamples30d = 60
 )
 
@@ -449,7 +449,7 @@ func getWithTimeframes(symbol, exchange string, timeframes []string, primaryTime
 	currentRSI7 := calculateRSI(primaryKlines, 7)
 
 	// Calculate price changes
-	priceChange1h := calculatePriceChangeByBars(primaryKlines, primaryTimeframe, 60) // 1 hour
+	priceChange1h := calculatePriceChangeByBars(primaryKlines, primaryTimeframe, 60)  // 1 hour
 	priceChange4h := calculatePriceChangeByBars(primaryKlines, primaryTimeframe, 240) // 4 hours
 
 	// Get OI, Funding Rate, DailyContext+VP/RV, Cross-Exchange Funding, and SpotPerp concurrently (bounded per symbol).
@@ -524,6 +524,30 @@ func getWithTimeframes(symbol, exchange string, timeframes []string, primaryTime
 }
 
 // calculateTimeframeSeries calculates series data for a single timeframe.
+// GetATR14 returns the 14-period ATR for symbol on the given timeframe, using
+// the same kline routing as the market snapshot builder. Used by the automatic
+// breakeven guard to compute an ATR-based trigger distance.
+func GetATR14(symbol, timeframe, exchange string) (float64, error) {
+	var klines []Kline
+	var err error
+	if IsXyzDexAsset(symbol) {
+		klines, err = getKlinesFromHyperliquid(symbol, timeframe, 200)
+	} else {
+		klines, err = getKlinesWithFallback(symbol, timeframe, normalizeMarketExchange(exchange), 200)
+	}
+	if err != nil {
+		return 0, err
+	}
+	if len(klines) < 15 {
+		return 0, fmt.Errorf("insufficient %s klines for ATR14: %d", timeframe, len(klines))
+	}
+	atr := calculateATR(klines, 14)
+	if atr <= 0 {
+		return 0, fmt.Errorf("ATR14 is zero for %s %s", symbol, timeframe)
+	}
+	return atr, nil
+}
+
 func calculateTimeframeSeries(klines []Kline, timeframe string, count int) *TimeframeSeriesData {
 	return calculateTimeframeSeriesAt(klines, timeframe, count, time.Now().UnixMilli())
 }
@@ -1807,7 +1831,7 @@ func BuildDataFromKlines(symbol string, primary []Kline, longer []Kline) (*Data,
 		CurrentRSI7:       calculateRSI(primary, 7),
 		PriceChange1h:     priceChangeFromSeries(primary, time.Hour),
 		PriceChange4h:     priceChangeFromSeries(primary, 4*time.Hour),
-		OpenInterest:  &OIData{},
+		OpenInterest:      &OIData{},
 		FundingRate:       0,
 		IntradaySeries:    calculateIntradaySeries(primary),
 		LongerTermContext: nil,

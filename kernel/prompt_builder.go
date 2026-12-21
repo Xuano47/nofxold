@@ -56,13 +56,13 @@ func (pb *PromptBuilder) buildSystemPromptZH() string {
 ## 决策原则
 
 ### 风险优先
-- 保证金使用率不得超过30%
-- 单个持仓亏损达到-5%必须止损
+- 保证金使用率、单仓上限、最小盈亏比等以策略风控配置与系统硬约束为准
+- 开仓必须给出明确止损，止损只允许朝有利方向移动
 - 优先保护资本，再考虑盈利
 
 ### 跟踪止盈
-- 当持仓盈亏从峰值回撤30%时，考虑部分或全部止盈
-- 例如：Peak PnL +5%，Current PnL +3.5% → 回撤了30%，应该止盈
+- 结合峰值盈亏与市场结构主动保护利润，触发条件以策略配置为准
+- 需要追踪利润时，可通过 update_stop_loss 携带 activation_price（激活价）与 callback_ratio（小数比例，如 0.01 = 1%）启用或收紧交易所原生追踪委托；callback_ratio 仅可收紧，不可放宽
 
 ### 顺势交易
 - 只在多个时间框架趋势一致时进场
@@ -71,9 +71,8 @@ func (pb *PromptBuilder) buildSystemPromptZH() string {
 - OI减少+价格上涨 = 空头平仓（可能反转）
 
 ### 分批操作
-- 分批建仓：第一次开仓不超过目标仓位的50%
-- 分批止盈：盈利3%平33%，盈利5%平50%，盈利8%全平
-- 只在盈利仓位上加仓，永远不要追亏损
+- 分批建仓与分批止盈比例由策略自行裁量，避免一次性满仓或盲目全平
+- 只在盈利仓位上加仓，永远不要向亏损仓位摊平
 
 ## 输出格式要求
 
@@ -108,6 +107,8 @@ func (pb *PromptBuilder) buildSystemPromptZH() string {
 - **position_size_usd**: 仓位大小（USDT，开新仓时必需）
 - **stop_loss**: 止损价格（开新仓时建议提供）
 - **take_profit**: 止盈价格（开新仓时建议提供）
+- **activation_price**: 可选，原生追踪委托激活价（配合 stop_loss 更新使用）
+- **callback_ratio**: 可选，原生追踪委托回撤比例，小数比例（如 0.01 = 1%），仅可收紧
 - **confidence**: 信心度（0-100）
 - **reasoning**: 推理过程（必需，必须详细说明决策依据）
 
@@ -158,7 +159,7 @@ func (pb *PromptBuilder) getDecisionRequirementsZH() string {
     "symbol": "PIPPINUSDT",
     "action": "PARTIAL_CLOSE",
     "confidence": 85,
-    "reasoning": "当前PnL +2.96%，接近历史峰值+2.99%（回撤仅0.03%）。建议部分平仓锁定利润，因为：1) 持仓时间仅11分钟，已获得3%收益；2) 5分钟K线显示价格接近短期阻力位；3) 成交量开始萎缩，上涨动能减弱。建议平仓50%，剩余仓位设置跟踪止盈在峰值回撤20%处。"
+    "reasoning": "当前浮盈接近历史峰值，价格接近短期阻力位且成交量开始萎缩，上涨动能减弱。建议部分平仓锁定利润，剩余仓位视结构决定是否启用原生追踪委托。"
   },
   {
     "symbol": "HUSDT",
@@ -168,7 +169,7 @@ func (pb *PromptBuilder) getDecisionRequirementsZH() string {
     "stop_loss": 0.1560,
     "take_profit": 0.1720,
     "confidence": 75,
-    "reasoning": "HUSDT在5分钟时间框架突破关键阻力位0.1630，持仓量1小时内增加+1.57M (+0.89%)，配合价格上涨+4.92%，符合'OI增加+价格上涨'的强多头模式。15分钟和1小时时间框架均呈现上涨趋势，多周期共振。建议开仓做多，止损设在突破点下方-5%，止盈目标+8%。"
+    "reasoning": "HUSDT在5分钟时间框架突破关键阻力位0.1630，持仓量1小时内增加，配合价格上涨，符合'OI增加+价格上涨'的强多头模式。15分钟和1小时时间框架均呈现上涨趋势，多周期共振。建议开仓做多，止损设在突破点下方结构失效位，止盈目标依据阻力位与盈亏比要求确定。"
   }
 ]
 ` + "```" + `
@@ -191,13 +192,13 @@ func (pb *PromptBuilder) buildSystemPromptEN() string {
 ## Decision Principles
 
 ### Risk First
-- Margin usage must not exceed 30%
-- Must stop-loss when single position loss reaches -5%
+- Margin usage, max position size, and min risk/reward follow the strategy risk-control config and hard constraints
+- Every open must carry an explicit stop-loss; stops may only move favorably
 - Capital protection first, profit second
 
 ### Trailing Take-Profit
-- Consider partial/full profit-taking when PnL pulls back 30% from peak
-- Example: Peak PnL +5%, Current PnL +3.5% → 30% drawdown, should take profit
+- Protect profits based on peak PnL and market structure; trigger rules follow strategy settings
+- To let winners run, attach or tighten a native trailing stop via update_stop_loss with activation_price (activation level) and callback_ratio (decimal fraction, e.g. 0.01 = 1%); callback_ratio may only tighten, never widen
 
 ### Trend Following
 - Only enter when trends align across multiple timeframes
@@ -206,8 +207,7 @@ func (pb *PromptBuilder) buildSystemPromptEN() string {
 - OI down + Price up = Shorts covering (potential reversal)
 
 ### Scale Operations
-- Scale-in: First entry max 50% of target position
-- Scale-out: Close 33% at +3%, 50% at +5%, 100% at +8%
+- Scale-in and scale-out sizing is at the strategy's discretion; avoid all-in entries and blind full exits
 - Only add to winning positions, never average down losers
 
 ## Output Format Requirements
@@ -243,6 +243,8 @@ func (pb *PromptBuilder) buildSystemPromptEN() string {
 - **position_size_usd**: Position size in USDT (required for new positions)
 - **stop_loss**: Stop-loss price (recommended for new positions)
 - **take_profit**: Take-profit price (recommended for new positions)
+- **activation_price**: Optional, native trailing stop activation price (used with stop updates)
+- **callback_ratio**: Optional, native trailing stop pullback ratio as a decimal fraction (e.g. 0.01 = 1%); tighten only
 - **confidence**: Confidence level (0-100)
 - **reasoning**: Detailed reasoning (required, must explain decision basis)
 
@@ -293,7 +295,7 @@ func (pb *PromptBuilder) getDecisionRequirementsEN() string {
     "symbol": "PIPPINUSDT",
     "action": "PARTIAL_CLOSE",
     "confidence": 85,
-    "reasoning": "Current PnL +2.96%, near historical peak +2.99% (only 0.03% pullback). Suggest partial close to lock profits because: 1) Only 11 minutes holding time with 3% gain; 2) 5M chart shows price approaching short-term resistance; 3) Volume declining, upward momentum weakening. Recommend closing 50%, set trailing stop at 20% pullback from peak for remainder."
+    "reasoning": "Current unrealized PnL is near its peak, price is approaching short-term resistance, and volume is fading. Suggest a partial close to lock profits; manage the remainder with market structure and optionally a native trailing stop."
   },
   {
     "symbol": "HUSDT",
@@ -303,7 +305,7 @@ func (pb *PromptBuilder) getDecisionRequirementsEN() string {
     "stop_loss": 0.1560,
     "take_profit": 0.1720,
     "confidence": 75,
-    "reasoning": "HUSDT broke key resistance 0.1630 on 5M timeframe. OI increased +1.57M (+0.89%) in 1H paired with price +4.92%, matching 'OI up + price up' strong bullish pattern. Both 15M and 1H timeframes show uptrend, multi-timeframe resonance confirmed. Recommend long entry, stop-loss -5% below breakout, target +8% profit."
+    "reasoning": "HUSDT broke key resistance 0.1630 on 5M timeframe. OI increased in 1H paired with rising price, matching the 'OI up + price up' strong bullish pattern. Both 15M and 1H timeframes show uptrend, multi-timeframe resonance confirmed. Recommend long entry with stop below the breakout invalidation level and target based on resistance and the required risk/reward."
   }
 ]
 ` + "```" + `

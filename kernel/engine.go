@@ -1,16 +1,16 @@
 package kernel
 
 import (
-	"encoding/json"
-	"fmt"
-	"io"
-	"math"
-	"net/http"
 	"bunnytrade/logger"
 	"bunnytrade/market"
 	"bunnytrade/mcp"
 	"bunnytrade/security"
 	"bunnytrade/store"
+	"encoding/json"
+	"fmt"
+	"io"
+	"math"
+	"net/http"
 	"os"
 	"regexp"
 	"strings"
@@ -122,24 +122,24 @@ type ClosedPositionInfo struct {
 
 // Context trading context (complete information passed to AI)
 type Context struct {
-	CurrentTime            string                             `json:"current_time"`
-	RuntimeMinutes         int                                `json:"runtime_minutes"`
-	CallCount              int                                `json:"call_count"`
-	Exchange               string                             `json:"exchange,omitempty"`
-	Account                AccountInfo                        `json:"account"`
-	Positions              []PositionInfo                     `json:"positions"`
-	RecentClosedPositions  []ClosedPositionInfo               `json:"recent_closed_positions,omitempty"`
-	CandidateCoins         []CandidateCoin                    `json:"candidate_coins"`
-	PromptVariant          string                             `json:"prompt_variant,omitempty"`
-	TradingStats           *TradingStats                      `json:"trading_stats,omitempty"`
-	RecentOrders           []RecentOrder                      `json:"recent_orders,omitempty"`
-	MarketDataMap          map[string]*market.Data            `json:"-"`
-	MultiTFMarket          map[string]map[string]*market.Data `json:"-"`
-	MacroETF               *market.MacroETFContext            `json:"-"`
-	TraditionalRisk        *market.TraditionalRiskContext     `json:"-"`
-	BTCETHLeverage         int                                `json:"-"`
-	AltcoinLeverage        int                                `json:"-"`
-	Timeframes             []string                           `json:"-"`
+	CurrentTime           string                             `json:"current_time"`
+	RuntimeMinutes        int                                `json:"runtime_minutes"`
+	CallCount             int                                `json:"call_count"`
+	Exchange              string                             `json:"exchange,omitempty"`
+	Account               AccountInfo                        `json:"account"`
+	Positions             []PositionInfo                     `json:"positions"`
+	RecentClosedPositions []ClosedPositionInfo               `json:"recent_closed_positions,omitempty"`
+	CandidateCoins        []CandidateCoin                    `json:"candidate_coins"`
+	PromptVariant         string                             `json:"prompt_variant,omitempty"`
+	TradingStats          *TradingStats                      `json:"trading_stats,omitempty"`
+	RecentOrders          []RecentOrder                      `json:"recent_orders,omitempty"`
+	MarketDataMap         map[string]*market.Data            `json:"-"`
+	MultiTFMarket         map[string]map[string]*market.Data `json:"-"`
+	MacroETF              *market.MacroETFContext            `json:"-"`
+	TraditionalRisk       *market.TraditionalRiskContext     `json:"-"`
+	BTCETHLeverage        int                                `json:"-"`
+	AltcoinLeverage       int                                `json:"-"`
+	Timeframes            []string                           `json:"-"`
 }
 
 // Decision AI trading decision
@@ -153,6 +153,10 @@ type Decision struct {
 	ClosePct        float64 `json:"close_pct,omitempty"` // Partial close fraction in (0, 1), e.g. 0.5 = 50%
 	StopLoss        float64 `json:"stop_loss,omitempty"`
 	TakeProfit      float64 `json:"take_profit,omitempty"`
+	// Optional native trailing stop parameters (used with update_stop_loss).
+	// CallbackRatio is a decimal fraction of price (0.01 = 1%).
+	ActivationPrice float64 `json:"activation_price,omitempty"`
+	CallbackRatio   float64 `json:"callback_ratio,omitempty"`
 
 	// Common parameters
 	Confidence int     `json:"confidence,omitempty"` // Confidence level (0-100)
@@ -814,6 +818,7 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	sb.WriteString("- `add_long` / `add_short`: add to an existing same-side position; requires `position_size_usd` (additional USD notional; merged total still respects Position Value Limit); optional `stop_loss` / `take_profit` (updates merged position protection; if omitted, existing protection is automatically re-anchored to the new total size); `status_note` recommended\n")
 	sb.WriteString("- `reduce_long` / `reduce_short`: partially close an existing position and optionally move `stop_loss` (e.g., to breakeven) and/or `take_profit` in the same decision; requires `close_pct` (`0.1`–`0.9`, e.g. `0.5` = close 50%; remaining notional must stay ≥ 10 USDT, otherwise use `close_long`/`close_short` for full exit); `status_note` recommended\n")
 	sb.WriteString("- `update_stop_loss`: move the protective stop (and optionally `take_profit` in the same decision) of an existing held position — long stops may only move UP, short stops only DOWN; always use absolute prices, never percentages. To change only `take_profit`, send `update_stop_loss` with the current `stop_loss` unchanged\n")
+	sb.WriteString("- `activation_price` / `callback_ratio` (optional on `update_stop_loss`): attach or tighten a native trailing stop on a profitable position; `callback_ratio` is a decimal fraction (e.g. `0.01` = 1%) and may only tighten (smaller), never widen; `activation_price` is the price at which the trailing stop activates. Exchanges without native trailing stops will reject this\n")
 	sb.WriteString("- `thesis` (required when opening): one sentence (≤60 chars) stating the specific entry driver — e.g. the pattern, level or catalyst you are trading. Do NOT repeat the stop-loss price here; that is already in `stop_loss`. Be concrete: avoid vague phrases like \"bullish sentiment\" or \"good setup\".\n")
 	sb.WriteString(fmt.Sprintf("- `status_note` (required on hold / update_stop_loss / add_* / reduce_*): concise note (≤150 chars) — summarize current PA progress and specify the key focus or invalidation trigger for the next cycle (%s)\n", statusNoteHint))
 	sb.WriteString("- **IMPORTANT**: All numeric values must be calculated numbers, NOT formulas/expressions (e.g., use `27.76` not `3000 * 0.01`)\n")
@@ -925,7 +930,6 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 		ctx.Account.MarginUsedPct,
 		ctx.Account.PositionCount))
 
-
 	// Position information (summary only)
 	if len(ctx.Positions) > 0 {
 		sb.WriteString("## Current Positions\n")
@@ -956,7 +960,7 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 				openedAgo = FormatDurationHuman(time.Duration(nowMs-pos.EntryTimeMs)*time.Millisecond) + " ago"
 			}
 			if pos.ExitTimeMs > 0 && pos.EntryTimeMs > 0 && pos.ExitTimeMs >= pos.EntryTimeMs {
-				heldDuration = FormatDurationHuman(time.Duration(pos.ExitTimeMs - pos.EntryTimeMs)*time.Millisecond)
+				heldDuration = FormatDurationHuman(time.Duration(pos.ExitTimeMs-pos.EntryTimeMs) * time.Millisecond)
 			}
 			if pos.ExitTimeMs > 0 {
 				closedDur := time.Duration(nowMs-pos.ExitTimeMs) * time.Millisecond

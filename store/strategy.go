@@ -21,8 +21,8 @@ type Strategy struct {
 	Name          string    `gorm:"not null" json:"name"`
 	Description   string    `gorm:"default:''" json:"description"`
 	IsDefault     bool      `gorm:"column:is_default;default:false" json:"is_default"`
-	IsPublic      bool      `gorm:"column:is_public;default:false;index" json:"is_public"`       // whether visible in strategy market
-	ConfigVisible bool      `gorm:"column:config_visible;default:true" json:"config_visible"`    // whether config details are visible
+	IsPublic      bool      `gorm:"column:is_public;default:false;index" json:"is_public"`    // whether visible in strategy market
+	ConfigVisible bool      `gorm:"column:config_visible;default:true" json:"config_visible"` // whether config details are visible
 	Config        string    `gorm:"not null;default:'{}'" json:"config"`
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
@@ -181,17 +181,17 @@ type IndicatorConfig struct {
 	// raw kline data (OHLCV) - always enabled, required for AI analysis
 	EnableRawKlines bool `json:"enable_raw_klines"`
 	// technical indicator switches
-	EnableEMA         bool `json:"enable_ema"`
-	EnableMACD        bool `json:"enable_macd"`
-	EnableRSI         bool `json:"enable_rsi"`
-	EnableATR         bool `json:"enable_atr"`
-	EnableBOLL        bool `json:"enable_boll"`         // Bollinger Bands
-	EnableVolume      bool `json:"enable_volume"`
-	EnableOI          bool `json:"enable_oi"`           // open interest
-	EnableFundingRate bool `json:"enable_funding_rate"` // funding rate
-	EnableOrderFlow   bool `json:"enable_order_flow"`   // order flow (bar delta)
-	EnableLiqMap      bool   `json:"enable_liq_map"`      // 24H liquidation map & macro/ETF context (ByKaranteli)
-	LiqMapAPIKey      string `json:"liq_map_api_key,omitempty"` // ByKaranteli API Key
+	EnableEMA          bool   `json:"enable_ema"`
+	EnableMACD         bool   `json:"enable_macd"`
+	EnableRSI          bool   `json:"enable_rsi"`
+	EnableATR          bool   `json:"enable_atr"`
+	EnableBOLL         bool   `json:"enable_boll"` // Bollinger Bands
+	EnableVolume       bool   `json:"enable_volume"`
+	EnableOI           bool   `json:"enable_oi"`                      // open interest
+	EnableFundingRate  bool   `json:"enable_funding_rate"`            // funding rate
+	EnableOrderFlow    bool   `json:"enable_order_flow"`              // order flow (bar delta)
+	EnableLiqMap       bool   `json:"enable_liq_map"`                 // 24H liquidation map & macro/ETF context (ByKaranteli)
+	LiqMapAPIKey       string `json:"liq_map_api_key,omitempty"`      // ByKaranteli API Key
 	EnableBTCBenchmark *bool  `json:"enable_btc_benchmark,omitempty"` // BTC market benchmark in prompt header (default true)
 	// EMA period configuration
 	EMAPeriods []int `json:"ema_periods,omitempty"` // default [20, 50]
@@ -255,13 +255,12 @@ func (k *KlineConfig) IsCompactMode() bool {
 	return k.GetStyle() == "compact"
 }
 
-
 // ExternalDataSource external data source configuration
 type ExternalDataSource struct {
-	Name        string            `json:"name"`         // data source name
-	Type        string            `json:"type"`         // type: "api" | "webhook"
-	URL         string            `json:"url"`          // API URL
-	Method      string            `json:"method"`       // HTTP method
+	Name        string            `json:"name"`   // data source name
+	Type        string            `json:"type"`   // type: "api" | "webhook"
+	URL         string            `json:"url"`    // API URL
+	Method      string            `json:"method"` // HTTP method
 	Headers     map[string]string `json:"headers,omitempty"`
 	DataPath    string            `json:"data_path,omitempty"`    // JSON data path
 	RefreshSecs int               `json:"refresh_secs,omitempty"` // refresh interval (seconds)
@@ -302,6 +301,47 @@ type RiskControlConfig struct {
 	EnableMinHold bool `json:"enable_min_hold"`
 	// Minimum hold duration in minutes (CODE ENFORCED, default: 15)
 	MinHoldMinutes int `json:"min_hold_minutes"`
+
+	// Automatic breakeven guard (CODE ENFORCED, new strategies default enabled)
+	EnableAutoBreakeven bool `json:"enable_auto_breakeven"`
+	// Trigger distance in units of initial risk R (0 disables this component)
+	BreakevenR float64 `json:"breakeven_r"`
+	// Trigger distance in units of ATR on BreakevenAtrTimeframe (0 disables this component)
+	BreakevenAtrMult float64 `json:"breakeven_atr_multiplier"`
+	// Timeframe used for ATR; must be one of SelectedTimeframes (falls back to the smallest selected)
+	BreakevenAtrTimeframe string `json:"breakeven_atr_timeframe"`
+}
+
+// ResolveBreakevenAtrTimeframe returns a valid ATR timeframe for the automatic
+// breakeven guard. When the configured timeframe is no longer among the
+// selected K-line timeframes it falls back to the smallest selected timeframe.
+func (rc *RiskControlConfig) ResolveBreakevenAtrTimeframe(selected []string) string {
+	if len(selected) == 0 {
+		if rc.BreakevenAtrTimeframe != "" {
+			return rc.BreakevenAtrTimeframe
+		}
+		return "5m"
+	}
+	order := map[string]int{
+		"1m": 1, "3m": 3, "5m": 5, "15m": 15, "30m": 30,
+		"1h": 60, "2h": 120, "4h": 240, "6h": 360, "12h": 720, "1d": 1440,
+	}
+	rank := func(tf string) int {
+		if r, ok := order[strings.ToLower(strings.TrimSpace(tf))]; ok {
+			return r
+		}
+		return 1 << 30
+	}
+	best := selected[0]
+	for _, tf := range selected {
+		if tf == rc.BreakevenAtrTimeframe {
+			return tf
+		}
+		if rank(tf) < rank(best) {
+			best = tf
+		}
+	}
+	return best
 }
 
 // GetEffectiveMinHoldMinutes gets effective minimum hold duration in minutes (0 if disabled)
@@ -402,23 +442,23 @@ func GetDefaultStrategyConfig(lang string) StrategyConfig {
 				EnableMultiTimeframe: true,
 				SelectedTimeframes:   []string{"5m", "15m", "1h", "4h"},
 			},
-			EnableRawKlines:   true, // Required - raw OHLCV data for AI analysis
-			EnableEMA:         false,
-			EnableMACD:        false,
-			EnableRSI:         false,
-			EnableATR:         false,
-			EnableBOLL:        false,
-			EnableVolume:      true,
-			EnableOI:          true,
-			EnableFundingRate: true,
-			EnableOrderFlow:   false,
-			EnableLiqMap:      false,
-			LiqMapAPIKey:      "",
+			EnableRawKlines:    true, // Required - raw OHLCV data for AI analysis
+			EnableEMA:          false,
+			EnableMACD:         false,
+			EnableRSI:          false,
+			EnableATR:          false,
+			EnableBOLL:         false,
+			EnableVolume:       true,
+			EnableOI:           true,
+			EnableFundingRate:  true,
+			EnableOrderFlow:    false,
+			EnableLiqMap:       false,
+			LiqMapAPIKey:       "",
 			EnableBTCBenchmark: func() *bool { b := true; return &b }(),
-			EMAPeriods:        []int{20, 50},
-			RSIPeriods:        []int{7, 14},
-			ATRPeriods:        []int{14},
-			BOLLPeriods:       []int{20},
+			EMAPeriods:         []int{20, 50},
+			RSIPeriods:         []int{7, 14},
+			ATRPeriods:         []int{14},
+			BOLLPeriods:        []int{20},
 		},
 		RiskControl: RiskControlConfig{
 			MaxPositions:                 3,   // Max 3 coins simultaneously (CODE ENFORCED)
@@ -436,6 +476,10 @@ func GetDefaultStrategyConfig(lang string) StrategyConfig {
 			ReentryCooldownMinutes:       15,
 			EnableMinHold:                false,
 			MinHoldMinutes:               15,
+			EnableAutoBreakeven:          true,
+			BreakevenR:                   0.8,
+			BreakevenAtrMult:             1.5,
+			BreakevenAtrTimeframe:        "5m",
 		},
 	}
 
@@ -578,6 +622,9 @@ func (s *Strategy) ParseConfig() (*StrategyConfig, error) {
 	}
 	if config.SystemPrompt == "" {
 		config.SystemPrompt = config.GetEffectiveSystemPrompt()
+	}
+	if config.RiskControl.EnableAutoBreakeven {
+		config.RiskControl.BreakevenAtrTimeframe = config.RiskControl.ResolveBreakevenAtrTimeframe(config.Indicators.Klines.SelectedTimeframes)
 	}
 	return &config, nil
 }

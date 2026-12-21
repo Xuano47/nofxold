@@ -1,18 +1,26 @@
 package gate
 
 import (
+	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha512"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"io"
 	"math"
+	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/antihax/optional"
-	"github.com/gateio/gateapi-go/v6"
 	"bunnytrade/logger"
 	"bunnytrade/trader/types"
+	"github.com/antihax/optional"
+	"github.com/gateio/gateapi-go/v6"
 )
 
 // GateTrader implements types.Trader interface for Gate.io Futures
@@ -663,6 +671,289 @@ func (t *GateTrader) SetStopLoss(symbol string, positionSide string, quantity, s
 	}
 
 	logger.Infof("  [Gate] Stop loss set: %s @ %s", symbol, priceStr)
+	return nil
+}
+
+// SetStopLossClosePosition places a close-position style stop (Close=true, Size=0,
+// AutoSize=close_long/close_short) bound to the whole position.
+func (t *GateTrader) SetStopLossClosePosition(symbol string, positionSide string, stopPrice float64) error {
+	contractName := t.convertSymbol(symbol)
+	contract, err := t.getContract(contractName)
+	if err != nil {
+		return err
+	}
+	isShort := strings.EqualFold(positionSide, "SHORT")
+	rule := int32(2)
+	autoSize := "close_long"
+	if isShort {
+		rule = 1
+		autoSize = "close_short"
+	}
+	trigger := gateapi.FuturesPriceTriggeredOrder{
+		Initial: gateapi.FuturesInitialOrder{
+			Contract:   contractName,
+			Size:       0,
+			Price:      "0",
+			Tif:        "ioc",
+			Close:      true,
+			AutoSize:   autoSize,
+			ReduceOnly: true,
+		},
+		Trigger: gateapi.FuturesPriceTrigger{
+			StrategyType: 0,
+			PriceType:    0, // Latest price
+			Price:        formatGatePrice(contract, stopPrice),
+			Rule:         rule,
+		},
+	}
+	if _, _, err := t.client.FuturesApi.CreatePriceTriggeredOrder(t.ctx, "usdt", trigger); err != nil {
+		return fmt.Errorf("failed to set close-position stop loss: %w", err)
+	}
+	logger.Infof("  [Gate] Close-position stop loss set: %s @ %s", contractName, formatGatePrice(contract, stopPrice))
+	return nil
+}
+
+// SupportsTrailingStop reports Gate's native trail order API support.
+func (t *GateTrader) SupportsTrailingStop() bool { return true }
+
+// gateRawRequest performs a signed Gate API v4 request.
+func (t *GateTrader) gateRawRequest(method, path string, query url.Values, body interface{}) ([]byte, error) {
+	base := strings.TrimRight(t.client.GetConfig().BasePath, "/")
+	rawQuery := ""
+	if query != nil {
+		rawQuery = query.Encode()
+	}
+	fullURL := base + path
+	if rawQuery != "" {
+		fullURL += "?" + rawQuery
+	}
+	parsed, err := url.Parse(fullURL)
+	if err != nil {
+		return nil, err
+	}
+	var payload []byte
+	if body != nil {
+		payload, err = json.Marshal(body)
+		if err != nil {
+			return nil, err
+		}
+	}
+	hashed := sha512.Sum512(payload)
+	hashedPayload := hex.EncodeToString(hashed[:])
+	timestamp := strconv.FormatInt(time.Now().Unix(), 10)
+	unescapedQuery, err := url.QueryUnescape(parsed.RawQuery)
+	if err != nil {
+		return nil, err
+	}
+	msg := fmt.Sprintf("%s\n%s\n%s\n%s\n%s", method, parsed.Path, unescapedQuery, hashedPayload, timestamp)
+	mac := hmac.New(sha512.New, []byte(t.secretKey))
+	mac.Write([]byte(msg))
+	sign := hex.EncodeToString(mac.Sum(nil))
+
+	httpReq, err := http.NewRequest(method, fullURL, bytes.NewReader(payload))
+	if err != nil {
+		return nil, err
+	}
+	if body != nil {
+		httpReq.Header.Set("Content-Type", "application/json")
+	}
+	httpReq.Header.Set("KEY", t.apiKey)
+	httpReq.Header.Set("SIGN", sign)
+	httpReq.Header.Set("Timestamp", timestamp)
+	resp, err := http.DefaultClient.Do(httpReq)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode >= 400 {
+		return nil, fmt.Errorf("gate raw %s %s failed (%d): %s", method, path, resp.StatusCode, string(data))
+	}
+	return data, nil
+}
+
+type gateTrailOrder struct {
+	ID              json.Number `json:"id"`
+	Contract        string      `json:"contract"`
+	Amount          string      `json:"amount"`
+	IsGte           bool        `json:"is_gte"`
+	ActivationPrice string      `json:"activation_price"`
+	PriceOffset     string      `json:"price_offset"`
+	Status          string      `json:"status"`
+	SideLabel       string      `json:"side_label"`
+	PositionSide    string      `json:"position_side_output"`
+	Text            string      `json:"text"`
+}
+
+func (o gateTrailOrder) isShortClose() bool {
+	if o.Amount != "" {
+		if amt, err := strconv.ParseFloat(o.Amount, 64); err == nil && amt != 0 {
+			return amt > 0 // closing a short buys (positive amount)
+		}
+	}
+	label := strings.ToLower(o.SideLabel + " " + o.PositionSide)
+	return strings.Contains(label, "short")
+}
+
+// parseGatePriceOffset converts Gate's "0.1%" or "0.1" representation into a decimal fraction.
+func parseGatePriceOffset(s string) float64 {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return 0
+	}
+	mult := 1.0
+	if strings.HasSuffix(s, "%") {
+		s = strings.TrimSuffix(s, "%")
+		mult = 0.01
+	}
+	v, err := strconv.ParseFloat(s, 64)
+	if err != nil {
+		return 0
+	}
+	return v * mult
+}
+
+// GetTrailingStop returns the active trail order for the position side.
+func (t *GateTrader) GetTrailingStop(symbol string, positionSide string) (*types.TrailingStopOrder, error) {
+	contractName := t.convertSymbol(symbol)
+	body, err := t.gateRawRequest(http.MethodGet, "/futures/usdt/autoorder/v1/trail/list", url.Values{
+		"contract":    {contractName},
+		"is_finished": {"false"},
+	}, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query trailing stop: %w", err)
+	}
+	var resp struct {
+		Data struct {
+			Orders []gateTrailOrder `json:"orders"`
+		} `json:"data"`
+		Orders []gateTrailOrder `json:"orders"`
+	}
+	if err := json.Unmarshal(body, &resp); err != nil {
+		return nil, fmt.Errorf("failed to parse trailing stop response: %w", err)
+	}
+	orders := resp.Data.Orders
+	if len(orders) == 0 {
+		orders = resp.Orders
+	}
+	wantShort := strings.EqualFold(positionSide, "SHORT")
+	for _, o := range orders {
+		if o.Status != "" && !strings.EqualFold(o.Status, "open") {
+			continue
+		}
+		if o.isShortClose() != wantShort {
+			continue
+		}
+		activation, _ := strconv.ParseFloat(o.ActivationPrice, 64)
+		amount, _ := strconv.ParseFloat(o.Amount, 64)
+		qty := math.Abs(amount)
+		if contract, cerr := t.getContract(contractName); cerr == nil && contract != nil {
+			if qm, qerr := strconv.ParseFloat(contract.QuantoMultiplier, 64); qerr == nil && qm > 0 {
+				qty = math.Abs(amount) * qm
+			}
+		}
+		return &types.TrailingStopOrder{
+			OrderID:         o.ID.String(),
+			Symbol:          symbol,
+			PositionSide:    strings.ToUpper(positionSide),
+			ActivationPrice: activation,
+			CallbackRatio:   parseGatePriceOffset(o.PriceOffset),
+			Quantity:        qty,
+			Status:          o.Status,
+		}, nil
+	}
+	return nil, nil
+}
+
+// SetTrailingStop places a native Gate trail order.
+func (t *GateTrader) SetTrailingStop(symbol string, positionSide string, quantity, activationPrice, callbackRatio float64) error {
+	if callbackRatio <= 0 {
+		return fmt.Errorf("trailing stop callback ratio must be positive")
+	}
+	contractName := t.convertSymbol(symbol)
+	contract, err := t.getContract(contractName)
+	if err != nil {
+		return err
+	}
+	qm, _ := strconv.ParseFloat(contract.QuantoMultiplier, 64)
+	if qm <= 0 {
+		qm = 1
+	}
+	size := int64(math.Round(quantity / qm))
+	if size <= 0 {
+		return fmt.Errorf("invalid trailing stop quantity %.8f", quantity)
+	}
+	isShort := strings.EqualFold(positionSide, "SHORT")
+	amount := size
+	if !isShort {
+		amount = -size
+	}
+	reqBody := map[string]interface{}{
+		"contract":         contractName,
+		"amount":           strconv.FormatInt(amount, 10),
+		"activation_price": formatGatePrice(contract, activationPrice),
+		"is_gte":           !isShort,
+		"price_type":       1, // latest price
+		"price_offset":     fmt.Sprintf("%.4f%%", callbackRatio*100),
+		"reduce_only":      true,
+	}
+	if _, err := t.gateRawRequest(http.MethodPost, "/futures/usdt/autoorder/v1/trail/create", nil, reqBody); err != nil {
+		return fmt.Errorf("failed to set trailing stop: %w", err)
+	}
+	logger.Infof("  [Gate] Trailing stop set: %s activation=%.4f callback=%.2f%%", contractName, activationPrice, callbackRatio*100)
+	return nil
+}
+
+// UpdateTrailingStop updates the active trail order with tighter parameters.
+func (t *GateTrader) UpdateTrailingStop(symbol string, positionSide string, activationPrice, callbackRatio float64) error {
+	if callbackRatio <= 0 {
+		return fmt.Errorf("trailing stop callback ratio must be positive")
+	}
+	existing, err := t.GetTrailingStop(symbol, positionSide)
+	if err != nil {
+		return err
+	}
+	if existing == nil {
+		return fmt.Errorf("no active trailing stop found to update for %s %s", symbol, positionSide)
+	}
+	if activationPrice <= 0 {
+		activationPrice = existing.ActivationPrice
+	}
+	contractName := t.convertSymbol(symbol)
+	contract, err := t.getContract(contractName)
+	if err != nil {
+		return err
+	}
+	reqBody := map[string]interface{}{
+		"id":               json.Number(existing.OrderID),
+		"activation_price": formatGatePrice(contract, activationPrice),
+		"price_type":       1,
+		"price_offset":     fmt.Sprintf("%.4f%%", callbackRatio*100),
+	}
+	if _, err := t.gateRawRequest(http.MethodPost, "/futures/usdt/autoorder/v1/trail/update", nil, reqBody); err != nil {
+		return fmt.Errorf("failed to update trailing stop: %w", err)
+	}
+	return nil
+}
+
+// CancelTrailingStop stops the active trail order for the position side.
+func (t *GateTrader) CancelTrailingStop(symbol string, positionSide string) error {
+	existing, err := t.GetTrailingStop(symbol, positionSide)
+	if err != nil {
+		return err
+	}
+	if existing == nil {
+		return nil
+	}
+	reqBody := map[string]interface{}{
+		"id": json.Number(existing.OrderID),
+	}
+	if _, err := t.gateRawRequest(http.MethodPost, "/futures/usdt/autoorder/v1/trail/stop", nil, reqBody); err != nil {
+		return fmt.Errorf("failed to cancel trailing stop: %w", err)
+	}
 	return nil
 }
 

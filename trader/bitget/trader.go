@@ -1,6 +1,8 @@
 package bitget
 
 import (
+	"bunnytrade/logger"
+	"bunnytrade/trader/types"
 	"bytes"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -10,30 +12,28 @@ import (
 	"io"
 	"math"
 	"net/http"
-	"bunnytrade/logger"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
-	"bunnytrade/trader/types"
 )
 
 // Bitget API endpoints (V2)
 const (
-	bitgetBaseURL         = "https://api.bitget.com"
-	bitgetAccountPath     = "/api/v2/mix/account/accounts"
-	bitgetPositionPath    = "/api/v2/mix/position/all-position"
-	bitgetOrderPath       = "/api/v2/mix/order/place-order"
-	bitgetPlaceTPSLPath   = "/api/v2/mix/order/place-tpsl-order"
-	bitgetPlanPendingPath = "/api/v2/mix/order/orders-plan-pending"
-	bitgetCancelPlanPath  = "/api/v2/mix/order/cancel-plan-order"
-	bitgetLeveragePath    = "/api/v2/mix/account/set-leverage"
-	bitgetTickerPath      = "/api/v2/mix/market/ticker"
-	bitgetContractsPath   = "/api/v2/mix/market/contracts"
-	bitgetCancelOrderPath = "/api/v2/mix/order/cancel-order"
-	bitgetPendingPath     = "/api/v2/mix/order/orders-pending"
-	bitgetHistoryPath     = "/api/v2/mix/order/orders-history"
-	bitgetMarginModePath  = "/api/v2/mix/account/set-margin-mode"
+	bitgetBaseURL          = "https://api.bitget.com"
+	bitgetAccountPath      = "/api/v2/mix/account/accounts"
+	bitgetPositionPath     = "/api/v2/mix/position/all-position"
+	bitgetOrderPath        = "/api/v2/mix/order/place-order"
+	bitgetPlaceTPSLPath    = "/api/v2/mix/order/place-tpsl-order"
+	bitgetPlanPendingPath  = "/api/v2/mix/order/orders-plan-pending"
+	bitgetCancelPlanPath   = "/api/v2/mix/order/cancel-plan-order"
+	bitgetLeveragePath     = "/api/v2/mix/account/set-leverage"
+	bitgetTickerPath       = "/api/v2/mix/market/ticker"
+	bitgetContractsPath    = "/api/v2/mix/market/contracts"
+	bitgetCancelOrderPath  = "/api/v2/mix/order/cancel-order"
+	bitgetPendingPath      = "/api/v2/mix/order/orders-pending"
+	bitgetHistoryPath      = "/api/v2/mix/order/orders-history"
+	bitgetMarginModePath   = "/api/v2/mix/account/set-margin-mode"
 	bitgetPositionModePath = "/api/v2/mix/account/set-position-mode"
 )
 
@@ -126,10 +126,10 @@ func (t *BitgetTrader) setMarginModeCache(symbol, mode string) {
 
 // BitgetResponse Bitget API response
 type BitgetResponse struct {
-	Code    string          `json:"code"`
-	Msg     string          `json:"msg"`
-	Data    json.RawMessage `json:"data"`
-	RequestTime int64       `json:"requestTime"`
+	Code        string          `json:"code"`
+	Msg         string          `json:"msg"`
+	Data        json.RawMessage `json:"data"`
+	RequestTime int64           `json:"requestTime"`
 }
 
 // NewBitgetTrader creates a Bitget trader
@@ -290,11 +290,11 @@ func (t *BitgetTrader) GetBalance() (map[string]interface{}, error) {
 	}
 
 	var accounts []struct {
-		MarginCoin      string `json:"marginCoin"`
-		Available       string `json:"available"`       // Available balance
-		AccountEquity   string `json:"accountEquity"`   // Total equity
-		UsdtEquity      string `json:"usdtEquity"`      // USDT equity
-		UnrealizedPL    string `json:"unrealizedPL"`    // Unrealized P&L
+		MarginCoin    string `json:"marginCoin"`
+		Available     string `json:"available"`     // Available balance
+		AccountEquity string `json:"accountEquity"` // Total equity
+		UsdtEquity    string `json:"usdtEquity"`    // USDT equity
+		UnrealizedPL  string `json:"unrealizedPL"`  // Unrealized P&L
 	}
 
 	if err := json.Unmarshal(data, &accounts); err != nil {
@@ -944,6 +944,225 @@ func (t *BitgetTrader) SetTakeProfit(symbol string, positionSide string, quantit
 	return nil
 }
 
+// SetStopLossClosePosition delegates to SetStopLoss: Bitget pos_loss plan orders
+// always close the whole position regardless of quantity.
+func (t *BitgetTrader) SetStopLossClosePosition(symbol string, positionSide string, stopPrice float64) error {
+	return t.SetStopLoss(symbol, positionSide, 0, stopPrice)
+}
+
+// SupportsTrailingStop reports Bitget native moving_plan support.
+func (t *BitgetTrader) SupportsTrailingStop() bool { return true }
+
+func (t *BitgetTrader) closePositionQty(symbol, positionSide string) (float64, error) {
+	positions, err := t.GetPositions()
+	if err != nil {
+		return 0, err
+	}
+	wantSide := strings.ToLower(positionSide)
+	contractSymbol := t.convertSymbol(symbol)
+	for _, p := range positions {
+		sym, _ := p["symbol"].(string)
+		side, _ := p["side"].(string)
+		if !strings.EqualFold(sym, contractSymbol) || !strings.EqualFold(side, wantSide) {
+			continue
+		}
+		if amt, ok := p["positionAmt"].(float64); ok && math.Abs(amt) > 0 {
+			return math.Abs(amt), nil
+		}
+	}
+	return 0, fmt.Errorf("no open position for %s %s", symbol, positionSide)
+}
+
+// SetTrailingStop places a Bitget moving_plan trailing stop.
+// callbackRatio is a decimal fraction (0.01 = 1%); Bitget's rangeRate expects a percent number.
+func (t *BitgetTrader) SetTrailingStop(symbol string, positionSide string, quantity, activationPrice, callbackRatio float64) error {
+	if callbackRatio <= 0 {
+		return fmt.Errorf("trailing stop callback ratio must be positive")
+	}
+	if activationPrice <= 0 {
+		return fmt.Errorf("trailing stop activation price must be positive")
+	}
+	if quantity <= 0 {
+		var err error
+		quantity, err = t.closePositionQty(symbol, positionSide)
+		if err != nil {
+			return err
+		}
+	}
+	sizeStr, err := t.FormatQuantity(symbol, quantity)
+	if err != nil {
+		return err
+	}
+	contractSymbol := t.convertSymbol(symbol)
+	priceStr := t.formatPrice(symbol, activationPrice)
+	hedgeMode := t.getHedgeMode()
+	rangeRate := strconv.FormatFloat(callbackRatio*100, 'f', 4, 64)
+
+	buildBody := func(holdSide string) map[string]interface{} {
+		return map[string]interface{}{
+			"planType":     "moving_plan",
+			"symbol":       contractSymbol,
+			"productType":  "USDT-FUTURES",
+			"marginCoin":   "USDT",
+			"triggerPrice": priceStr,
+			"triggerType":  "fill_price",
+			"holdSide":     holdSide,
+			"size":         sizeStr,
+			"rangeRate":    rangeRate,
+			"clientOid":    genBitgetClientOid(),
+		}
+	}
+
+	holdSide := bitgetTPSLHoldSide(positionSide, hedgeMode)
+	_, err = t.doRequest("POST", bitgetPlaceTPSLPath, buildBody(holdSide))
+	if err != nil && isBitgetHoldSideError(err) {
+		altHedge := !hedgeMode
+		altHoldSide := bitgetTPSLHoldSide(positionSide, altHedge)
+		if _, retryErr := t.doRequest("POST", bitgetPlaceTPSLPath, buildBody(altHoldSide)); retryErr == nil {
+			t.setHedgeMode(altHedge)
+			logger.Infof("  ✓ [Bitget] Auto-detected hedgeMode=%v for moving_plan holdSide=%s (%s)", altHedge, altHoldSide, contractSymbol)
+			return nil
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("failed to set trailing stop: %w", err)
+	}
+	logger.Infof("  ✓ [Bitget] Trailing stop set: %s activation=%s callback=%.2f%%", contractSymbol, priceStr, callbackRatio*100)
+	return nil
+}
+
+// GetTrailingStop returns the active moving_plan order for the side.
+func (t *BitgetTrader) GetTrailingStop(symbol string, positionSide string) (*types.TrailingStopOrder, error) {
+	params := map[string]interface{}{
+		"productType": "USDT-FUTURES",
+		"planType":    "moving_plan",
+		"symbol":      t.convertSymbol(symbol),
+	}
+	data, err := t.doRequest("GET", bitgetPlanPendingPath, params)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query trailing stop: %w", err)
+	}
+	var resp struct {
+		EntrustedList []struct {
+			OrderId      string `json:"orderId"`
+			Symbol       string `json:"symbol"`
+			HoldSide     string `json:"holdSide"`
+			PosSide      string `json:"posSide"`
+			PlanType     string `json:"planType"`
+			TriggerPrice string `json:"triggerPrice"`
+			RangeRate    string `json:"rangeRate"`
+			Size         string `json:"size"`
+			PlanStatus   string `json:"planStatus"`
+		} `json:"entrustedList"`
+	}
+	if err := json.Unmarshal(data, &resp); err != nil {
+		return nil, fmt.Errorf("failed to parse trailing stop response: %w", err)
+	}
+	want := strings.ToUpper(positionSide)
+	hedgeMode := t.getHedgeMode()
+	for _, o := range resp.EntrustedList {
+		if o.PlanType != "" && o.PlanType != "moving_plan" {
+			continue
+		}
+		orderSide := normalizeBitgetPositionSide(o.HoldSide, o.PosSide, hedgeMode)
+		if want != "" && want != "BOTH" && orderSide != want {
+			continue
+		}
+		activation, _ := strconv.ParseFloat(o.TriggerPrice, 64)
+		ratePct, _ := strconv.ParseFloat(o.RangeRate, 64)
+		qty, _ := strconv.ParseFloat(o.Size, 64)
+		return &types.TrailingStopOrder{
+			OrderID:         o.OrderId,
+			Symbol:          symbol,
+			PositionSide:    orderSide,
+			ActivationPrice: activation,
+			CallbackRatio:   ratePct / 100.0,
+			Quantity:        qty,
+			Status:          o.PlanStatus,
+		}, nil
+	}
+	return nil, nil
+}
+
+// CancelTrailingStop cancels active moving_plan orders for the side.
+func (t *BitgetTrader) CancelTrailingStop(symbol string, positionSide string) error {
+	symbol = t.convertSymbol(symbol)
+	params := map[string]interface{}{
+		"symbol":      symbol,
+		"productType": "USDT-FUTURES",
+		"planType":    "moving_plan",
+	}
+	data, err := t.doRequest("GET", bitgetPlanPendingPath, params)
+	if err != nil {
+		return err
+	}
+	var orders struct {
+		EntrustedList []struct {
+			OrderId  string `json:"orderId"`
+			HoldSide string `json:"holdSide"`
+			PosSide  string `json:"posSide"`
+			PlanType string `json:"planType"`
+		} `json:"entrustedList"`
+	}
+	if err := json.Unmarshal(data, &orders); err != nil {
+		return err
+	}
+	want := strings.ToUpper(positionSide)
+	hedgeMode := t.getHedgeMode()
+	var firstErr error
+	for _, order := range orders.EntrustedList {
+		if order.PlanType != "" && order.PlanType != "moving_plan" {
+			continue
+		}
+		orderSide := normalizeBitgetPositionSide(order.HoldSide, order.PosSide, hedgeMode)
+		if want != "" && want != "BOTH" && orderSide != want {
+			continue
+		}
+		body := map[string]interface{}{
+			"symbol":      symbol,
+			"productType": "USDT-FUTURES",
+			"marginCoin":  "USDT",
+			"planType":    "moving_plan",
+			"orderIdList": []map[string]string{{"orderId": order.OrderId}},
+		}
+		if _, cancelErr := t.doRequest("POST", bitgetCancelPlanPath, body); cancelErr != nil && firstErr == nil {
+			firstErr = cancelErr
+		}
+	}
+	return firstErr
+}
+
+// UpdateTrailingStop replaces the active moving_plan with a tighter one.
+func (t *BitgetTrader) UpdateTrailingStop(symbol string, positionSide string, activationPrice, callbackRatio float64) error {
+	existing, err := t.GetTrailingStop(symbol, positionSide)
+	if err != nil {
+		return err
+	}
+	if existing == nil {
+		return fmt.Errorf("no active trailing stop found to update for %s %s", symbol, positionSide)
+	}
+	if activationPrice <= 0 {
+		activationPrice = existing.ActivationPrice
+	}
+	qty := existing.Quantity
+	if qty <= 0 {
+		qty, err = t.closePositionQty(symbol, positionSide)
+		if err != nil {
+			return err
+		}
+	}
+	if err := t.CancelTrailingStop(symbol, positionSide); err != nil {
+		return fmt.Errorf("failed to replace trailing stop (cancel failed): %w", err)
+	}
+	if err := t.SetTrailingStop(symbol, positionSide, qty, activationPrice, callbackRatio); err != nil {
+		if rerr := t.SetTrailingStop(symbol, positionSide, qty, existing.ActivationPrice, existing.CallbackRatio); rerr != nil {
+			logger.Errorf("  🚨 Failed to restore previous Bitget trailing stop for %s: %v", symbol, rerr)
+		}
+		return fmt.Errorf("failed to replace trailing stop: %w", err)
+	}
+	return nil
+}
+
 // CancelStopLossOrders cancels stop loss orders
 func (t *BitgetTrader) CancelStopLossOrders(symbol string) error {
 	return t.cancelPlanOrders(symbol, "loss")
@@ -1111,15 +1330,15 @@ func (t *BitgetTrader) GetOrderStatus(symbol string, orderID string) (map[string
 	}
 
 	var order struct {
-		OrderId      string `json:"orderId"`
-		State        string `json:"state"`        // filled, canceled, partially_filled, new
-		PriceAvg     string `json:"priceAvg"`     // Average fill price
-		BaseVolume   string `json:"baseVolume"`   // Filled quantity
-		Fee          string `json:"fee"`          // Fee
-		Side         string `json:"side"`
-		OrderType    string `json:"orderType"`
-		CTime        string `json:"cTime"`
-		UTime        string `json:"uTime"`
+		OrderId    string `json:"orderId"`
+		State      string `json:"state"`      // filled, canceled, partially_filled, new
+		PriceAvg   string `json:"priceAvg"`   // Average fill price
+		BaseVolume string `json:"baseVolume"` // Filled quantity
+		Fee        string `json:"fee"`        // Fee
+		Side       string `json:"side"`
+		OrderType  string `json:"orderType"`
+		CTime      string `json:"cTime"`
+		UTime      string `json:"uTime"`
 	}
 
 	if err := json.Unmarshal(data, &order); err != nil {
@@ -1181,16 +1400,16 @@ func (t *BitgetTrader) GetClosedPnL(startTime time.Time, limit int) ([]types.Clo
 
 	var resp struct {
 		List []struct {
-			Symbol       string `json:"symbol"`
-			HoldSide     string `json:"holdSide"`
-			OpenPriceAvg string `json:"openPriceAvg"`
-			ClosePriceAvg string `json:"closePriceAvg"`
-			CloseVol     string `json:"closeVol"`
+			Symbol          string `json:"symbol"`
+			HoldSide        string `json:"holdSide"`
+			OpenPriceAvg    string `json:"openPriceAvg"`
+			ClosePriceAvg   string `json:"closePriceAvg"`
+			CloseVol        string `json:"closeVol"`
 			AchievedProfits string `json:"achievedProfits"`
-			TotalFee     string `json:"totalFee"`
-			Leverage     string `json:"leverage"`
-			CTime        string `json:"cTime"`
-			UTime        string `json:"uTime"`
+			TotalFee        string `json:"totalFee"`
+			Leverage        string `json:"leverage"`
+			CTime           string `json:"cTime"`
+			UTime           string `json:"uTime"`
 		} `json:"list"`
 	}
 
@@ -1268,15 +1487,15 @@ func (t *BitgetTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 	if err == nil && data != nil {
 		var orders struct {
 			EntrustedList []struct {
-				OrderId      string `json:"orderId"`
-				Symbol       string `json:"symbol"`
-				Side         string `json:"side"`         // buy/sell
-				TradeSide    string `json:"tradeSide"`    // open/close
-				PosSide      string `json:"posSide"`      // long/short
-				OrderType    string `json:"orderType"`    // limit/market
-				Price        string `json:"price"`
-				Size         string `json:"size"`
-				State        string `json:"state"`
+				OrderId   string `json:"orderId"`
+				Symbol    string `json:"symbol"`
+				Side      string `json:"side"`      // buy/sell
+				TradeSide string `json:"tradeSide"` // open/close
+				PosSide   string `json:"posSide"`   // long/short
+				OrderType string `json:"orderType"` // limit/market
+				Price     string `json:"price"`
+				Size      string `json:"size"`
+				State     string `json:"state"`
 			} `json:"entrustedList"`
 		}
 		if err := json.Unmarshal(data, &orders); err == nil {

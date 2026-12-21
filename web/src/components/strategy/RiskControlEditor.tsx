@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Shield, AlertTriangle, Clock } from 'lucide-react'
 import { pickLang } from '../../i18n/translations'
 import type { RiskControlConfig } from '../../types'
@@ -7,6 +8,12 @@ interface RiskControlEditorProps {
   onChange: (config: RiskControlConfig) => void
   disabled?: boolean
   language: string
+  selectedTimeframes?: string[]
+}
+
+const TIMEFRAME_ORDER: Record<string, number> = {
+  '1m': 1, '3m': 3, '5m': 5, '15m': 15, '30m': 30,
+  '1h': 60, '2h': 120, '4h': 240, '6h': 360, '12h': 720, '1d': 1440,
 }
 
 export function RiskControlEditor({
@@ -14,6 +21,7 @@ export function RiskControlEditor({
   onChange,
   disabled,
   language,
+  selectedTimeframes,
 }: RiskControlEditorProps) {
   const t = (key: string) => {
     const translations: Record<string, { zh: string; en: string; ja: string; ko: string }> = {
@@ -134,6 +142,55 @@ export function RiskControlEditor({
         ja: '決済可能になるまでの強制保有分数（既定: 15分）',
         ko: '청산 전까지 강제로 유지해야 하는 보유 분 수 (기본: 15분)',
       },
+      autoBreakeven: { zh: '自动推保本', en: 'Auto Breakeven', ja: '自動建値移動', ko: '자동 본전 이동' },
+      enableAutoBreakeven: {
+        zh: '启用自动推保本（代码强制）',
+        en: 'Enable Auto Breakeven (CODE ENFORCED)',
+        ja: '自動建値移動を有効化（コード強制）',
+        ko: '자동 본전 이동 활성화 (코드 강제)',
+      },
+      enableAutoBreakevenDesc: {
+        zh: '价格达到触发距离后，后台自动把硬止损推到保本价（入场价 ± 0.15%）；推完后交权给 AI',
+        en: 'When price reaches the trigger distance, the backend moves the hard stop to breakeven (entry ± 0.15%), then hands control back to the AI',
+        ja: '価格がトリガー距離に達すると、バックエンドがハードストップを建値（エントリー ± 0.15%）へ自動移動します',
+        ko: '가격이 트리거 거리에 도달하면 백엔드가 하드 스탑을 본전(진입가 ± 0.15%)으로 자동 이동합니다',
+      },
+      breakevenR: {
+        zh: 'R 倍数触发',
+        en: 'R Multiplier Trigger',
+        ja: 'R 倍率トリガー',
+        ko: 'R 배수 트리거',
+      },
+      breakevenRDesc: {
+        zh: '触发距离 = R × 初始风险(0 表示不启用)',
+        en: 'Trigger distance = R × initial risk (0 disables)',
+        ja: 'トリガー距離 = R × 初期リスク（0 で無効）',
+        ko: '트리거 거리 = R × 초기 리스크 (0이면 비활성)',
+      },
+      breakevenAtrMult: {
+        zh: 'ATR 倍数触发',
+        en: 'ATR Multiplier Trigger',
+        ja: 'ATR 倍率トリガー',
+        ko: 'ATR 배수 트리거',
+      },
+      breakevenAtrMultDesc: {
+        zh: '触发距离 = ATR × 倍数(0 表示不启用)',
+        en: 'Trigger distance = ATR × multiplier (0 disables)',
+        ja: 'トリガー距離 = ATR × 倍率（0 で無効）',
+        ko: '트리거 거리 = ATR × 배수 (0이면 비활성)',
+      },
+      breakevenAtrTimeframe: {
+        zh: 'ATR 参考周期',
+        en: 'ATR Timeframe',
+        ja: 'ATR 参照時間足',
+        ko: 'ATR 기준 주기',
+      },
+      breakevenAtrTimeframeDesc: {
+        zh: '仅可选当前策略已勾选的 K 线周期',
+        en: 'Limited to K-line timeframes enabled in this strategy',
+        ja: 'この戦略で選択済みの K 線時間足のみ選択可能',
+        ko: '이 전략에서 선택한 K라인 주기만 선택 가능',
+      },
     }
     const entry = translations[key]
     return entry ? pickLang(language, entry) : key
@@ -150,6 +207,43 @@ export function RiskControlEditor({
 
   const currentLeverage = config.max_leverage ?? config.altcoin_max_leverage ?? config.btc_eth_max_leverage ?? 5
   const currentPosRatio = config.max_position_value_ratio ?? config.altcoin_max_position_value_ratio ?? config.btc_eth_max_position_value_ratio ?? 1
+
+  const breakevenTimeframes = (selectedTimeframes && selectedTimeframes.length > 0
+    ? selectedTimeframes
+    : ['5m', '15m', '1h', '4h']
+  )
+    .slice()
+    .sort((a, b) => (TIMEFRAME_ORDER[a] ?? 9999) - (TIMEFRAME_ORDER[b] ?? 9999))
+  const effectiveBreakevenTf =
+    config.breakeven_atr_timeframe && breakevenTimeframes.includes(config.breakeven_atr_timeframe)
+      ? config.breakeven_atr_timeframe
+      : breakevenTimeframes[0] ?? '5m'
+
+  useEffect(() => {
+    if (disabled || !config.enable_auto_breakeven) return
+    if (
+      config.breakeven_atr_timeframe &&
+      !breakevenTimeframes.includes(config.breakeven_atr_timeframe)
+    ) {
+      onChange({ ...config, breakeven_atr_timeframe: breakevenTimeframes[0] ?? '5m' })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedTimeframes?.join(','), config.enable_auto_breakeven, config.breakeven_atr_timeframe, disabled])
+
+  const handleAutoBreakevenToggle = (enabled: boolean) => {
+    if (disabled) return
+    if (enabled) {
+      onChange({
+        ...config,
+        enable_auto_breakeven: true,
+        breakeven_r: config.breakeven_r ?? 0.8,
+        breakeven_atr_multiplier: config.breakeven_atr_multiplier ?? 1.5,
+        breakeven_atr_timeframe: effectiveBreakevenTf,
+      })
+    } else {
+      updateField('enable_auto_breakeven', false)
+    }
+  }
 
   const handleLeverageChange = (val: number) => {
     if (disabled) return
@@ -511,6 +605,101 @@ export function RiskControlEditor({
                   className="w-20 px-2.5 py-1.5 rounded-md bg-white border border-[#E5E5E2] text-[#111111] focus:border-[#111111] focus:outline-none text-sm text-center font-mono font-semibold"
                 />
                 <span className="text-xs text-[#737373] font-mono">min</span>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Auto Breakeven */}
+      <div>
+        <div className="flex items-center gap-2 mb-3">
+          <Clock className="w-4 h-4 text-[#111111]" />
+          <h3 className="text-sm font-semibold text-[#111111]">
+            {t('autoBreakeven')}
+          </h3>
+        </div>
+
+        <div className="p-4 rounded-lg bg-white border border-[#E5E5E2]">
+          <div className="flex items-center justify-between mb-1">
+            <div className="pr-4">
+              <label className="text-sm font-semibold text-[#111111]">
+                {t('enableAutoBreakeven')}
+              </label>
+              <p className="text-xs text-[#737373] mt-0.5">
+                {t('enableAutoBreakevenDesc')}
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              checked={config.enable_auto_breakeven ?? false}
+              onChange={(e) => handleAutoBreakevenToggle(e.target.checked)}
+              disabled={disabled}
+              className="w-4 h-4 rounded accent-[#111111] cursor-pointer flex-shrink-0"
+            />
+          </div>
+
+          {config.enable_auto_breakeven && (
+            <div className="mt-3 pt-3 border-t border-[#E5E5E2] grid grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-[#262626] mb-1">
+                  {t('breakevenR')}
+                </label>
+                <p className="text-[11px] text-[#737373] mb-1.5">{t('breakevenRDesc')}</p>
+                <input
+                  type="number"
+                  value={config.breakeven_r ?? 0.8}
+                  onChange={(e) =>
+                    updateField(
+                      'breakeven_r',
+                      e.target.value === '' ? 0 : Math.max(0, parseFloat(e.target.value) || 0)
+                    )
+                  }
+                  disabled={disabled}
+                  min={0}
+                  max={5}
+                  step={0.1}
+                  className="w-full px-2.5 py-1.5 rounded-md bg-white border border-[#E5E5E2] text-[#111111] focus:border-[#111111] focus:outline-none text-sm font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#262626] mb-1">
+                  {t('breakevenAtrMult')}
+                </label>
+                <p className="text-[11px] text-[#737373] mb-1.5">{t('breakevenAtrMultDesc')}</p>
+                <input
+                  type="number"
+                  value={config.breakeven_atr_multiplier ?? 1.5}
+                  onChange={(e) =>
+                    updateField(
+                      'breakeven_atr_multiplier',
+                      e.target.value === '' ? 0 : Math.max(0, parseFloat(e.target.value) || 0)
+                    )
+                  }
+                  disabled={disabled}
+                  min={0}
+                  max={10}
+                  step={0.1}
+                  className="w-full px-2.5 py-1.5 rounded-md bg-white border border-[#E5E5E2] text-[#111111] focus:border-[#111111] focus:outline-none text-sm font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#262626] mb-1">
+                  {t('breakevenAtrTimeframe')}
+                </label>
+                <p className="text-[11px] text-[#737373] mb-1.5">{t('breakevenAtrTimeframeDesc')}</p>
+                <select
+                  value={effectiveBreakevenTf}
+                  onChange={(e) => updateField('breakeven_atr_timeframe', e.target.value)}
+                  disabled={disabled}
+                  className="w-full px-2.5 py-1.5 rounded-md bg-white border border-[#E5E5E2] text-[#111111] focus:border-[#111111] focus:outline-none text-sm font-mono"
+                >
+                  {breakevenTimeframes.map((tf) => (
+                    <option key={tf} value={tf}>
+                      {tf}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
           )}

@@ -146,6 +146,10 @@ type AutoTrader struct {
 	// and deleted on a successful close or drawdown close.
 	positionMemory      map[string]*positionMemoryEntry
 	positionMemoryMutex sync.RWMutex
+
+	// Automatic breakeven guards keyed by "NORMALIZEDSYMBOL_side".
+	breakevenGuards      map[string]*breakevenGuard
+	breakevenGuardsMutex sync.RWMutex
 }
 
 // positionMemoryEntry holds the two fields that make up the position memory:
@@ -495,6 +499,9 @@ func (at *AutoTrader) Run() error {
 
 	// Start drawdown monitoring
 	at.startDrawdownMonitor(stopCh)
+
+	// Start automatic breakeven guard (REST polling of GetMarketPrice)
+	at.startBreakevenMonitor(stopCh)
 
 	// Start Hyperliquid order sync if using Hyperliquid exchange
 	if at.exchange == "hyperliquid" {
@@ -1393,6 +1400,9 @@ func (at *AutoTrader) executeOpenLongWithRecord(decision *kernel.Decision, actio
 	if err := validateProtectionPrices(decision.Action, marketData.CurrentPrice, decision.StopLoss, decision.TakeProfit); err != nil {
 		return err
 	}
+	if err := at.validateInitialStopRange(decision.Symbol, decision.Action, marketData.CurrentPrice, decision.StopLoss); err != nil {
+		return err
+	}
 	if err := validateRiskReward(decision.Action, marketData.CurrentPrice, decision.StopLoss, decision.TakeProfit, at.effectiveMinRiskReward()); err != nil {
 		return err
 	}
@@ -1516,6 +1526,12 @@ func (at *AutoTrader) executeOpenLongWithRecord(decision *kernel.Decision, actio
 		logger.Infof("  ⚠ No take profit provided by AI; position opened with stop loss only")
 	}
 
+	entryForGuard := marketData.CurrentPrice
+	if _, liveEntry, _, _, lerr := at.findLivePosition(decision.Symbol, "long"); lerr == nil && liveEntry > 0 {
+		entryForGuard = liveEntry
+	}
+	at.registerBreakevenGuard(decision.Symbol, "long", entryForGuard, decision.StopLoss, quantity)
+
 	return nil
 }
 
@@ -1547,6 +1563,9 @@ func (at *AutoTrader) executeOpenShortWithRecord(decision *kernel.Decision, acti
 		return err
 	}
 	if err := validateProtectionPrices(decision.Action, marketData.CurrentPrice, decision.StopLoss, decision.TakeProfit); err != nil {
+		return err
+	}
+	if err := at.validateInitialStopRange(decision.Symbol, decision.Action, marketData.CurrentPrice, decision.StopLoss); err != nil {
 		return err
 	}
 	if err := validateRiskReward(decision.Action, marketData.CurrentPrice, decision.StopLoss, decision.TakeProfit, at.effectiveMinRiskReward()); err != nil {
@@ -1672,6 +1691,12 @@ func (at *AutoTrader) executeOpenShortWithRecord(decision *kernel.Decision, acti
 		logger.Infof("  ⚠ No take profit provided by AI; position opened with stop loss only")
 	}
 
+	entryForGuard := marketData.CurrentPrice
+	if _, liveEntry, _, _, lerr := at.findLivePosition(decision.Symbol, "short"); lerr == nil && liveEntry > 0 {
+		entryForGuard = liveEntry
+	}
+	at.registerBreakevenGuard(decision.Symbol, "short", entryForGuard, decision.StopLoss, quantity)
+
 	return nil
 }
 
@@ -1686,8 +1711,8 @@ func (at *AutoTrader) executeOpenShortWithRecord(decision *kernel.Decision, acti
 // Only risk-reducing stop moves are allowed: long stops may only move up,
 // short stops only move down.
 func (at *AutoTrader) executeUpdateStopLossWithRecord(decision *kernel.Decision, actionRecord *store.DecisionAction) error {
-	if decision.StopLoss <= 0 && decision.TakeProfit <= 0 {
-		return fmt.Errorf("update_stop_loss requires stop_loss and/or take_profit")
+	if decision.StopLoss <= 0 && decision.TakeProfit <= 0 && decision.ActivationPrice <= 0 && decision.CallbackRatio <= 0 {
+		return fmt.Errorf("update_stop_loss requires stop_loss, take_profit, activation_price and/or callback_ratio")
 	}
 	logger.Infof("  🛡️ Update protection: %s (requested SL %.4f, TP %.4f)", decision.Symbol, decision.StopLoss, decision.TakeProfit)
 
@@ -1791,9 +1816,69 @@ func (at *AutoTrader) executeUpdateStopLossWithRecord(decision *kernel.Decision,
 		}
 	}
 
+	// ---- native trailing stop (optional, one-way ratchet against exchange state) ----
+	if decision.ActivationPrice > 0 || decision.CallbackRatio > 0 {
+		if err := at.applyTrailingStopUpdate(decision, positionSide, side, quantity, markPrice); err != nil {
+			logger.Errorf("  ⚠ Trailing stop update rejected/failed for %s: %v", decision.Symbol, err)
+			if decision.StopLoss <= 0 && decision.TakeProfit <= 0 {
+				return err
+			}
+		}
+	}
+
 	// Update the rolling status note so the next prompt reflects this cycle's observation.
 	at.updatePositionStatusNote(decision.Symbol, decision.Action, decision.StatusNote)
 
+	return nil
+}
+
+// applyTrailingStopUpdate attaches or tightens a native trailing stop. The
+// one-way ratchet baseline is the active trailing order on the exchange, never
+// in-memory state, so restarts and manual edits cannot desynchronise it.
+func (at *AutoTrader) applyTrailingStopUpdate(decision *kernel.Decision, positionSide, side string, quantity, markPrice float64) error {
+	if !at.trader.SupportsTrailingStop() {
+		return fmt.Errorf("exchange %s does not support native trailing stops", at.exchange)
+	}
+	newRatio := decision.CallbackRatio
+	if newRatio < 0 || newRatio >= 1 {
+		return fmt.Errorf("callback_ratio %.4f out of range (expected decimal fraction in (0, 1), e.g. 0.01 = 1%%)", newRatio)
+	}
+	activationPrice := decision.ActivationPrice
+	existing, err := at.trader.GetTrailingStop(decision.Symbol, positionSide)
+	if err != nil {
+		return fmt.Errorf("cannot read active trailing stop: %w", err)
+	}
+	if existing != nil {
+		if newRatio > 0 && newRatio >= existing.CallbackRatio {
+			return fmt.Errorf("callback_ratio can only tighten (exchange current %.4f, requested %.4f)", existing.CallbackRatio, newRatio)
+		}
+		if activationPrice <= 0 {
+			activationPrice = existing.ActivationPrice
+		}
+		if newRatio <= 0 {
+			newRatio = existing.CallbackRatio
+		}
+		if err := at.trader.UpdateTrailingStop(decision.Symbol, positionSide, activationPrice, newRatio); err != nil {
+			return err
+		}
+		logger.Infof("  ✓ Trailing stop tightened for %s %s: activation=%.4f callback=%.2f%%", decision.Symbol, side, activationPrice, newRatio*100)
+		return nil
+	}
+	if newRatio <= 0 {
+		return fmt.Errorf("callback_ratio is required to attach a new trailing stop")
+	}
+	if markPrice > 0 && activationPrice > 0 {
+		if side == "long" && activationPrice < markPrice {
+			return fmt.Errorf("long trailing activation_price %.4f must be at or above current price %.4f", activationPrice, markPrice)
+		}
+		if side == "short" && activationPrice > markPrice {
+			return fmt.Errorf("short trailing activation_price %.4f must be at or below current price %.4f", activationPrice, markPrice)
+		}
+	}
+	if err := at.trader.SetTrailingStop(decision.Symbol, positionSide, quantity, activationPrice, newRatio); err != nil {
+		return err
+	}
+	logger.Infof("  ✓ Trailing stop attached for %s %s: activation=%.4f callback=%.2f%%", decision.Symbol, side, activationPrice, newRatio*100)
 	return nil
 }
 
@@ -2754,6 +2839,8 @@ func findProtectionPrices(orders []OpenOrder, side string) (sl, tp float64) {
 		}
 		t := strings.ToUpper(o.Type)
 		switch {
+		case strings.Contains(t, "TRAILING"):
+			continue
 		case strings.Contains(t, "TAKE_PROFIT"):
 			if tp == 0 || (isLong && o.StopPrice < tp) || (!isLong && o.StopPrice > tp) {
 				tp = o.StopPrice
@@ -3055,9 +3142,10 @@ func (at *AutoTrader) updatePositionStatusNote(symbol, action, note string) {
 // deletePositionMemory removes memory entries for a closed position.
 func (at *AutoTrader) deletePositionMemory(symbol, side string) {
 	at.positionMemoryMutex.Lock()
-	defer at.positionMemoryMutex.Unlock()
 	delete(at.positionMemory, symbol+"_"+strings.ToLower(side))
 	delete(at.positionMemory, market.Normalize(symbol)+"_"+strings.ToLower(side))
+	at.positionMemoryMutex.Unlock()
+	at.removeBreakevenGuard(symbol, side)
 }
 
 // getActivePositionSides checks both exchange and local store to detect whether

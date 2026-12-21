@@ -1,6 +1,9 @@
 package trader
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 // TestValidateRiskReward verifies the open gate measuring reward/risk from the
 // live market price (stand-in for the fill price) against the configured floor.
@@ -104,5 +107,44 @@ func TestFindProtectionPrices(t *testing.T) {
 				t.Errorf("findProtectionPrices() = (%.4f, %.4f), want (%.4f, %.4f)", sl, tp, tt.wantSL, tt.wantTP)
 			}
 		})
+	}
+}
+
+func TestComputeBreakevenLevels(t *testing.T) {
+	// Long: 1% trigger distance on entry 100 → trigger 101, breakeven 100.15
+	trigger, breakeven, err := computeBreakevenLevels("long", 100, 1.0)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if trigger != 101 || math.Abs(breakeven-100.15) > 1e-9 {
+		t.Errorf("long levels = (%.4f, %.4f), want (101, 100.15)", trigger, breakeven)
+	}
+
+	// Short: 1% trigger distance on entry 100 → trigger 99, breakeven 99.85
+	trigger, breakeven, err = computeBreakevenLevels("short", 100, 1.0)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if trigger != 99 || math.Abs(breakeven-99.85) > 1e-9 {
+		t.Errorf("short levels = (%.4f, %.4f), want (99, 99.85)", trigger, breakeven)
+	}
+
+	// Inverted: trigger distance (0.1%) smaller than 0.15% breakeven buffer.
+	if _, _, err := computeBreakevenLevels("long", 100, 0.1); err == nil {
+		t.Error("expected inverted long levels to be rejected")
+	}
+	if _, _, err := computeBreakevenLevels("short", 100, 0.1); err == nil {
+		t.Error("expected inverted short levels to be rejected")
+	}
+}
+
+func TestFindProtectionPricesIgnoresTrailingStop(t *testing.T) {
+	orders := []OpenOrder{
+		{Symbol: "BTCUSDT", PositionSide: "LONG", Type: "TRAILING_STOP_MARKET", StopPrice: 95000},
+		{Symbol: "BTCUSDT", PositionSide: "LONG", Type: "STOP_MARKET", StopPrice: 90000},
+	}
+	sl, _ := findProtectionPrices(orders, "long")
+	if sl != 90000 {
+		t.Errorf("stop loss = %.4f, want 90000 (trailing must be ignored)", sl)
 	}
 }

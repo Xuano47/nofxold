@@ -2,10 +2,13 @@ package trader
 
 import (
 	"fmt"
+	"math"
+	"strings"
+	"time"
+
 	"bunnytrade/logger"
 	"bunnytrade/market"
 	"bunnytrade/store"
-	"strings"
 )
 
 // positionCacheInvalidator is implemented by exchange traders that keep a
@@ -42,6 +45,33 @@ func validateProtectionPrices(action string, marketPrice, stopLoss, takeProfit f
 		}
 	default:
 		return fmt.Errorf("unsupported open action %q", action)
+	}
+	return nil
+}
+
+// maxInitialStopAtrMultiple bounds how far the initial stop-loss may sit from
+// price, measured in ATR of the configured breakeven/reference timeframe.
+// Stops beyond this are rejected as "out-of-range protection" (naked exposure).
+const maxInitialStopAtrMultiple = 10.0
+
+// validateInitialStopRange rejects absurdly wide stops that would leave the
+// position effectively unprotected. ATR data unavailability never blocks a
+// trade; the check is skipped with a warning in that case.
+func (at *AutoTrader) validateInitialStopRange(symbol, action string, marketPrice, stopLoss float64) error {
+	side := "long"
+	if strings.Contains(strings.ToLower(action), "short") {
+		side = "short"
+	}
+	rc, selected := at.breakevenRiskConfig()
+	tf := rc.ResolveBreakevenAtrTimeframe(selected)
+	atr, err := market.GetATR14(symbol, tf, at.exchange)
+	if err != nil || atr <= 0 {
+		logger.Warnf("  ⚠ [%s] Skipping initial stop ATR range check for %s (ATR %s unavailable): %v", at.name, symbol, tf, err)
+		return nil
+	}
+	dist := math.Abs(marketPrice - stopLoss)
+	if dist > atr*maxInitialStopAtrMultiple {
+		return fmt.Errorf("%s %s stop loss distance %.8f exceeds %.1f×ATR(%s)=%.8f; stop is out of reasonable ATR range", symbol, side, dist, maxInitialStopAtrMultiple, tf, atr*maxInitialStopAtrMultiple)
 	}
 	return nil
 }
@@ -154,4 +184,437 @@ func getFreshPositions(tr Trader) ([]map[string]interface{}, error) {
 		invalidator.InvalidatePositionCache()
 	}
 	return tr.GetPositions()
+}
+
+// ============================================================================
+// Automatic breakeven guard (REST polling of GetMarketPrice / latest price)
+// ============================================================================
+
+const (
+	// Hard-coded buffer so the breakeven stop sits slightly on the profitable
+	// side of entry (covers fees); intentionally not user-configurable.
+	breakevenBufferPct   = 0.0015
+	breakevenPollPeriod  = 4 * time.Second
+	breakevenMaxAttempts = 3
+)
+
+type breakevenGuard struct {
+	Symbol         string
+	Side           string // "long" / "short"
+	PositionSide   string // "LONG" / "SHORT"
+	EntryPrice     float64
+	TriggerPrice   float64
+	BreakevenPrice float64
+	Quantity       float64
+	InFlight       bool
+	Done           bool
+}
+
+func breakevenGuardKey(symbol, side string) string {
+	return market.Normalize(symbol) + "_" + strings.ToLower(side)
+}
+
+// computeBreakevenLevels derives the trigger price and the breakeven stop
+// price from entry and the trigger distance, enforcing the anti-inversion rule:
+// the trigger must sit strictly beyond the breakeven stop on the favorable side.
+func computeBreakevenLevels(side string, entryPrice, triggerDist float64) (triggerPrice, breakevenPrice float64, err error) {
+	if entryPrice <= 0 {
+		return 0, 0, fmt.Errorf("entry price must be positive")
+	}
+	if triggerDist <= 0 {
+		return 0, 0, fmt.Errorf("trigger distance must be positive")
+	}
+	if strings.EqualFold(side, "short") {
+		triggerPrice = entryPrice - triggerDist
+		breakevenPrice = entryPrice * (1 - breakevenBufferPct)
+		if triggerPrice >= breakevenPrice || triggerPrice <= 0 {
+			return 0, 0, fmt.Errorf("trigger %.8f is not below breakeven %.8f (inverted: R/ATR distance %.8f is smaller than the %.2f%% buffer)",
+				triggerPrice, breakevenPrice, triggerDist, breakevenBufferPct*100)
+		}
+		return triggerPrice, breakevenPrice, nil
+	}
+	triggerPrice = entryPrice + triggerDist
+	breakevenPrice = entryPrice * (1 + breakevenBufferPct)
+	if triggerPrice <= breakevenPrice {
+		return 0, 0, fmt.Errorf("trigger %.8f is not above breakeven %.8f (inverted: R/ATR distance %.8f is smaller than the %.2f%% buffer)",
+			triggerPrice, breakevenPrice, triggerDist, breakevenBufferPct*100)
+	}
+	return triggerPrice, breakevenPrice, nil
+}
+
+func (at *AutoTrader) breakevenRiskConfig() (store.RiskControlConfig, []string) {
+	var selected []string
+	if at.config.StrategyConfig != nil {
+		selected = at.config.StrategyConfig.Indicators.Klines.SelectedTimeframes
+	}
+	if at.strategyEngine != nil {
+		return at.strategyEngine.GetRiskControlConfig(), selected
+	}
+	if at.config.StrategyConfig != nil {
+		return at.config.StrategyConfig.RiskControl, selected
+	}
+	def := store.GetDefaultStrategyConfig("en")
+	return def.RiskControl, def.Indicators.Klines.SelectedTimeframes
+}
+
+// startBreakevenMonitor launches the REST polling loop. It only polls markets
+// for active pending guards, and does zero requests while the guard table is empty.
+func (at *AutoTrader) startBreakevenMonitor(stopCh <-chan struct{}) {
+	at.monitorWg.Add(1)
+	go func() {
+		defer at.monitorWg.Done()
+		logger.Infof("📈 [%s] Started automatic breakeven guard (poll every %v)", at.name, breakevenPollPeriod)
+		at.armBreakevenGuardsOnStartup()
+		ticker := time.NewTicker(breakevenPollPeriod)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				at.checkBreakevenGuards()
+			case <-stopCh:
+				logger.Infof("⏹ [%s] Stopped automatic breakeven guard", at.name)
+				return
+			}
+		}
+	}()
+}
+
+// armBreakevenGuardsOnStartup rebuilds guards for positions that survived a
+// restart. If the exchange stop is already at/beyond breakeven, the guard is
+// recorded as done using the exchange-side order as the source of truth.
+func (at *AutoTrader) armBreakevenGuardsOnStartup() {
+	rc, _ := at.breakevenRiskConfig()
+	if !rc.EnableAutoBreakeven {
+		return
+	}
+	positions, err := getFreshPositions(at.trader)
+	if err != nil {
+		logger.Warnf("  ⚠ [%s] Breakeven startup: failed to read positions: %v", at.name, err)
+		return
+	}
+	ordersBySymbol := make(map[string][]OpenOrder)
+	for _, pos := range positions {
+		sym := fmt.Sprint(pos["symbol"])
+		side, _ := pos["side"].(string)
+		side = strings.ToLower(side)
+		if side != "long" && side != "short" {
+			continue
+		}
+		key := breakevenGuardKey(sym, side)
+		at.breakevenGuardsMutex.RLock()
+		_, exists := at.breakevenGuards[key]
+		at.breakevenGuardsMutex.RUnlock()
+		if exists {
+			continue
+		}
+		orders, ok := ordersBySymbol[market.Normalize(sym)]
+		if !ok {
+			var oerr error
+			orders, oerr = at.trader.GetOpenOrders(sym)
+			if oerr != nil {
+				logger.Warnf("  ⚠ [%s] Breakeven startup: failed to read open orders for %s: %v", at.name, sym, oerr)
+				continue
+			}
+			ordersBySymbol[market.Normalize(sym)] = orders
+		}
+		sl, _ := findProtectionPrices(orders, side)
+		if sl <= 0 {
+			continue
+		}
+		entryPrice, _ := pos["entryPrice"].(float64)
+		qty, _ := pos["positionAmt"].(float64)
+		if qty < 0 {
+			qty = -qty
+		}
+		if entryPrice <= 0 || qty <= 0 {
+			continue
+		}
+		breakevenPrice := entryPrice * (1 + breakevenBufferPct)
+		if side == "short" {
+			breakevenPrice = entryPrice * (1 - breakevenBufferPct)
+		}
+		alreadySafe := (side == "long" && sl >= breakevenPrice) || (side == "short" && sl <= breakevenPrice)
+		if alreadySafe {
+			at.breakevenGuardsMutex.Lock()
+			if at.breakevenGuards == nil {
+				at.breakevenGuards = make(map[string]*breakevenGuard)
+			}
+			at.breakevenGuards[key] = &breakevenGuard{
+				Symbol:         sym,
+				Side:           side,
+				PositionSide:   strings.ToUpper(side),
+				EntryPrice:     entryPrice,
+				BreakevenPrice: breakevenPrice,
+				Quantity:       qty,
+				Done:           true,
+			}
+			at.breakevenGuardsMutex.Unlock()
+			logger.Infof("  💡 [%s] Breakeven startup: %s %s stop %.4f already at/beyond breakeven %.4f, skipping", at.name, sym, side, sl, breakevenPrice)
+			continue
+		}
+		// Use the current exchange stop as the initial risk anchor after restart.
+		at.registerBreakevenGuard(sym, side, entryPrice, sl, qty)
+	}
+}
+
+// registerBreakevenGuard computes the dead-number trigger and arms a guard for
+// a freshly opened (or recovered) position. Failures are logged and skipped.
+func (at *AutoTrader) registerBreakevenGuard(symbol, side string, entryPrice, initialStopLoss, quantity float64) {
+	rc, selected := at.breakevenRiskConfig()
+	if !rc.EnableAutoBreakeven {
+		return
+	}
+	if rc.BreakevenR <= 0 && rc.BreakevenAtrMult <= 0 {
+		logger.Infof("  ℹ [%s] Breakeven guard disabled for %s %s (both R and ATR multipliers are 0)", at.name, symbol, side)
+		return
+	}
+	if entryPrice <= 0 || initialStopLoss <= 0 {
+		logger.Warnf("  ⚠ [%s] Breakeven guard skipped for %s %s: invalid entry %.8f or initial stop %.8f", at.name, symbol, side, entryPrice, initialStopLoss)
+		return
+	}
+	risk := math.Abs(entryPrice - initialStopLoss)
+	if risk <= 0 {
+		return
+	}
+	triggerDist := 0.0
+	haveDist := false
+	if rc.BreakevenR > 0 {
+		triggerDist = rc.BreakevenR * risk
+		haveDist = true
+	}
+	if rc.BreakevenAtrMult > 0 {
+		tf := rc.ResolveBreakevenAtrTimeframe(selected)
+		atr, err := market.GetATR14(symbol, tf, at.exchange)
+		if err != nil {
+			logger.Warnf("  ⚠ [%s] Breakeven guard ATR fetch failed for %s %s (%s): %v", at.name, symbol, tf, at.exchange, err)
+			if !haveDist {
+				return
+			}
+		} else if atr > 0 {
+			atrDist := rc.BreakevenAtrMult * atr
+			if !haveDist || atrDist < triggerDist {
+				triggerDist = atrDist
+			}
+			haveDist = true
+		}
+	}
+	if !haveDist || triggerDist <= 0 {
+		return
+	}
+	triggerPrice, breakevenPrice, err := computeBreakevenLevels(side, entryPrice, triggerDist)
+	if err != nil {
+		logger.Infof("  ⚠ [%s] Breakeven guard skipped for %s %s: %v", at.name, symbol, side, err)
+		return
+	}
+	key := breakevenGuardKey(symbol, side)
+	at.breakevenGuardsMutex.Lock()
+	if at.breakevenGuards == nil {
+		at.breakevenGuards = make(map[string]*breakevenGuard)
+	}
+	at.breakevenGuards[key] = &breakevenGuard{
+		Symbol:         symbol,
+		Side:           side,
+		PositionSide:   strings.ToUpper(side),
+		EntryPrice:     entryPrice,
+		TriggerPrice:   triggerPrice,
+		BreakevenPrice: breakevenPrice,
+		Quantity:       quantity,
+	}
+	at.breakevenGuardsMutex.Unlock()
+	logger.Infof("  🛡️ [%s] Breakeven guard armed for %s %s: entry=%.4f R=%.4f trigger=%.4f breakeven=%.4f",
+		at.name, symbol, side, entryPrice, risk, triggerPrice, breakevenPrice)
+}
+
+// checkBreakevenGuards polls GetMarketPrice for pending guards, reconciles
+// closed positions, and triggers a one-shot push to breakeven.
+func (at *AutoTrader) checkBreakevenGuards() {
+	at.breakevenGuardsMutex.RLock()
+	if len(at.breakevenGuards) == 0 {
+		at.breakevenGuardsMutex.RUnlock()
+		return
+	}
+	pending := make([]breakevenGuard, 0, len(at.breakevenGuards))
+	for _, g := range at.breakevenGuards {
+		if g != nil && !g.Done && !g.InFlight {
+			pending = append(pending, *g)
+		}
+	}
+	at.breakevenGuardsMutex.RUnlock()
+
+	positions, err := getFreshPositions(at.trader)
+	if err != nil {
+		logger.Warnf("  ⚠ [%s] Breakeven guard: failed to read positions, skipping tick: %v", at.name, err)
+		return
+	}
+	activeSides := make(map[string]bool)
+	activeSymbols := make(map[string]bool)
+	for _, pos := range positions {
+		sym := fmt.Sprint(pos["symbol"])
+		side, _ := pos["side"].(string)
+		amt, _ := pos["positionAmt"].(float64)
+		if amt < 0 {
+			amt = -amt
+		}
+		if amt <= 0 {
+			continue
+		}
+		ns := market.Normalize(sym)
+		activeSides[ns+"|"+strings.ToLower(side)] = true
+		activeSymbols[ns] = true
+	}
+
+	// Remove guards whose position is gone (positionAmt > 0 -> 0).
+	var removed []*breakevenGuard
+	at.breakevenGuardsMutex.Lock()
+	for key, g := range at.breakevenGuards {
+		if g == nil {
+			delete(at.breakevenGuards, key)
+			continue
+		}
+		if !activeSides[market.Normalize(g.Symbol)+"|"+strings.ToLower(g.Side)] {
+			removed = append(removed, g)
+			delete(at.breakevenGuards, key)
+		}
+	}
+	at.breakevenGuardsMutex.Unlock()
+	for _, g := range removed {
+		logger.Infof("  🧹 [%s] Breakeven guard removed for closed position %s %s", at.name, g.Symbol, g.Side)
+		at.cleanupResidualOrdersOnClose(g, activeSymbols)
+	}
+
+	for _, g := range pending {
+		if !activeSides[market.Normalize(g.Symbol)+"|"+strings.ToLower(g.Side)] {
+			continue
+		}
+		price, perr := at.trader.GetMarketPrice(g.Symbol)
+		if perr != nil || price <= 0 {
+			logger.Warnf("  ⚠ [%s] Breakeven guard: failed to get market price for %s: %v", at.name, g.Symbol, perr)
+			continue
+		}
+		hit := (g.Side == "long" && price >= g.TriggerPrice) || (g.Side == "short" && price <= g.TriggerPrice)
+		if !hit {
+			continue
+		}
+		key := breakevenGuardKey(g.Symbol, g.Side)
+		at.breakevenGuardsMutex.Lock()
+		cur, ok := at.breakevenGuards[key]
+		if !ok || cur == nil || cur.Done || cur.InFlight {
+			at.breakevenGuardsMutex.Unlock()
+			continue
+		}
+		cur.InFlight = true
+		guardCopy := *cur
+		at.breakevenGuardsMutex.Unlock()
+		logger.Infof("  🚀 [%s] Breakeven trigger hit for %s %s: price=%.4f trigger=%.4f → pushing stop to %.4f",
+			at.name, g.Symbol, g.Side, price, g.TriggerPrice, g.BreakevenPrice)
+		go at.executeBreakevenPush(key, guardCopy)
+	}
+}
+
+// cleanupResidualOrdersOnClose cancels leftover conditional orders after a
+// position is fully flat. If the opposite side is still open we skip the
+// symbol-wide cancel to avoid stripping the other leg's protection.
+func (at *AutoTrader) cleanupResidualOrdersOnClose(g *breakevenGuard, activeSymbols map[string]bool) {
+	if activeSymbols[market.Normalize(g.Symbol)] {
+		logger.Infof("  ⚠ [%s] Skipping residual-order cleanup for %s: opposite/same symbol still has an open position", at.name, g.Symbol)
+		return
+	}
+	if err := at.trader.CancelStopOrders(g.Symbol); err != nil {
+		logger.Warnf("  ⚠ [%s] Failed to clean residual stop orders for %s: %v", at.name, g.Symbol, err)
+	}
+	if at.trader.SupportsTrailingStop() {
+		if err := at.trader.CancelTrailingStop(g.Symbol, "LONG"); err != nil {
+			logger.Warnf("  ⚠ [%s] Failed to clean residual LONG trailing order for %s: %v", at.name, g.Symbol, err)
+		}
+		if err := at.trader.CancelTrailingStop(g.Symbol, "SHORT"); err != nil {
+			logger.Warnf("  ⚠ [%s] Failed to clean residual SHORT trailing order for %s: %v", at.name, g.Symbol, err)
+		}
+	}
+}
+
+// executeBreakevenPush runs asynchronously. It verifies the exchange-side stop
+// first (never loosens an already-better stop), pushes breakeven with bounded
+// retries, and leaves the guard retryable when every attempt fails.
+func (at *AutoTrader) executeBreakevenPush(key string, g breakevenGuard) {
+	markDone := func() {
+		at.breakevenGuardsMutex.Lock()
+		if cur := at.breakevenGuards[key]; cur != nil {
+			cur.Done = true
+			cur.InFlight = false
+		}
+		at.breakevenGuardsMutex.Unlock()
+	}
+	markRetry := func() {
+		at.breakevenGuardsMutex.Lock()
+		if cur := at.breakevenGuards[key]; cur != nil {
+			cur.InFlight = false
+		}
+		at.breakevenGuardsMutex.Unlock()
+	}
+	isBetterOrEqual := func(currentSL float64) bool {
+		if currentSL <= 0 {
+			return false
+		}
+		if g.Side == "long" {
+			return currentSL >= g.BreakevenPrice
+		}
+		return currentSL <= g.BreakevenPrice
+	}
+
+	var lastErr error
+	for attempt := 1; attempt <= breakevenMaxAttempts; attempt++ {
+		orders, err := at.trader.GetOpenOrders(g.Symbol)
+		if err != nil {
+			lastErr = fmt.Errorf("read open orders: %w", err)
+		} else {
+			currentSL, _ := findProtectionPrices(orders, g.Side)
+			if isBetterOrEqual(currentSL) {
+				logger.Infof("  ⏭️ [%s] Breakeven guard: %s %s exchange stop %.4f is already at/better than breakeven %.4f, skipping",
+					at.name, g.Symbol, g.Side, currentSL, g.BreakevenPrice)
+				markDone()
+				return
+			}
+			// No verified amend API / dual-closePosition support: fall back to
+			// cancel-old then place-new, restoring the old level on failure.
+			if currentSL > 0 {
+				if cerr := at.trader.CancelStopLossOrders(g.Symbol); cerr != nil {
+					lastErr = fmt.Errorf("cancel old stop: %w", cerr)
+				} else if serr := at.trader.SetStopLossClosePosition(g.Symbol, g.PositionSide, g.BreakevenPrice); serr != nil {
+					lastErr = fmt.Errorf("place breakeven stop: %w", serr)
+					if rerr := at.trader.SetStopLossClosePosition(g.Symbol, g.PositionSide, currentSL); rerr != nil {
+						logger.Errorf("  🚨 [%s] Failed to restore previous stop %.4f for %s: %v", at.name, currentSL, g.Symbol, rerr)
+					} else {
+						logger.Warnf("  ↩️ [%s] Restored previous stop %.4f for %s after breakeven push failed", at.name, currentSL, g.Symbol)
+					}
+				} else {
+					logger.Warnf("  ⚠ [%s] Breakeven stop pushed for %s %s: %.4f → %.4f (fallback cancel-old/place-new; amend API / dual-order path not verified)",
+						at.name, g.Symbol, g.Side, currentSL, g.BreakevenPrice)
+					markDone()
+					return
+				}
+			} else {
+				if serr := at.trader.SetStopLossClosePosition(g.Symbol, g.PositionSide, g.BreakevenPrice); serr != nil {
+					lastErr = fmt.Errorf("place breakeven stop (no existing stop): %w", serr)
+				} else {
+					logger.Infof("  ✅ [%s] Breakeven stop placed for %s %s @ %.4f", at.name, g.Symbol, g.Side, g.BreakevenPrice)
+					markDone()
+					return
+				}
+			}
+		}
+		if attempt < breakevenMaxAttempts {
+			time.Sleep(time.Duration(attempt) * 400 * time.Millisecond)
+		}
+	}
+	logger.Errorf("  🚨 ALERT [%s] Breakeven push FAILED for %s %s after %d attempts (trigger %.4f, target %.4f): %v; guard remains armed and will retry",
+		at.name, g.Symbol, g.Side, breakevenMaxAttempts, g.TriggerPrice, g.BreakevenPrice, lastErr)
+	markRetry()
+}
+
+// removeBreakevenGuard removes the guard for a closed position.
+func (at *AutoTrader) removeBreakevenGuard(symbol, side string) {
+	key := breakevenGuardKey(symbol, side)
+	at.breakevenGuardsMutex.Lock()
+	delete(at.breakevenGuards, key)
+	at.breakevenGuardsMutex.Unlock()
 }
