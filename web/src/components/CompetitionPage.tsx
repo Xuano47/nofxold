@@ -4,6 +4,7 @@ import useSWR from 'swr'
 import { api } from '../lib/api'
 import type { CompetitionData } from '../types'
 import { ComparisonChart } from './ComparisonChart'
+import { HeaderWaves } from './HeaderWaves'
 import { TraderConfigViewModal } from './TraderConfigViewModal'
 import { getTraderColor } from '../utils/traderColors'
 import { useLanguage } from '../contexts/LanguageContext'
@@ -107,8 +108,9 @@ export function CompetitionPage() {
     <div className="min-h-screen bg-[#F4F5F6] text-[#111111] pb-14">
       <div className="max-w-[1600px] mx-auto px-4 md:px-6 pt-5 space-y-4">
         {/* Header Bar */}
-        <section className="bg-white border border-[#E5E7EB] rounded-lg px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+        <section className="relative overflow-hidden bg-white border border-[#E5E7EB] rounded-lg px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <HeaderWaves />
+          <div className="relative z-10 flex items-center gap-3">
             <div className="w-9 h-9 rounded-md bg-[#F9FAFB] border border-[#E5E7EB] flex items-center justify-center text-[#111111]">
               <Trophy className="w-4 h-4" />
             </div>
@@ -125,7 +127,7 @@ export function CompetitionPage() {
             </div>
           </div>
 
-          <div className="sm:text-right font-mono tabular-nums">
+          <div className="relative z-10 sm:text-right font-mono tabular-nums">
             <div className="text-[11px] font-sans text-[#737373]">{t('leader', language)}</div>
             <div className="flex sm:justify-end items-baseline gap-2">
               <span className="text-sm font-sans font-semibold text-[#111111]">

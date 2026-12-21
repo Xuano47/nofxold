@@ -30,6 +30,7 @@ import {
 import type { Strategy, StrategyConfig, AIModel } from '../types'
 import { confirmToast, notify } from '../lib/notify'
 import { pickLang } from '../i18n/translations'
+import { HeaderWaves } from '../components/HeaderWaves'
 import { CoinSourceEditor } from '../components/strategy/CoinSourceEditor'
 import { IndicatorEditor } from '../components/strategy/IndicatorEditor'
 import { RiskControlEditor } from '../components/strategy/RiskControlEditor'
@@ -607,13 +608,14 @@ export function StrategyStudioPage() {
   return (
     <div className="h-[calc(100vh-64px)] flex flex-col bg-[#F4F5F6] text-[#111111] overflow-hidden">
       {/* Studio Top Bar */}
-      <div className="flex-shrink-0 px-5 py-3.5 border-b border-[#E5E7EB] bg-white flex items-center justify-between gap-4">
-        <div>
+      <div className="relative overflow-hidden flex-shrink-0 px-5 py-3.5 border-b border-[#E5E7EB] bg-white flex items-center justify-between gap-4">
+        <HeaderWaves />
+        <div className="relative z-10">
           <h1 className="text-base font-semibold text-[#111111]">{t('strategyStudio')}</h1>
           <p className="text-[13px] text-[#737373]">{t('subtitle')}</p>
         </div>
         {error && (
-          <div className="flex items-center gap-2 px-3 py-1 rounded-md text-xs bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]">
+          <div className="relative z-10 flex items-center gap-2 px-3 py-1 rounded-md text-xs bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]">
             <span>{error}</span>
             <button type="button" onClick={() => setError(null)} className="hover:opacity-70">
               <X className="w-3.5 h-3.5" />

@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { HeaderWaves } from './HeaderWaves'
 import { api } from '../lib/api'
 import type {
   TraderInfo,
@@ -707,8 +708,9 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
     <div className="min-h-screen bg-[#F4F5F6] text-[#111111] pb-14">
       <div className="max-w-[1600px] mx-auto px-4 md:px-6 pt-5 space-y-4">
         {/* Header Bar */}
-        <section className="bg-white border border-[#E5E7EB] rounded-lg px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+        <section className="relative overflow-hidden bg-white border border-[#E5E7EB] rounded-lg px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <HeaderWaves />
+          <div className="relative z-10 flex items-center gap-3">
             <div className="w-9 h-9 rounded-md bg-[#F9FAFB] border border-[#E5E7EB] flex items-center justify-center text-[#111111]">
               <Bot className="w-4 h-4" />
             </div>
@@ -739,7 +741,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="relative z-10 flex items-center gap-2 flex-wrap">
             <button
               type="button"
               onClick={() => {
