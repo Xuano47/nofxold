@@ -849,11 +849,7 @@ func (t *BitgetTrader) GetMarketPrice(symbol string) (float64, error) {
 	return price, nil
 }
 
-func (t *BitgetTrader) formatPrice(symbol string, price float64) string {
-	contract, err := t.getContract(symbol)
-	if err != nil || contract == nil {
-		return strconv.FormatFloat(price, 'f', -1, 64)
-	}
+func (t *BitgetTrader) priceTick(contract *BitgetContract) float64 {
 	pricePlace := contract.PricePlace
 	if pricePlace < 0 {
 		pricePlace = 0
@@ -862,9 +858,25 @@ func (t *BitgetTrader) formatPrice(symbol string, price float64) string {
 	if endStep <= 0 {
 		endStep = 1
 	}
-	step := float64(endStep) / math.Pow10(pricePlace)
-	rounded := math.Round(price/step) * step
-	return fmt.Sprintf("%.*f", pricePlace, rounded)
+	return float64(endStep) / math.Pow10(pricePlace)
+}
+
+func (t *BitgetTrader) formatPrice(symbol string, price float64) string {
+	contract, err := t.getContract(symbol)
+	if err != nil || contract == nil {
+		return strconv.FormatFloat(price, 'f', -1, 64)
+	}
+	tick := t.priceTick(contract)
+	return types.FormatTickPrice(types.RoundToTick(price, tick), tick)
+}
+
+// NormalizeStopPrice aligns protective stops to Bitget price grid without loosening.
+func (t *BitgetTrader) NormalizeStopPrice(symbol, positionSide string, price float64) float64 {
+	contract, err := t.getContract(symbol)
+	if err != nil || contract == nil {
+		return price
+	}
+	return types.AlignStopPrice(positionSide, price, t.priceTick(contract))
 }
 
 func bitgetTPSLHoldSide(positionSide string, hedgeMode bool) string {
@@ -928,6 +940,7 @@ func (t *BitgetTrader) placeTPSLOrder(symbol, positionSide, planType string, tri
 
 // SetStopLoss sets stop loss order using Bitget V2 place-tpsl-order
 func (t *BitgetTrader) SetStopLoss(symbol string, positionSide string, quantity, stopPrice float64) error {
+	stopPrice = t.NormalizeStopPrice(symbol, positionSide, stopPrice)
 	if err := t.placeTPSLOrder(symbol, positionSide, "pos_loss", stopPrice); err != nil {
 		return fmt.Errorf("failed to set stop loss: %w", err)
 	}

@@ -580,22 +580,37 @@ func formatGatePrice(contract *gateapi.Contract, price float64) string {
 	if contract == nil || strings.TrimSpace(contract.OrderPriceRound) == "" {
 		return strconv.FormatFloat(price, 'f', -1, 64)
 	}
-	tickStr := strings.TrimSpace(contract.OrderPriceRound)
-	tick, err := strconv.ParseFloat(tickStr, 64)
+	tick, err := strconv.ParseFloat(strings.TrimSpace(contract.OrderPriceRound), 64)
 	if err != nil || tick <= 0 {
 		return strconv.FormatFloat(price, 'f', -1, 64)
 	}
-	trimmed := tickStr
-	if strings.Contains(trimmed, ".") {
-		trimmed = strings.TrimRight(trimmed, "0")
-		trimmed = strings.TrimRight(trimmed, ".")
+	return types.FormatTickPrice(types.RoundToTick(price, tick), tick)
+}
+
+// NormalizeStopPrice aligns protective stops to Gate OrderPriceRound.
+func (t *GateTrader) NormalizeStopPrice(symbol, positionSide string, price float64) float64 {
+	contractName := t.convertSymbol(symbol)
+	contract, err := t.getContract(contractName)
+	if err != nil || contract == nil {
+		return price
 	}
-	decimals := 0
-	if dot := strings.IndexByte(trimmed, '.'); dot != -1 {
-		decimals = len(trimmed) - dot - 1
+	tick, err := strconv.ParseFloat(strings.TrimSpace(contract.OrderPriceRound), 64)
+	if err != nil || tick <= 0 {
+		return price
 	}
-	rounded := math.Round(price/tick) * tick
-	return fmt.Sprintf("%.*f", decimals, rounded)
+	return types.AlignStopPrice(positionSide, price, tick)
+}
+
+func formatGateStopPrice(contract *gateapi.Contract, positionSide string, price float64) string {
+	if contract == nil || strings.TrimSpace(contract.OrderPriceRound) == "" {
+		return strconv.FormatFloat(price, 'f', -1, 64)
+	}
+	tick, err := strconv.ParseFloat(strings.TrimSpace(contract.OrderPriceRound), 64)
+	if err != nil || tick <= 0 {
+		return strconv.FormatFloat(price, 'f', -1, 64)
+	}
+	aligned := types.AlignStopPrice(positionSide, price, tick)
+	return types.FormatTickPrice(aligned, tick)
 }
 
 // classifyGateTriggerOrder determines SL vs TP using both closing direction and Gate V4 Rule
@@ -646,7 +661,7 @@ func (t *GateTrader) SetStopLoss(symbol string, positionSide string, quantity, s
 	} else {
 		size = -size
 	}
-	priceStr := formatGatePrice(contract, stopPrice)
+	priceStr := formatGateStopPrice(contract, positionSide, stopPrice)
 
 	// Omit Close:true when specifying non-zero Size (Gate V4 requires Size=0 with Close=true).
 	trigger := gateapi.FuturesPriceTriggeredOrder{
@@ -702,7 +717,7 @@ func (t *GateTrader) SetStopLossClosePosition(symbol string, positionSide string
 		Trigger: gateapi.FuturesPriceTrigger{
 			StrategyType: 0,
 			PriceType:    0, // Latest price
-			Price:        formatGatePrice(contract, stopPrice),
+			Price:        formatGateStopPrice(contract, positionSide, stopPrice),
 			Rule:         rule,
 		},
 	}

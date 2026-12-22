@@ -1031,13 +1031,17 @@ func (t *OKXTrader) formatPrice(price float64, inst *OKXInstrument) string {
 	if inst == nil || inst.TickSz <= 0 {
 		return strconv.FormatFloat(price, 'f', -1, 64)
 	}
-	tickStr := strconv.FormatFloat(inst.TickSz, 'f', -1, 64)
-	decimals := 0
-	if dot := strings.IndexByte(tickStr, '.'); dot != -1 {
-		decimals = len(tickStr) - dot - 1
+	rounded := types.RoundToTick(price, inst.TickSz)
+	return types.FormatTickPrice(rounded, inst.TickSz)
+}
+
+// NormalizeStopPrice aligns protective stops to OKX tickSz without loosening.
+func (t *OKXTrader) NormalizeStopPrice(symbol, positionSide string, price float64) float64 {
+	inst, err := t.getInstrument(symbol)
+	if err != nil || inst == nil || inst.TickSz <= 0 {
+		return price
 	}
-	rounded := math.Round(price/inst.TickSz) * inst.TickSz
-	return fmt.Sprintf("%.*f", decimals, rounded)
+	return types.AlignStopPrice(positionSide, price, inst.TickSz)
 }
 
 func (t *OKXTrader) placeTPSLAlgoOrder(symbol, positionSide string, quantity, triggerPrice float64, isTP bool) (string, error) {
@@ -1104,6 +1108,7 @@ func (t *OKXTrader) placeTPSLAlgoOrder(symbol, positionSide string, quantity, tr
 
 // SetStopLoss sets stop loss order
 func (t *OKXTrader) SetStopLoss(symbol string, positionSide string, quantity, stopPrice float64) error {
+	stopPrice = t.NormalizeStopPrice(symbol, positionSide, stopPrice)
 	priceStr, err := t.placeTPSLAlgoOrder(symbol, positionSide, quantity, stopPrice, false)
 	if err != nil {
 		return fmt.Errorf("failed to set stop loss: %w", err)

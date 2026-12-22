@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/adshao/go-binance/v2/futures"
-	"github.com/stretchr/testify/assert"
 	"bunnytrade/trader/testutil"
 	"bunnytrade/trader/types"
+	"github.com/adshao/go-binance/v2/futures"
+	"github.com/stretchr/testify/assert"
 )
 
 // ============================================================
@@ -23,7 +23,7 @@ import (
 // Inherits TraderTestSuite and adds Binance Futures specific mock logic
 type BinanceFuturesTestSuite struct {
 	*testutil.TraderTestSuite // Embeds base test suite
-	mockServer              *httptest.Server
+	mockServer                *httptest.Server
 }
 
 // NewBinanceFuturesTestSuite Creates Binance Futures test suite
@@ -493,4 +493,53 @@ func TestBinanceInvalidatePositionCacheAndClearCache(t *testing.T) {
 	_, err = tr.GetPositions()
 	assert.NoError(t, err)
 	assert.Equal(t, 3, posCalls, "OpenLong should invalidate cached positions via clearCache")
+}
+
+func TestFuturesStopPriceTickAlignment(t *testing.T) {
+	tr := &FuturesTrader{
+		priceTickCache: map[string]float64{
+			"ETHUSDT":      0.01,
+			"1000PEPEUSDT": 0.0001,
+		},
+	}
+
+	assert.Equal(t, 1480.00, tr.NormalizeStopPrice("ETHUSDT", "SHORT", 1480.0067))
+	assert.Equal(t, 1480.01, tr.NormalizeStopPrice("ETHUSDT", "LONG", 1480.0067))
+	assert.Equal(t, "1480.00", tr.formatAlignedStopPrice("ETHUSDT", "SHORT", 1480.0067))
+	assert.Equal(t, "1480.01", tr.formatAlignedStopPrice("ETHUSDT", "LONG", 1480.0067))
+	assert.Equal(t, "0.0123", tr.formatAlignedStopPrice("1000PEPEUSDT", "SHORT", 0.01234))
+	assert.Equal(t, "0.0124", tr.formatAlignedStopPrice("1000PEPEUSDT", "LONG", 0.01234))
+	assert.Equal(t, "1480.01", tr.formatAlignedTriggerPrice("ETHUSDT", 1480.0067))
+}
+
+func TestFuturesSetStopLossSubmitsTickAlignedTrigger(t *testing.T) {
+	var gotTrigger string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/fapi/v1/algoOrder" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		gotTrigger = r.URL.Query().Get("triggerPrice")
+		if gotTrigger == "" {
+			_ = r.ParseForm()
+			gotTrigger = r.Form.Get("triggerPrice")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"algoId":1,"algoStatus":"NEW"}`))
+	}))
+	defer server.Close()
+
+	client := futures.NewClient("test-key", "test-secret")
+	client.BaseURL = server.URL
+	client.HTTPClient = server.Client()
+	tr := &FuturesTrader{
+		client: client,
+		priceTickCache: map[string]float64{
+			"ETHUSDT": 0.01,
+		},
+	}
+
+	err := tr.SetStopLossClosePosition("ETHUSDT", "SHORT", 1480.0067)
+	assert.NoError(t, err)
+	assert.Equal(t, "1480.00", gotTrigger)
 }
