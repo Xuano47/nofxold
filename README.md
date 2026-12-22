@@ -109,6 +109,8 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
   - 开仓后登记守卫，后台每 **4 秒**通过 REST 轮询现价（`GetMarketPrice` 最新成交价）；触发距离取 `min(BreakevenR × 初始风险, BreakevenAtrMult × ATR14)`（默认 `R=0.8`、`ATR×1.5`、周期 `5m`，任一乘数为 0 表示关闭对应分量）。
   - 到达触发价后，将交易所止损推到保本价（入场价 ±0.15% 缓冲，触发价与保本价之间额外保留 0.05% 安全垫，防止 tick 四舍五入倒挂）。
   - **交易所挂单是唯一事实基准**：改单前查询交易所当前活跃止损单，若已等于或优于保本价则直接标记完成跳过，绝不反向拉回；只允许单向收紧，失败带退避重试 3 次并明确告警，失败时恢复旧止损；平仓后清理残留保护单。
+  - **全交易所 tick 精度收口（方向感知）**：保本价与 ATR 候选价统一按各所权威价格网格对齐（Binance `PRICE_FILTER.tickSize`、OKX `tickSz`、Gate `OrderPriceRound`、Bitget `pricePlace/priceEndStep`、Hyperliquid 有效数字规则），**多头止损向上取、空头止损向下取**——普通四舍五入会放松风控，方向感知对齐只收紧不放宽；撤旧单前先预对齐，杜绝"撤旧单 → 新单精度被拒 → 恢复单也被拒"的裸奔窗口。
+  - **确定性精度拒单（如 Binance `-1111`）不永久熔断**：首次拒单先强制刷新该 symbol 规则缓存并按新网格重对齐、立即自愈重试一次；仍失败则按 **5m → 10m → 20m → 30m** 指数退避，成功后计数清零，无需重启即可恢复自动保本。退避期间 peak/ATR 追踪照常更新，恢复时不会拿旧峰值算出松止损；拿不到权威 tick 时 **fail-closed 直接报错**，绝不使用 `0.01` 之类的静默默认值（BTC tick 为 0.1，默认值本身就是雷）。
   - 重启后从交易所持仓与挂单恢复守卫；若止损已在保本位，直接标记完成并用当前价初始化峰值。
 - **ATR 吊灯移动止损（默认关闭，仅保本完成后生效）**：
   - 公式：多单 `peakPrice − mult × ATR14`，空单 `peakPrice + mult × ATR14`（`peakPrice` 为持仓以来最高/最低价）；默认倍数 `2.5`、参考周期 `1h`（周期必须来自策略已选 K 线，否则回退到已选最小周期）。
@@ -216,7 +218,8 @@ AI 决策新增 `update_stop_loss` 动作：对已持仓标的移动止损（可
 - **完整 K 线（Full Mode）**：传递所选周期的全量原始 K 线数据矩阵（50~100 根），适合需要长序列原始历史做全局推演的模型。
 - **精简 K 线（Compact Mode，5 根表格）**：
   - 提炼该周期的价格区间 `Range (N bars): [Low ~ High]` 与客观数学分位 `Position in Range: xx.x%`；
-  - 仅输出**最后 5 根微观 K 线**的 `Time,O,H,L,C,V` 表格，缩减 ~75% Token。
+  - 仅输出**最后 5 根微观 K 线**的 `Time,O,H,L,C,V` 表格，缩减 ~75% Token；
+  - **量能基准行 `Volume vs avg (N bars, last closed)`**：最后一根**已收盘** K 线的 USDT 成交额（`Volume × Close`）除以最近 N 根已收盘 K 线成交额均值（`N = min(已收盘根数, 20)`，不足 20 按实际根数标注），与 `V(USDT)` 列同口径；forming 半截量不参与比值，AI 据此判断当前量放在更大窗口里是否异常放量。
 - **量化 K 线（Quant Mode，3 根已收盘微观特征 + Forming 实时预警 · 强烈推荐）**：
   - **彻底消灭数字表格**：完全剔除 `Time,O,H,L,C,V` 浮点数矩阵，由后端代码原生计算最近 3 根**已收盘** K 线（`bar[t-3] ~ bar[t-1]`）的纯客观物理与几何特征（3-bar Range 振幅跨度、均量比 `Volume: Xx avg (closed bars only)`、实体涨跌幅 `%`、上下影线比例 `Upper/Lower Wick %`）；
   - **统一量比口径与拆分 Forming Bar**：分子与 20 根均量分母全部只统计已收盘 K 线，杜绝刚开盘前几秒产生 `0.05x` 假缩量；当前正在走的 K 线单独拆为末行 `forming bar (HH:MM, elapsed X%): +Y.YY% | Upper Wick / Lower Wick | Volume so far: Z.ZZx`，让 `1h/4h` 盘中长插针与突发放量依然可见；
