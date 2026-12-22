@@ -54,6 +54,10 @@ type FuturesTrader struct {
 	positionsCacheTime  time.Time
 	positionsCacheMutex sync.RWMutex
 
+	// Price filter cache: symbol -> PRICE_FILTER.tickSize.
+	priceTickCache      map[string]float64
+	priceTickCacheMutex sync.RWMutex
+
 	// Cache validity period (15 seconds)
 	cacheDuration time.Duration
 }
@@ -65,10 +69,11 @@ func NewFuturesTrader(apiKey, secretKey string, userId string) *FuturesTrader {
 	// Sync time to avoid "Timestamp ahead" error
 	syncBinanceServerTime(client)
 	trader := &FuturesTrader{
-		client:        client,
-		apiKey:        apiKey,
-		secretKey:     secretKey,
-		cacheDuration: 15 * time.Second, // 15-second cache
+		client:         client,
+		apiKey:         apiKey,
+		secretKey:      secretKey,
+		cacheDuration:  15 * time.Second, // 15-second cache
+		priceTickCache: make(map[string]float64),
 	}
 
 	// Set dual-side position mode (Hedge Mode)
@@ -894,13 +899,21 @@ func (t *FuturesTrader) SetStopLoss(symbol string, positionSide string, quantity
 		posSide = futures.PositionSideTypeShort
 	}
 
+	// Binance's Algo stop path maps every non-LONG side to SHORT; keep tick
+	// alignment direction identical to the order side actually submitted.
+	alignPositionSide := "SHORT"
+	if positionSide == "LONG" {
+		alignPositionSide = "LONG"
+	}
+	triggerPrice := t.formatAlignedStopPrice(symbol, alignPositionSide, stopPrice)
+
 	// Use new Algo Order API
 	_, err := t.client.NewCreateAlgoOrderService().
 		Symbol(symbol).
 		Side(side).
 		PositionSide(posSide).
 		Type(futures.AlgoOrderTypeStopMarket).
-		TriggerPrice(fmt.Sprintf("%.8f", stopPrice)).
+		TriggerPrice(triggerPrice).
 		WorkingType(futures.WorkingTypeContractPrice).
 		ClosePosition(true).
 		ClientAlgoId(genClientOrderID()).
@@ -910,7 +923,7 @@ func (t *FuturesTrader) SetStopLoss(symbol string, positionSide string, quantity
 		return fmt.Errorf("failed to set stop-loss: %w", err)
 	}
 
-	logger.Infof("  Stop-loss price set (Algo Order): %.4f", stopPrice)
+	logger.Infof("  Stop-loss price set (Algo Order): %s", triggerPrice)
 	return nil
 }
 
@@ -1104,13 +1117,15 @@ func (t *FuturesTrader) SetTakeProfit(symbol string, positionSide string, quanti
 		posSide = futures.PositionSideTypeShort
 	}
 
+	triggerPrice := t.formatAlignedTriggerPrice(symbol, takeProfitPrice)
+
 	// Use new Algo Order API
 	_, err := t.client.NewCreateAlgoOrderService().
 		Symbol(symbol).
 		Side(side).
 		PositionSide(posSide).
 		Type(futures.AlgoOrderTypeTakeProfitMarket).
-		TriggerPrice(fmt.Sprintf("%.8f", takeProfitPrice)).
+		TriggerPrice(triggerPrice).
 		WorkingType(futures.WorkingTypeContractPrice).
 		ClosePosition(true).
 		ClientAlgoId(genClientOrderID()).
@@ -1120,7 +1135,7 @@ func (t *FuturesTrader) SetTakeProfit(symbol string, positionSide string, quanti
 		return fmt.Errorf("failed to set take-profit: %w", err)
 	}
 
-	logger.Infof("  Take-profit price set (Algo Order): %.4f", takeProfitPrice)
+	logger.Infof("  Take-profit price set (Algo Order): %s", triggerPrice)
 	return nil
 }
 
@@ -1228,6 +1243,76 @@ func (t *FuturesTrader) FormatQuantity(symbol string, quantity float64) (string,
 
 	format := fmt.Sprintf("%%.%df", precision)
 	return fmt.Sprintf(format, quantity), nil
+}
+
+// NormalizeStopPrice aligns a protective stop to Binance PRICE_FILTER.tickSize
+// without loosening it: long stops round up, short stops round down.
+func (t *FuturesTrader) NormalizeStopPrice(symbol, positionSide string, price float64) float64 {
+	tickSize, err := t.getPriceTick(symbol)
+	if err != nil || tickSize <= 0 {
+		return price
+	}
+	return types.AlignStopPrice(positionSide, price, tickSize)
+}
+
+func (t *FuturesTrader) formatAlignedStopPrice(symbol, positionSide string, price float64) string {
+	tickSize, err := t.getPriceTick(symbol)
+	if err != nil || tickSize <= 0 {
+		return fmt.Sprintf("%.8f", price)
+	}
+	aligned := types.AlignStopPrice(positionSide, price, tickSize)
+	return types.FormatTickPrice(aligned, tickSize)
+}
+
+func (t *FuturesTrader) formatAlignedTriggerPrice(symbol string, price float64) string {
+	tickSize, err := t.getPriceTick(symbol)
+	if err != nil || tickSize <= 0 {
+		return fmt.Sprintf("%.8f", price)
+	}
+	aligned := types.RoundToTick(price, tickSize)
+	return types.FormatTickPrice(aligned, tickSize)
+}
+
+func (t *FuturesTrader) getPriceTick(symbol string) (float64, error) {
+	t.priceTickCacheMutex.RLock()
+	if t.priceTickCache != nil {
+		if tickSize, ok := t.priceTickCache[symbol]; ok && tickSize > 0 {
+			t.priceTickCacheMutex.RUnlock()
+			return tickSize, nil
+		}
+	}
+	t.priceTickCacheMutex.RUnlock()
+
+	exchangeInfo, err := t.client.NewExchangeInfoService().Do(context.Background())
+	if err != nil {
+		return 0, fmt.Errorf("failed to get trading rules: %w", err)
+	}
+
+	for _, s := range exchangeInfo.Symbols {
+		if s.Symbol != symbol {
+			continue
+		}
+		for _, filter := range s.Filters {
+			if filter["filterType"] != "PRICE_FILTER" {
+				continue
+			}
+			tickText, _ := filter["tickSize"].(string)
+			tickSize, parseErr := strconv.ParseFloat(tickText, 64)
+			if parseErr != nil || tickSize <= 0 {
+				return 0, fmt.Errorf("invalid PRICE_FILTER.tickSize %q for %s", tickText, symbol)
+			}
+			t.priceTickCacheMutex.Lock()
+			if t.priceTickCache == nil {
+				t.priceTickCache = make(map[string]float64)
+			}
+			t.priceTickCache[symbol] = tickSize
+			t.priceTickCacheMutex.Unlock()
+			return tickSize, nil
+		}
+	}
+
+	// Binance USDT perpetual pairs normally use 0.01 as the conservative fallback.
+	return 0.01, nil
 }
 
 // GetSymbolPricePrecision gets the price precision for a trading pair

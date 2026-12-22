@@ -1,8 +1,12 @@
 package trader
 
 import (
+	"errors"
+	"fmt"
 	"math"
 	"testing"
+
+	binancecommon "github.com/adshao/go-binance/v2/common"
 )
 
 // TestValidateRiskReward verifies the open gate measuring reward/risk from the
@@ -287,5 +291,23 @@ func TestResolveReanchorStopLoss(t *testing.T) {
 				t.Errorf("resolveReanchorStopLoss() = (%.4f, %v), want (%.4f, %v)", gotSL, gotSkipped, tt.wantSL, tt.wantSkipped)
 			}
 		})
+	}
+}
+
+func TestIsDeterministicStopRejection(t *testing.T) {
+	apiErr := binancecommon.APIError{Code: -1111, Message: "Precision is over the maximum defined for this asset."}
+	wrapped := fmt.Errorf("place breakeven stop: %w", apiErr)
+
+	if !isDeterministicStopRejection(wrapped) {
+		t.Fatal("wrapped Binance -1111 must be classified as deterministic")
+	}
+	if !isDeterministicStopRejection(errors.New("<APIError> code=-1111, msg=Precision is over the maximum defined for this asset.")) {
+		t.Fatal("stringified Binance -1111 must be classified as deterministic")
+	}
+	if isDeterministicStopRejection(errors.New("context deadline exceeded")) {
+		t.Fatal("transient network errors must remain retryable")
+	}
+	if isDeterministicStopRejection(&binancecommon.APIError{Code: -2010, Message: "insufficient balance"}) {
+		t.Fatal("other Binance API errors must not all be terminal")
 	}
 }

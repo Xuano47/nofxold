@@ -1724,7 +1724,7 @@ func (t *HyperliquidTrader) SetStopLoss(symbol string, positionSide string, quan
 	isBuy := positionSide == "SHORT" // Short position stop loss = buy, long position stop loss = sell
 
 	// ⚠️ Critical: Price needs to be processed to 5 significant figures & 6-szDecimals cap
-	roundedStopPrice := t.roundPriceForCoin(coin, stopPrice)
+	roundedStopPrice := t.NormalizeStopPrice(symbol, positionSide, stopPrice)
 
 	// Check if this is an xyz dex asset (stocks, forex, commodities)
 	isXyz := strings.HasPrefix(coin, "xyz:")
@@ -1956,6 +1956,12 @@ func (t *HyperliquidTrader) roundPriceForCoin(coin string, price float64) float6
 	}
 	scale := math.Pow10(maxDecimals)
 	return math.Round(rounded*scale) / scale
+}
+
+// NormalizeStopPrice applies Hyperliquid's significant-figure/decimal price rules.
+// Its API does not expose a single Binance-style tick grid here.
+func (t *HyperliquidTrader) NormalizeStopPrice(symbol, positionSide string, price float64) float64 {
+	return t.roundPriceForCoin(convertSymbolToHyperliquid(symbol), price)
 }
 
 // convertSymbolToHyperliquid converts standard symbol to Hyperliquid format
