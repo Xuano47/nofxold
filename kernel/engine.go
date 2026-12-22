@@ -1457,7 +1457,7 @@ func (e *StrategyEngine) formatCompactTimeframeSeriesData(sb *strings.Builder, d
 
 	lastBar := data.Klines[len(data.Klines)-1]
 	priceDec := market.PriceDecimals(lastBar.Close)
-	closedKlines, formingBar, elapsedPct, _, _ := splitQuantBars(data.Klines, time.Now().UnixMilli())
+	closedKlines, formingBar, elapsedPct, _, volWindow := splitQuantBars(data.Klines, time.Now().UnixMilli())
 
 	// 1. Calculate Range (High / Low across closed lookback bars) and Position in Range percentage
 	sb.WriteString(formatClosedRangeLine(data.Klines, closedKlines, lastBar.Close, priceDec))
@@ -1489,7 +1489,20 @@ func (e *StrategyEngine) formatCompactTimeframeSeriesData(sb *strings.Builder, d
 	if len(bars) > compactBarCount {
 		bars = bars[len(bars)-compactBarCount:]
 	}
-	writeOHLCVRows(sb, bars, priceDec, formingBar != nil, elapsedPct)
+	volFooter := ""
+	if volWindow > 0 && len(closedKlines) > 0 {
+		start := len(closedKlines) - volWindow
+		var sumNotional float64
+		for _, k := range closedKlines[start:] {
+			sumNotional += k.Volume * k.Close
+		}
+		if avgNotional := sumNotional / float64(volWindow); avgNotional > 0 {
+			lastClosed := closedKlines[len(closedKlines)-1]
+			ratio := (lastClosed.Volume * lastClosed.Close) / avgNotional
+			volFooter = fmt.Sprintf("Volume vs avg (%d bars, last closed): %.2fx\n", volWindow, ratio)
+		}
+	}
+	writeOHLCVRows(sb, bars, priceDec, formingBar != nil, elapsedPct, volFooter)
 
 	// 4. Moving Averages: EMA stays at 8 closed points
 	if indicators.EnableEMA {
@@ -1526,7 +1539,7 @@ func (e *StrategyEngine) formatCompactTimeframeSeriesData(sb *strings.Builder, d
 	sb.WriteString("\n")
 }
 
-func writeOHLCVRows(sb *strings.Builder, bars []market.KlineBar, priceDec int, hasForming bool, elapsedPct int) {
+func writeOHLCVRows(sb *strings.Builder, bars []market.KlineBar, priceDec int, hasForming bool, elapsedPct int, footer string) {
 	sb.WriteString("\nTime,O,H,L,C,V(USDT)\n")
 	for i, k := range bars {
 		t := time.Unix(k.Time/1000, 0).UTC()
@@ -1542,6 +1555,9 @@ func writeOHLCVRows(sb *strings.Builder, bars []market.KlineBar, priceDec int, h
 			market.FormatCompact(k.Close, priceDec),
 			formatCompactNotional(k.Volume*k.Close),
 		))
+	}
+	if footer != "" {
+		sb.WriteString(footer)
 	}
 	sb.WriteString("\n")
 }
@@ -1840,7 +1856,7 @@ func (e *StrategyEngine) formatFullTimeframeSeriesData(sb *strings.Builder, data
 		priceDec := market.PriceDecimals(lastBar.Close)
 		_, formingBar, elapsedPct, _, _ := splitQuantBars(data.Klines, time.Now().UnixMilli())
 		hasForming = formingBar != nil
-		writeOHLCVRows(sb, data.Klines, priceDec, hasForming, elapsedPct)
+		writeOHLCVRows(sb, data.Klines, priceDec, hasForming, elapsedPct, "")
 	} else if len(data.MidPrices) > 0 {
 		sb.WriteString(fmt.Sprintf("Mid prices: %s\n\n", formatFloatSlice(data.MidPrices)))
 		if indicators.EnableVolume && len(data.Volume) > 0 {

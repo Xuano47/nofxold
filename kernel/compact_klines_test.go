@@ -103,6 +103,11 @@ func TestCompactKlinesMode(t *testing.T) {
 			t.Errorf("Expected 6 CSV lines (header + 5 bars), got %d lines", csvLines)
 		}
 
+		// 3b. Volume footer: last closed bar turnover vs N-bar average (same basis as V(USDT))
+		if !strings.Contains(out, "Volume vs avg (9 bars, last closed): 1.29x") {
+			t.Errorf("Expected compact volume ratio footer, got:\n%s", out)
+		}
+
 		// 4. EMA should be compressed to one line with live-price distance and slope
 		if !strings.Contains(out, "EMA20 167 (+13.8%, slope↑) | EMA50 147 (+29.3%, slope↑)") {
 			t.Errorf("Expected compressed EMA line, got:\n%s", out)
@@ -156,6 +161,11 @@ func TestCompactKlinesMode(t *testing.T) {
 		}
 		if csvLines != 11 { // Header + 10 rows
 			t.Errorf("Expected 11 CSV lines (header + 10 bars), got %d lines", csvLines)
+		}
+
+		// 2b. Compact-only volume footer must not leak into full mode
+		if strings.Contains(out, "Volume vs avg") {
+			t.Errorf("Full mode must not contain compact volume footer, got:\n%s", out)
 		}
 
 		// 3. Should have full MACD without "(last 5)"
