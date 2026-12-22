@@ -525,6 +525,7 @@ func getSchemaPromptZH(f SchemaFeatures) string {
 	}
 	prompt += fundingLine + "\n"
 	prompt += "- **价格区间与分位 (Range)**: 最近 N 根已收盘 K 线滚动窗口的含影线高低极值 [Low ~ High]（随新 K 线收盘滚动更新）；`(Nb)` 表示该极值距最新已收盘 K 线的根数（同价取最近一次触及）；Position in Range 为现价相对该窗口的百分比位置（超出窗口极值时显示 <0% 或 >100%）\n"
+	prompt += "- **成交量均量对比 (Volume vs avg)**: 精简 K 线模式输出 `Volume vs avg (N bars, last closed): X.XXx`，为最后一根已收盘 K 线的 USDT 成交额（`Volume × Close`，与 `V(USDT)` 列同口径）除以最近 N 根已收盘 K 线成交额均值（N≤20，不足 20 根时如实显示实际根数）；未收盘的 `forming` 行不参与该比值\n"
 	prompt += "- **峰值盈亏与回撤 (Peak PnL / Drawdown)**: 该持仓历史达到的最高浮盈%及当前从峰值的回落幅度\n"
 	prompt += "- **平仓原因 (Reason)**: `stop_loss`（止损触发）/ `take_profit`（止盈触发）/ `ai_close`（AI 主动平仓）/ `sync`（交易所同步平仓，无法归类时兜底）\n"
 	marketLine := "- **大盘与宏观背景 (Market Context)**: `BTC Benchmark` 为全市场大盘参考（非候选开单标的，周期见行内标签）；`Macro Risk` 为 `QQQ`、`DXY`、`VIX`、`US10Y` 实时涨跌（休市时段自动隐藏或标注 `[closed]`）；`Crypto Rotation` 为 `BTC.D`（市占率）与 `ETH/BTC`（轮动强弱）"
@@ -560,6 +561,7 @@ func getSchemaPromptEN(f SchemaFeatures) string {
 	}
 	prompt += fundingLine + "\n"
 	prompt += "- **Price Range & Position (Range)**: High/low wick extremes [Low ~ High] over the rolling window of the last N closed bars (shifts as new bars close); `(Nb)` tags show how many closed bars ago the extreme was set (latest touch wins on ties); Position in Range is live price percentage vs that closed window (<0% or >100% when live price is outside the window)\n"
+	prompt += "- **Volume vs Average**: Compact kline mode prints `Volume vs avg (N bars, last closed): X.XXx`, the last closed bar's USDT turnover (`Volume × Close`, same basis as the `V(USDT)` column) divided by the mean turnover of the last N closed bars (N≤20, showing the actual count when fewer than 20 exist); the unclosed `forming` bar is excluded from this ratio\n"
 	prompt += "- **Peak PnL & Drawdown**: Historical max unrealized PnL% of active position, and pullback from peak\n"
 	prompt += "- **Close Reason (Reason)**: `stop_loss` (stop-loss hit) / `take_profit` (take-profit hit) / `ai_close` (AI-initiated close) / `sync` (exchange sync fallback when unattributed)\n"
 	marketLine := "- **Market Context**: `BTC Benchmark` is the broad market reference (not a candidate signal; timeframes labeled inline); `Macro Risk` reports `QQQ`, `DXY`, `VIX`, and `US10Y` (`[closed]` outside US hours); `Crypto Rotation` reports `BTC.D` dominance and `ETH/BTC`"

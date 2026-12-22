@@ -1427,7 +1427,24 @@ func (e *StrategyEngine) formatCompactTimeframeSeriesData(sb *strings.Builder, d
 	if len(bars) > compactBarCount {
 		bars = bars[len(bars)-compactBarCount:]
 	}
-	writeOHLCVRows(sb, bars, priceDec, formingBar != nil, elapsedPct)
+	volFooter := ""
+	if n := len(closedKlines); n > 0 {
+		win := n
+		if win > 20 {
+			win = 20
+		}
+		totalNotional := 0.0
+		for i := n - win; i < n; i++ {
+			totalNotional += closedKlines[i].Volume * closedKlines[i].Close
+		}
+		avgNotional := totalNotional / float64(win)
+		if avgNotional > 0 {
+			lastClosed := closedKlines[n-1]
+			ratio := (lastClosed.Volume * lastClosed.Close) / avgNotional
+			volFooter = fmt.Sprintf("Volume vs avg (%d bars, last closed): %.2fx", win, ratio)
+		}
+	}
+	writeOHLCVRows(sb, bars, priceDec, formingBar != nil, elapsedPct, volFooter)
 
 	// 4. Moving Averages: EMA stays at 8 closed points
 	if indicators.EnableEMA {
@@ -1464,7 +1481,7 @@ func (e *StrategyEngine) formatCompactTimeframeSeriesData(sb *strings.Builder, d
 	sb.WriteString("\n")
 }
 
-func writeOHLCVRows(sb *strings.Builder, bars []market.KlineBar, priceDec int, hasForming bool, elapsedPct int) {
+func writeOHLCVRows(sb *strings.Builder, bars []market.KlineBar, priceDec int, hasForming bool, elapsedPct int, footer string) {
 	sb.WriteString("\nTime,O,H,L,C,V(USDT)\n")
 	for i, k := range bars {
 		t := time.Unix(k.Time/1000, 0).UTC()
@@ -1480,6 +1497,10 @@ func writeOHLCVRows(sb *strings.Builder, bars []market.KlineBar, priceDec int, h
 			market.FormatCompact(k.Close, priceDec),
 			formatCompactNotional(k.Volume*k.Close),
 		))
+	}
+	if footer != "" {
+		sb.WriteString(footer)
+		sb.WriteString("\n")
 	}
 	sb.WriteString("\n")
 }
@@ -1617,7 +1638,7 @@ func (e *StrategyEngine) formatFullTimeframeSeriesData(sb *strings.Builder, data
 		priceDec := market.PriceDecimals(lastBar.Close)
 		_, formingBar, elapsedPct, _, _ := splitQuantBars(data.Klines, time.Now().UnixMilli())
 		hasForming = formingBar != nil
-		writeOHLCVRows(sb, data.Klines, priceDec, hasForming, elapsedPct)
+		writeOHLCVRows(sb, data.Klines, priceDec, hasForming, elapsedPct, "")
 	} else if len(data.MidPrices) > 0 {
 		sb.WriteString(fmt.Sprintf("Mid prices: %s\n\n", formatFloatSlice(data.MidPrices)))
 		if indicators.EnableVolume && len(data.Volume) > 0 {
