@@ -54,8 +54,8 @@ type FuturesTrader struct {
 	positionsCacheTime  time.Time
 	positionsCacheMutex sync.RWMutex
 
-	// Price filter cache: symbol -> PRICE_FILTER.tickSize.
-	priceTickCache      map[string]float64
+	// Price filter cache: symbol -> cached PRICE_FILTER.tickSize.
+	priceTickCache      map[string]priceTickCacheEntry
 	priceTickCacheMutex sync.RWMutex
 
 	// Cache validity period (15 seconds)
@@ -73,7 +73,7 @@ func NewFuturesTrader(apiKey, secretKey string, userId string) *FuturesTrader {
 		apiKey:         apiKey,
 		secretKey:      secretKey,
 		cacheDuration:  15 * time.Second, // 15-second cache
-		priceTickCache: make(map[string]float64),
+		priceTickCache: make(map[string]priceTickCacheEntry),
 	}
 
 	// Set dual-side position mode (Hedge Mode)
@@ -905,7 +905,10 @@ func (t *FuturesTrader) SetStopLoss(symbol string, positionSide string, quantity
 	if positionSide == "LONG" {
 		alignPositionSide = "LONG"
 	}
-	triggerPrice := t.formatAlignedStopPrice(symbol, alignPositionSide, stopPrice)
+	triggerPrice, tickErr := t.formatAlignedStopPrice(symbol, alignPositionSide, stopPrice)
+	if tickErr != nil {
+		return fmt.Errorf("resolve stop price precision for %s: %w", symbol, tickErr)
+	}
 
 	// Use new Algo Order API
 	_, err := t.client.NewCreateAlgoOrderService().
@@ -1117,7 +1120,10 @@ func (t *FuturesTrader) SetTakeProfit(symbol string, positionSide string, quanti
 		posSide = futures.PositionSideTypeShort
 	}
 
-	triggerPrice := t.formatAlignedTriggerPrice(symbol, takeProfitPrice)
+	triggerPrice, tickErr := t.formatAlignedTriggerPrice(symbol, takeProfitPrice)
+	if tickErr != nil {
+		return fmt.Errorf("resolve take-profit price precision for %s: %w", symbol, tickErr)
+	}
 
 	// Use new Algo Order API
 	_, err := t.client.NewCreateAlgoOrderService().
@@ -1255,31 +1261,56 @@ func (t *FuturesTrader) NormalizeStopPrice(symbol, positionSide string, price fl
 	return types.AlignStopPrice(positionSide, price, tickSize)
 }
 
-func (t *FuturesTrader) formatAlignedStopPrice(symbol, positionSide string, price float64) string {
+func (t *FuturesTrader) formatAlignedStopPrice(symbol, positionSide string, price float64) (string, error) {
 	tickSize, err := t.getPriceTick(symbol)
-	if err != nil || tickSize <= 0 {
-		return fmt.Sprintf("%.8f", price)
+	if err != nil {
+		return "", err
 	}
 	aligned := types.AlignStopPrice(positionSide, price, tickSize)
-	return types.FormatTickPrice(aligned, tickSize)
+	return types.FormatTickPrice(aligned, tickSize), nil
 }
 
-func (t *FuturesTrader) formatAlignedTriggerPrice(symbol string, price float64) string {
+func (t *FuturesTrader) formatAlignedTriggerPrice(symbol string, price float64) (string, error) {
 	tickSize, err := t.getPriceTick(symbol)
-	if err != nil || tickSize <= 0 {
-		return fmt.Sprintf("%.8f", price)
+	if err != nil {
+		return "", err
 	}
 	aligned := types.RoundToTick(price, tickSize)
-	return types.FormatTickPrice(aligned, tickSize)
+	return types.FormatTickPrice(aligned, tickSize), nil
+}
+
+// priceTickCacheTTL bounds how long a cached PRICE_FILTER.tickSize is trusted.
+// Exchange rules change rarely, but a TTL plus explicit invalidation after a
+// precision rejection prevents a stale entry from becoming a permanent lie.
+const priceTickCacheTTL = 6 * time.Hour
+
+type priceTickCacheEntry struct {
+	tickSize  float64
+	fetchedAt time.Time
+}
+
+// InvalidateStopPriceRules drops the cached tick for one symbol so the next
+// lookup re-fetches exchangeInfo. It is called after a deterministic exchange
+// precision rejection (for example Binance -1111) as a self-heal step.
+func (t *FuturesTrader) InvalidateStopPriceRules(symbol string) {
+	t.priceTickCacheMutex.Lock()
+	delete(t.priceTickCache, symbol)
+	t.priceTickCacheMutex.Unlock()
+}
+
+// EnsureStopPriceRules verifies an authoritative PRICE_FILTER.tickSize is
+// available. The protection flow calls it before cancelling the live stop so a
+// rule/network outage cannot open a cancel-old/place-failed/restore-failed gap.
+func (t *FuturesTrader) EnsureStopPriceRules(symbol string) error {
+	_, err := t.getPriceTick(symbol)
+	return err
 }
 
 func (t *FuturesTrader) getPriceTick(symbol string) (float64, error) {
 	t.priceTickCacheMutex.RLock()
-	if t.priceTickCache != nil {
-		if tickSize, ok := t.priceTickCache[symbol]; ok && tickSize > 0 {
-			t.priceTickCacheMutex.RUnlock()
-			return tickSize, nil
-		}
+	if entry, ok := t.priceTickCache[symbol]; ok && entry.tickSize > 0 && time.Since(entry.fetchedAt) < priceTickCacheTTL {
+		t.priceTickCacheMutex.RUnlock()
+		return entry.tickSize, nil
 	}
 	t.priceTickCacheMutex.RUnlock()
 
@@ -1303,48 +1334,38 @@ func (t *FuturesTrader) getPriceTick(symbol string) (float64, error) {
 			}
 			t.priceTickCacheMutex.Lock()
 			if t.priceTickCache == nil {
-				t.priceTickCache = make(map[string]float64)
+				t.priceTickCache = make(map[string]priceTickCacheEntry)
 			}
-			t.priceTickCache[symbol] = tickSize
+			t.priceTickCache[symbol] = priceTickCacheEntry{tickSize: tickSize, fetchedAt: time.Now()}
 			t.priceTickCacheMutex.Unlock()
 			return tickSize, nil
 		}
 	}
 
-	// Binance USDT perpetual pairs normally use 0.01 as the conservative fallback.
-	return 0.01, nil
+	// Fail closed: a hard-coded default (e.g. 0.01) is wrong for symbols such
+	// as BTCUSDT (tick 0.1) and would submit an illegal precision silently.
+	return 0, fmt.Errorf("PRICE_FILTER.tickSize not found for %s in exchangeInfo", symbol)
 }
 
-// GetSymbolPricePrecision gets the price precision for a trading pair
+// GetSymbolPricePrecision gets the price precision (number of tick decimals)
+// for a trading pair from its PRICE_FILTER.
 func (t *FuturesTrader) GetSymbolPricePrecision(symbol string) (int, error) {
-	exchangeInfo, err := t.client.NewExchangeInfoService().Do(context.Background())
+	tickSize, err := t.getPriceTick(symbol)
 	if err != nil {
-		return 0, fmt.Errorf("failed to get trading rules: %w", err)
+		return 0, err
 	}
-
-	for _, s := range exchangeInfo.Symbols {
-		if s.Symbol == symbol {
-			// Get precision from PRICE_FILTER filter
-			for _, filter := range s.Filters {
-				if filter["filterType"] == "PRICE_FILTER" {
-					tickSize := filter["tickSize"].(string)
-					precision := calculatePrecision(tickSize)
-					return precision, nil
-				}
-			}
-		}
+	tickText := strconv.FormatFloat(tickSize, 'f', -1, 64)
+	if dot := strings.IndexByte(tickText, '.'); dot >= 0 {
+		return len(tickText) - dot - 1, nil
 	}
-
-	// Default to 2 decimal places for price
-	return 2, nil
+	return 0, nil
 }
 
 // FormatPrice formats price to correct precision
 func (t *FuturesTrader) FormatPrice(symbol string, price float64) (string, error) {
 	precision, err := t.GetSymbolPricePrecision(symbol)
 	if err != nil {
-		// If retrieval fails, use default format
-		return fmt.Sprintf("%.2f", price), nil
+		return "", err
 	}
 
 	format := fmt.Sprintf("%%.%df", precision)
