@@ -37,6 +37,34 @@ func normalizeGuardStopPrice(trader Trader, symbol, positionSide string, price f
 	return price
 }
 
+// stopPriceRuleInvalidator is implemented by adapters that cache exchange
+// price rules (tickSize etc.). A deterministic precision rejection triggers a
+// forced refresh before the one self-heal retry.
+type stopPriceRuleInvalidator interface {
+	InvalidateStopPriceRules(symbol string)
+}
+
+func invalidateGuardStopRules(trader Trader, symbol string) {
+	if invalidator, ok := trader.(stopPriceRuleInvalidator); ok {
+		invalidator.InvalidateStopPriceRules(symbol)
+	}
+}
+
+// stopPriceRulePreparer is implemented by adapters that can verify an
+// authoritative price grid is available BEFORE the protection flow cancels a
+// live stop. Without this preflight a tick-resolution failure after cancel
+// would also break the restore order, leaving the position naked.
+type stopPriceRulePreparer interface {
+	EnsureStopPriceRules(symbol string) error
+}
+
+func ensureGuardStopRules(trader Trader, symbol string) error {
+	if preparer, ok := trader.(stopPriceRulePreparer); ok {
+		return preparer.EnsureStopPriceRules(symbol)
+	}
+	return nil
+}
+
 // isDeterministicStopRejection identifies exchange rule errors that cannot be
 // fixed by retrying the identical request (notably Binance -1111 precision).
 func isDeterministicStopRejection(err error) bool {
@@ -243,11 +271,34 @@ const (
 	breakevenPollPeriod  = 4 * time.Second
 	breakevenMaxAttempts = 3
 
+	// Deterministic exchange rejections (e.g. Binance -1111) first trigger a
+	// rule-cache refresh + re-align + one immediate retry. If still rejected,
+	// the guard backs off exponentially instead of either spinning every 4s
+	// or staying dead until a container restart: 5m, 10m, 20m, 30m, 30m...
+	guardRejectBackoffBase = 5 * time.Minute
+	guardRejectBackoffMax  = 30 * time.Minute
+
 	// ATR trailing stop (chandelier exit) tuning.
 	atrTrailingCacheTTL = 15 * time.Minute
 	atrTrailingStepPct  = 0.002
 	atrTrailingStepAtr  = 0.15
 )
+
+// guardRejectBackoff returns the wait before the next push attempt after the
+// count-th consecutive deterministic rejection.
+func guardRejectBackoff(count int) time.Duration {
+	if count <= 1 {
+		return guardRejectBackoffBase
+	}
+	d := guardRejectBackoffBase
+	for i := 1; i < count; i++ {
+		d *= 2
+		if d >= guardRejectBackoffMax {
+			return guardRejectBackoffMax
+		}
+	}
+	return d
+}
 
 type breakevenGuard struct {
 	Symbol         string
@@ -260,11 +311,13 @@ type breakevenGuard struct {
 	InFlight       bool
 	Done           bool
 
-	// TerminalRejected stops the 4s retry loop after a deterministic exchange
-	// rule rejection (for example Binance -1111). Done stays false because the
-	// breakeven transition did not complete.
-	TerminalRejected bool
-	TerminalReason   string
+	// Deterministic exchange rule rejections (for example Binance -1111) put
+	// the push path on exponential backoff until RetryAfter. Done is never
+	// flipped by this state: a failed breakeven stays pending and a failed
+	// trailing push keeps tracking peak/ATR, so recovery needs no restart.
+	RetryAfter   time.Time
+	RejectCount  int
+	RejectReason string
 
 	// ATR trailing stop state (active only after Done).
 	PeakPrice        float64
@@ -563,16 +616,16 @@ func (at *AutoTrader) checkBreakevenGuards() {
 		at.breakevenGuardsMutex.RUnlock()
 		return
 	}
+	now := time.Now()
 	pending := make([]breakevenGuard, 0, len(at.breakevenGuards))
 	trailingPending := make([]breakevenGuard, 0, len(at.breakevenGuards))
 	for _, g := range at.breakevenGuards {
 		if g == nil {
 			continue
 		}
-		if g.TerminalRejected {
-			continue
-		}
-		if !g.Done && !g.InFlight {
+		// Backoff gates only new pushes. Done trailing guards stay in the
+		// trailing set regardless of RetryAfter so peak/ATR keep updating.
+		if !g.Done && !g.InFlight && !now.Before(g.RetryAfter) {
 			pending = append(pending, *g)
 		} else if g.Done && !g.TrailingInFlight {
 			trailingPending = append(trailingPending, *g)
@@ -737,6 +790,11 @@ func (at *AutoTrader) checkAtrTrailingGuards(candidates []breakevenGuard, active
 			at.breakevenGuardsMutex.Unlock()
 			continue
 		}
+		if time.Now().Before(cur.RetryAfter) {
+			// Peak/ATR above are already updated; only the push is gated.
+			at.breakevenGuardsMutex.Unlock()
+			continue
+		}
 		cur.TrailingInFlight = true
 		guardCopy := *cur
 		at.breakevenGuardsMutex.Unlock()
@@ -746,17 +804,56 @@ func (at *AutoTrader) checkAtrTrailingGuards(candidates []breakevenGuard, active
 	}
 }
 
-func (at *AutoTrader) markGuardTerminal(key string, reason error) {
+// markGuardBackoff records a consecutive deterministic rejection and arms
+// exponential backoff. Done is intentionally left untouched. It returns the
+// applied backoff duration (0 when the guard has vanished).
+func (at *AutoTrader) markGuardBackoff(key string, reason error) time.Duration {
+	at.breakevenGuardsMutex.Lock()
+	defer at.breakevenGuardsMutex.Unlock()
+	cur := at.breakevenGuards[key]
+	if cur == nil {
+		return 0
+	}
+	cur.InFlight = false
+	cur.TrailingInFlight = false
+	cur.RejectCount++
+	backoff := guardRejectBackoff(cur.RejectCount)
+	cur.RetryAfter = time.Now().Add(backoff)
+	if reason != nil {
+		cur.RejectReason = reason.Error()
+	}
+	return backoff
+}
+
+// clearGuardBackoff wipes rejection state after a successful push.
+func (at *AutoTrader) clearGuardBackoff(key string) {
 	at.breakevenGuardsMutex.Lock()
 	if cur := at.breakevenGuards[key]; cur != nil {
-		cur.InFlight = false
-		cur.TrailingInFlight = false
-		cur.TerminalRejected = true
-		if reason != nil {
-			cur.TerminalReason = reason.Error()
-		}
+		cur.RejectCount = 0
+		cur.RetryAfter = time.Time{}
+		cur.RejectReason = ""
 	}
 	at.breakevenGuardsMutex.Unlock()
+}
+
+// selfHealStopRules performs the one allowed self-heal round after a
+// deterministic rejection: drop cached exchange rules, re-fetch via the next
+// normalizer call, and re-align the guard's target prices. It reports whether
+// this was the first rejection (caller retries once) or the self-heal was
+// already spent (caller arms backoff).
+func (at *AutoTrader) selfHealStopRules(g *breakevenGuard, candidateSL *float64, used *bool) bool {
+	if *used {
+		return false
+	}
+	*used = true
+	invalidateGuardStopRules(at.trader, g.Symbol)
+	g.BreakevenPrice = normalizeGuardStopPrice(at.trader, g.Symbol, g.PositionSide, g.BreakevenPrice)
+	if candidateSL != nil {
+		*candidateSL = normalizeGuardStopPrice(at.trader, g.Symbol, g.PositionSide, *candidateSL)
+	}
+	logger.Warnf("  🩹 [%s] Deterministic stop rejection for %s %s; force-refreshed price rules and re-aligned target (breakeven %.4f), retrying once",
+		at.name, g.Symbol, g.Side, g.BreakevenPrice)
+	return true
 }
 
 // executeTrailingPush runs asynchronously. It re-reads exchange state, enforces
@@ -778,10 +875,17 @@ func (at *AutoTrader) executeTrailingPush(key string, g breakevenGuard, candidat
 	candidateSL = normalizeGuardStopPrice(at.trader, g.Symbol, g.PositionSide, candidateSL)
 
 	var lastErr error
+	selfHealed := false
 	for attempt := 1; attempt <= breakevenMaxAttempts; attempt++ {
 		orders, err := at.trader.GetOpenOrders(g.Symbol)
 		if err != nil {
 			lastErr = fmt.Errorf("read open orders: %w", err)
+			waitTrailingRetry(attempt)
+			continue
+		}
+		// Never cancel the live stop before the exchange price grid is confirmed.
+		if perr := ensureGuardStopRules(at.trader, g.Symbol); perr != nil {
+			lastErr = fmt.Errorf("prepare stop price rules: %w", perr)
 			waitTrailingRetry(attempt)
 			continue
 		}
@@ -806,14 +910,19 @@ func (at *AutoTrader) executeTrailingPush(key string, g breakevenGuard, candidat
 			if serr := at.trader.SetStopLossClosePosition(g.Symbol, g.PositionSide, target); serr != nil {
 				lastErr = fmt.Errorf("re-anchor missing stop: %w", serr)
 				if isDeterministicStopRejection(serr) {
-					at.markGuardTerminal(key, lastErr)
-					logger.Errorf("  🚨 ALERT [%s] ATR trailing re-anchor rejected deterministically for %s %s: %v; stop retries disabled until restart/manual fix",
-						at.name, g.Symbol, g.Side, lastErr)
+					if at.selfHealStopRules(&g, &candidateSL, &selfHealed) {
+						attempt = 0 // fresh retry budget after the rule refresh
+						continue
+					}
+					backoff := at.markGuardBackoff(key, lastErr)
+					logger.Errorf("  🚨 ALERT [%s] ATR trailing re-anchor still rejected after rule refresh for %s %s: %v; backing off %s",
+						at.name, g.Symbol, g.Side, lastErr, backoff)
 					return
 				}
 				waitTrailingRetry(attempt)
 				continue
 			}
+			at.clearGuardBackoff(key)
 			logger.Infof("  🛠️ [%s] ATR trailing re-anchored missing stop for %s %s @ %.4f (breakeven floor %.4f, candidate %.4f)",
 				at.name, g.Symbol, g.Side, target, g.BreakevenPrice, candidateSL)
 			return
@@ -848,22 +957,27 @@ func (at *AutoTrader) executeTrailingPush(key string, g breakevenGuard, candidat
 				logger.Warnf("  ↩️ [%s] Restored previous stop %.4f for %s after trailing push failed", at.name, currentSL, g.Symbol)
 			}
 			if isDeterministicStopRejection(serr) {
-				at.markGuardTerminal(key, lastErr)
-				logger.Errorf("  🚨 ALERT [%s] ATR trailing push rejected deterministically for %s %s: %v; retries disabled, restored stop %.4f remains exchange-side",
-					at.name, g.Symbol, g.Side, lastErr, currentSL)
+				if at.selfHealStopRules(&g, &candidateSL, &selfHealed) {
+					attempt = 0 // fresh retry budget after the rule refresh
+					continue
+				}
+				backoff := at.markGuardBackoff(key, lastErr)
+				logger.Errorf("  🚨 ALERT [%s] ATR trailing push still rejected after rule refresh for %s %s: %v; backing off %s, restored stop %.4f remains exchange-side",
+					at.name, g.Symbol, g.Side, lastErr, backoff, currentSL)
 				return
 			}
 			waitTrailingRetry(attempt)
 			continue
 		}
+		at.clearGuardBackoff(key)
 		logger.Infof("  🪝 [%s] ATR trailing stop tightened for %s %s: %.4f → %.4f (peak=%.4f atr=%.4f)",
 			at.name, g.Symbol, g.Side, currentSL, candidateSL, g.PeakPrice, atr)
 		return
 	}
 	if isDeterministicStopRejection(lastErr) {
-		at.markGuardTerminal(key, lastErr)
-		logger.Errorf("  🚨 ALERT [%s] ATR trailing push terminated for %s %s after deterministic rejection (target %.4f): %v",
-			at.name, g.Symbol, g.Side, candidateSL, lastErr)
+		backoff := at.markGuardBackoff(key, lastErr)
+		logger.Errorf("  🚨 ALERT [%s] ATR trailing push backed off for %s %s after persistent deterministic rejection (target %.4f): %v; next attempt in %s",
+			at.name, g.Symbol, g.Side, candidateSL, lastErr, backoff)
 		return
 	}
 	logger.Errorf("  🚨 ALERT [%s] ATR trailing push FAILED for %s %s after %d attempts (target %.4f): %v; guard remains armed and will retry",
@@ -911,6 +1025,9 @@ func (at *AutoTrader) executeBreakevenPush(key string, g breakevenGuard) {
 		if cur := at.breakevenGuards[key]; cur != nil {
 			cur.Done = true
 			cur.InFlight = false
+			cur.RejectCount = 0
+			cur.RetryAfter = time.Time{}
+			cur.RejectReason = ""
 		}
 		at.breakevenGuardsMutex.Unlock()
 	}
@@ -920,9 +1037,6 @@ func (at *AutoTrader) executeBreakevenPush(key string, g breakevenGuard) {
 			cur.InFlight = false
 		}
 		at.breakevenGuardsMutex.Unlock()
-	}
-	markTerminal := func(reason error) {
-		at.markGuardTerminal(key, reason)
 	}
 
 	// Align the breakeven target to the exchange tick before reading/cancelling
@@ -941,10 +1055,14 @@ func (at *AutoTrader) executeBreakevenPush(key string, g breakevenGuard) {
 	}
 
 	var lastErr error
+	selfHealed := false
 	for attempt := 1; attempt <= breakevenMaxAttempts; attempt++ {
 		orders, err := at.trader.GetOpenOrders(g.Symbol)
 		if err != nil {
 			lastErr = fmt.Errorf("read open orders: %w", err)
+		} else if perr := ensureGuardStopRules(at.trader, g.Symbol); perr != nil {
+			// Keep the old stop untouched when the price grid cannot be confirmed.
+			lastErr = fmt.Errorf("prepare stop price rules: %w", perr)
 		} else {
 			currentSL, _ := findProtectionPrices(orders, g.Side)
 			if isBetterOrEqual(currentSL) {
@@ -966,9 +1084,13 @@ func (at *AutoTrader) executeBreakevenPush(key string, g breakevenGuard) {
 						logger.Warnf("  ↩️ [%s] Restored previous stop %.4f for %s after breakeven push failed", at.name, currentSL, g.Symbol)
 					}
 					if isDeterministicStopRejection(serr) {
-						markTerminal(lastErr)
-						logger.Errorf("  🚨 ALERT [%s] Breakeven push rejected deterministically for %s %s: %v; retries disabled, restored stop %.4f remains exchange-side",
-							at.name, g.Symbol, g.Side, lastErr, currentSL)
+						if at.selfHealStopRules(&g, nil, &selfHealed) {
+							attempt = 0 // fresh retry budget after the rule refresh
+							continue
+						}
+						backoff := at.markGuardBackoff(key, lastErr)
+						logger.Errorf("  🚨 ALERT [%s] Breakeven push still rejected after rule refresh for %s %s: %v; backing off %s, restored stop %.4f remains exchange-side",
+							at.name, g.Symbol, g.Side, lastErr, backoff, currentSL)
 						return
 					}
 				} else {
@@ -981,9 +1103,13 @@ func (at *AutoTrader) executeBreakevenPush(key string, g breakevenGuard) {
 				if serr := at.trader.SetStopLossClosePosition(g.Symbol, g.PositionSide, g.BreakevenPrice); serr != nil {
 					lastErr = fmt.Errorf("place breakeven stop (no existing stop): %w", serr)
 					if isDeterministicStopRejection(serr) {
-						markTerminal(lastErr)
-						logger.Errorf("  🚨 ALERT [%s] Breakeven push rejected deterministically for %s %s with no prior stop to restore: %v; retries disabled",
-							at.name, g.Symbol, g.Side, lastErr)
+						if at.selfHealStopRules(&g, nil, &selfHealed) {
+							attempt = 0 // fresh retry budget after the rule refresh
+							continue
+						}
+						backoff := at.markGuardBackoff(key, lastErr)
+						logger.Errorf("  🚨 ALERT [%s] Breakeven push still rejected after rule refresh for %s %s with no prior stop to restore: %v; backing off %s",
+							at.name, g.Symbol, g.Side, lastErr, backoff)
 						return
 					}
 				} else {
@@ -998,9 +1124,9 @@ func (at *AutoTrader) executeBreakevenPush(key string, g breakevenGuard) {
 		}
 	}
 	if isDeterministicStopRejection(lastErr) {
-		markTerminal(lastErr)
-		logger.Errorf("  🚨 ALERT [%s] Breakeven push terminated for %s %s after deterministic rejection (trigger %.4f, target %.4f): %v",
-			at.name, g.Symbol, g.Side, g.TriggerPrice, g.BreakevenPrice, lastErr)
+		backoff := at.markGuardBackoff(key, lastErr)
+		logger.Errorf("  🚨 ALERT [%s] Breakeven push backed off for %s %s after persistent deterministic rejection (trigger %.4f, target %.4f): %v; next attempt in %s",
+			at.name, g.Symbol, g.Side, g.TriggerPrice, g.BreakevenPrice, lastErr, backoff)
 		return
 	}
 	logger.Errorf("  🚨 ALERT [%s] Breakeven push FAILED for %s %s after %d attempts (trigger %.4f, target %.4f): %v; guard remains armed and will retry",

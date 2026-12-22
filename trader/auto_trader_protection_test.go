@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"testing"
+	"time"
 
 	binancecommon "github.com/adshao/go-binance/v2/common"
 )
@@ -309,5 +310,76 @@ func TestIsDeterministicStopRejection(t *testing.T) {
 	}
 	if isDeterministicStopRejection(&binancecommon.APIError{Code: -2010, Message: "insufficient balance"}) {
 		t.Fatal("other Binance API errors must not all be terminal")
+	}
+}
+
+func TestGuardRejectBackoffProgression(t *testing.T) {
+	cases := []struct {
+		count int
+		want  time.Duration
+	}{
+		{1, 5 * time.Minute},
+		{2, 10 * time.Minute},
+		{3, 20 * time.Minute},
+		{4, 30 * time.Minute},
+		{5, 30 * time.Minute},
+		{99, 30 * time.Minute},
+	}
+	for _, tc := range cases {
+		if got := guardRejectBackoff(tc.count); got != tc.want {
+			t.Errorf("guardRejectBackoff(%d) = %v, want %v", tc.count, got, tc.want)
+		}
+	}
+}
+
+func TestMarkGuardBackoffAndClear(t *testing.T) {
+	at := &AutoTrader{
+		breakevenGuards: map[string]*breakevenGuard{
+			"ETHUSDT_short": {
+				Symbol:           "ETHUSDT",
+				Side:             "short",
+				Done:             true,
+				TrailingInFlight: true,
+			},
+		},
+	}
+	key := "ETHUSDT_short"
+
+	before := time.Now()
+	if d := at.markGuardBackoff(key, errors.New("code=-1111")); d != 5*time.Minute {
+		t.Fatalf("first backoff = %v, want 5m", d)
+	}
+	g := at.breakevenGuards[key]
+	if g.RejectCount != 1 {
+		t.Fatalf("RejectCount = %d, want 1", g.RejectCount)
+	}
+	if g.Done != true {
+		t.Fatal("backoff must not flip Done")
+	}
+	if g.TrailingInFlight != false {
+		t.Fatal("backoff must clear TrailingInFlight")
+	}
+	if g.RetryAfter.Before(before.Add(5*time.Minute-time.Second)) || g.RetryAfter.After(time.Now().Add(5*time.Minute+time.Second)) {
+		t.Fatalf("RetryAfter %v not ~5m out", g.RetryAfter)
+	}
+
+	if d := at.markGuardBackoff(key, errors.New("code=-1111")); d != 10*time.Minute {
+		t.Fatalf("second backoff = %v, want 10m", d)
+	}
+	if at.breakevenGuards[key].RejectCount != 2 {
+		t.Fatalf("RejectCount = %d, want 2", at.breakevenGuards[key].RejectCount)
+	}
+
+	at.clearGuardBackoff(key)
+	g = at.breakevenGuards[key]
+	if g.RejectCount != 0 || !g.RetryAfter.IsZero() || g.RejectReason != "" {
+		t.Fatalf("clearGuardBackoff did not reset state: %+v", g)
+	}
+	if !g.Done {
+		t.Fatal("clearGuardBackoff must preserve Done")
+	}
+
+	if d := at.markGuardBackoff("missing_key", errors.New("x")); d != 0 {
+		t.Fatalf("missing guard backoff = %v, want 0", d)
 	}
 }
