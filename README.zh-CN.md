@@ -4,6 +4,19 @@
 
 自托管 AI 量化交易系统：全本地运行 · 不绑官方云端 · 用自己的大模型 API · 代码级硬风控。
 
+![Go](https://img.shields.io/badge/backend-Go-00ADD8?logo=go&logoColor=white)
+![React](https://img.shields.io/badge/frontend-React-61DAFB?logo=react&logoColor=white)
+![Docker](https://img.shields.io/badge/deploy-Docker-2496ED?logo=docker&logoColor=white)
+![AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)
+![Exchanges](https://img.shields.io/badge/exchanges-5-FFA500)
+
+<p align="center">
+  <img src="./docs/screenshot-dryrun.png" width="860" alt="Strategy Dry-Run：通过免费公开行情渠道向 AI 注入完整大盘背景" />
+</p>
+
+> **通过免费 API 与公开行情渠道向 AI 注入完整大盘背景，无需任何付费数据订阅。**
+> BTC 基准价与 EMA、`DXY / VIX / US10Y` 宏观风险、`BTC.D` 与 `ETH/BTC` 轮动——图中每一个宏观数据点都来自交易所公共 API 和免费宏观行情，由本地指标引擎计算后直接打包进 AI 读取的 prompt。Dry-Run 视图展示的就是实盘会看到的完整 prompt，不真实下单。
+
 > 本项目源自 [nofx](https://github.com/NoFxAiOS/nofx)（AGPL-3.0），经大幅精简与重构后独立维护。
 >
 > ⚠️ **免责声明**：项目完全开源，所有下单和风控逻辑都在源码里公开。实盘有真金白银的风险，使用前请自行核对代码，开发者不对任何实际盈亏负责。另：做空池大概率标的都属于盘口极薄的 meme 币，人为操纵概率非常大，请谨慎使用。
@@ -102,7 +115,7 @@ docker compose up -d --build
 
 - **自带大模型 + 省 ~75% Token**：8 槽位支持 DeepSeek / OpenAI / Claude / Qwen / 本地 Ollama 等（支持主备切换），本地算完指标只喂精华给 AI，改完策略热生效，还带独立「策略试跑」页可先用实时行情空跑校验。
 - **完整仓位管理 & 持仓记忆**：支持开仓、顺势加仓、分批减仓推保本与移动止损；每笔仓位固定记住开仓理由和每轮备注，防 AI 中途失忆。
-- **全维度免费盘面情报（零 API Key）**：内置多周期订单流、现货/合约背离、多所实时爆仓、跨所费率、30 日筹码区、Deribit 期权数据及纳指/美元/VIX/美债宏观背景，策略页按需开关。
+- **全维度免费盘面情报（零 API Key）**：内置多周期订单流、现货/合约背离、多所实时爆仓、跨所费率、30 日筹码区、Deribit 期权数据及纳指/美元/VIX/美债宏观背景——全部来自交易所公共 API 与免费宏观行情，策略页按需开关，无需任何付费数据订阅。
 - **每小时 ML 做空推荐池**：支持自选币、ML 做空雷达或混合选币；内置 180 天 `4h → 48h` 模型自动挑逼空衰竭标的，自带 `FundGuard` 屏蔽极端负费率抽血币。
 - **代码级硬风控（不靠 AI 自觉）**：单币仓位与杠杆上限互锁、开仓/加减仓强制挂止损（止损挂失败自动强平裸仓）、到触发线自动推保本并用 ATR 吊灯持续收紧移动止损、防频繁交易冷静期与回撤自动止盈。
 - **重启不断账、交易员隔离**：按最后成交增量续传绝不扫老账，多交易员账本与配置完全独立，删除即清理干净。
@@ -195,22 +208,13 @@ docker compose up -d --build
 ## 数据流概览
 
 ```
-数据源
-  ├── Binance / OKX / Gate 公开接口 → K 线、OI、现合约背离、跨所费率与交割基差
-  ├── Binance 1h/15m 成交量 → 多周期订单流 CVD 与每小时 ML 做空雷达
-  ├── Binance / OKX / Bybit WebSocket → 1h/4h/24h 实时强平流
-  ├── 公开宏观与行情接口 → QQQ / DXY / VIX / US10Y 与 BTC.D / ETH/BTC
-  ├── Deribit 公开接口 → BTC/ETH 期权痛点、OI 墙、Skew 与 Est. GEX
-  └── CoinAnk → 兜底未覆盖标的或周期
-              │
-              ▼
-        本地指标计算与双档渲染（标出未收盘 forming K 线）
-              │
-              ▼
-        结构化 Prompt → 自定义大模型（支持主备切换）
-              │
-              ▼
-   硬风控拦截与止损/杠杆校验 → 交易所下单 → 增量精准对账
+免费公开行情（交易所公共 API + 宏观 feed）
+        ↓
+本地指标引擎（只发紧凑摘要给 LLM，省 ~75% token）
+        ↓
+结构化 Prompt → 你的大模型（主备切换）
+        ↓
+硬风控拦截 & 止损/杠杆校验 → 交易所下单 → 增量精准对账
 ```
 
 ---

@@ -4,6 +4,19 @@
 
 Self-hosted AI quantitative trading system: runs 100% locally · zero cloud lock-in · bring your own LLM API · code-enforced hard risk controls.
 
+![Go](https://img.shields.io/badge/backend-Go-00ADD8?logo=go&logoColor=white)
+![React](https://img.shields.io/badge/frontend-React-61DAFB?logo=react&logoColor=white)
+![Docker](https://img.shields.io/badge/deploy-Docker-2496ED?logo=docker&logoColor=white)
+![AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)
+![Exchanges](https://img.shields.io/badge/exchanges-5-FFA500)
+
+<p align="center">
+  <img src="./docs/screenshot-dryrun.png" width="860" alt="Strategy Dry-Run: live market context injected into the AI prompt via free public feeds" />
+</p>
+
+> **Feeding the AI with free public market data, no paid subscriptions required.**
+> BTC benchmark & EMA, `DXY / VIX / US10Y` macro risk, `BTC.D` & `ETH/BTC` rotation — every macro datapoint above is computed locally from exchange public APIs and free macro feeds, then packed into the prompt the AI reads. The Dry-Run view shows the exact production prompt before any real order is placed.
+
 > Originated from [nofx](https://github.com/NoFxAiOS/nofx) (AGPL-3.0), heavily streamlined, refactored, and independently maintained.
 >
 > ⚠️ **Disclaimer**: This project is fully open-source, with all order execution and risk-control logic transparent in the codebase. Live trading carries real risk—review the code carefully before deploying real funds. The developers assume no responsibility for actual profits or losses. Also note: Short Pool picks are mostly thin-book meme coins with a very high risk of manipulation—use with caution.
@@ -102,7 +115,7 @@ Make sure you have **no open positions** and match your exchange's position mode
 
 - **Bring Your Own LLM + ~75% Token Savings**: 8 model slots supporting DeepSeek, OpenAI, Claude, Qwen, local Ollama/vLLM, and more (with primary/fallback failover). Indicators are computed locally so only compact market summaries reach the LLM; strategy edits apply live on the next cycle, and a dedicated **Dry-Run** test view lets you validate live prompts and AI decisions without placing orders.
 - **Full Position Management & Trade Memory**: Supports opening, scaling in (`add_*`), partial profit-taking (`reduce_*`) with breakeven stop moves, and trailing stop-losses. Each position pins its entry thesis and rolling cycle notes so the AI keeps context across cycles.
-- **Keyless Market Intelligence (Zero API Keys)**: Built-in multi-TF order flow, spot-vs-perp divergence, multi-exchange live liquidations, cross-exchange funding & basis, 30-day volume profile, Deribit options data, and macro context (`QQQ`, `DXY`, `VIX`, `US10Y`, `BTC.D`)—all toggleable in Strategy Studio.
+- **Keyless Market Intelligence (Zero API Keys)**: Multi-TF order flow, spot-vs-perp divergence, multi-exchange live liquidations, cross-exchange funding & basis, 30-day volume profile, Deribit options data, and macro context (`QQQ`, `DXY`, `VIX`, `US10Y`, `BTC.D`) — all sourced from exchange public APIs and free macro feeds, toggleable in Strategy Studio. No paid market-data subscriptions needed.
 - **Hourly ML Short Pool Radar**: Switch between fixed watchlists, an hourly 180-day `4h → 48h` Meta-LGBM short radar, or hybrid mode—complete with `FundGuard` to skip extreme 1h negative-funding traps.
 - **Code-Enforced Hard Risk Controls**: Interlocked leverage & single-coin notional caps, mandatory exchange stop-losses on opens and scaling (auto market-closes unprotected exposure if SL placement fails), code-level auto-breakeven and ATR chandelier trailing stops that only ever tighten in your favor, re-entry cooldowns, and price-based drawdown take-profit.
 - **Clean Incremental Sync & Trader Isolation**: Resumes cleanly from the last recorded fill across restarts without dragging in old account history; each trader's ledger and config stay isolated and delete cleanly.
@@ -195,22 +208,13 @@ Make sure you have **no open positions** and match your exchange's position mode
 ## Data Flow Overview
 
 ```
-Data Sources
-  ├── Binance / OKX / Gate Public APIs → K-lines, OI, Spot vs Perp, Cross-Funding & Quarterly Basis
-  ├── Binance 1h/15m Taker Volume → Multi-TF Order Flow & Hourly ML Short Pool Radar
-  ├── Binance / OKX / Bybit WebSockets → Live Liquidations (1h / 4h / 24h)
-  ├── Public Market & Macro Feeds → QQQ / DXY / VIX / US10Y & BTC.D / ETH/BTC
-  ├── Deribit Public API → BTC/ETH Options Max Pain, OI Walls, Skew & Est. GEX
-  └── CoinAnk → Fallback for uncovered symbols or timeframes
-              │
-              ▼
-        Local Indicator Engine & Dual Renderer (compact mode marks forming bars)
-              │
-              ▼
-        Structured Prompt → Custom LLM (with primary/fallback failover)
-              │
-              ▼
-   Hard Throttle & SL/Leverage Guard → Exchange Execution → Clean Incremental Fill Sync
+Free public feeds (exchange public APIs + macro feeds)
+        ↓
+Local indicator engine (compact summaries only, ~75% token saved)
+        ↓
+Structured prompt → your LLM (primary/fallback failover)
+        ↓
+Hard risk throttle & SL/leverage guard → exchange execution → clean incremental fill sync
 ```
 
 ---
