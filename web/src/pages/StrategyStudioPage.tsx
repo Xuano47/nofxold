@@ -104,6 +104,7 @@ export function StrategyStudioPage() {
   const [showRawSystemPrompt, setShowRawSystemPrompt] = useState(false)
   const [showRawUserPrompt, setShowRawUserPrompt] = useState(false)
   const [showRawOutput, setShowRawOutput] = useState(false)
+  const [showFullPrompt, setShowFullPrompt] = useState(false)
 
   const toggleSection = (section: keyof typeof expandedSections) => {
     setExpandedSections((prev) => ({
@@ -473,8 +474,9 @@ export function StrategyStudioPage() {
     setIsRunningAiTest(true)
     setAiTestResult(null)
     setShowRawSystemPrompt(false)
-    setShowRawUserPrompt(!runRealAI)
+    setShowRawUserPrompt(false)
     setShowRawOutput(false)
+    setShowFullPrompt(false)
     try {
       const response = await fetch(`${API_BASE}/api/strategies/test-run`, {
         method: 'POST',
@@ -502,6 +504,37 @@ export function StrategyStudioPage() {
     }
   }
 
+  const runFullPrompt = async () => {
+    await runDryTest(false)
+    setShowFullPrompt(true)
+  }
+
+  const buildFullPrompt = (result: DryRunResult) => {
+    const parts: string[] = []
+    if (result.system_prompt) parts.push(`===== SYSTEM PROMPT =====\n${result.system_prompt}`)
+    if (result.user_prompt) parts.push(`===== USER PROMPT =====\n${result.user_prompt}`)
+    return parts.join('\n\n')
+  }
+
+  const handleDownloadPrompt = () => {
+    if (!aiTestResult) return
+    const content = buildFullPrompt(aiTestResult)
+    if (!content) return
+    const now = new Date()
+    const pad = (n: number) => String(n).padStart(2, '0')
+    const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`
+    const safeName = (selectedStrategy?.name || 'strategy').replace(/[^\w\u4e00-\u9fa5-]+/g, '_')
+    const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `strategy-prompt-${safeName}-${stamp}.md`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+  }
+
   const t = (key: string) => {
     const translations: Record<string, { zh: string; en: string; ja: string; ko: string }> = {
       strategyStudio: { zh: '策略工作室', en: 'Strategy Studio', ja: '戦略スタジオ', ko: '전략 스튜디오' },
@@ -518,7 +551,9 @@ export function StrategyStudioPage() {
       default: { zh: '默认', en: 'Default', ja: 'デフォルト', ko: '기본' },
       dryRunTitle: { zh: '策略试跑（白盒演练）', en: 'Strategy Dry-Run', ja: '戦略ドライラン（ホワイトボックス）', ko: '전략 드라이런 (화이트박스)' },
       dryRunBtn: { zh: '策略试跑', en: 'Dry-Run', ja: 'ドライラン', ko: '드라이런' },
-      dryRunInspectPrompt: { zh: '仅拉取实时行情 Prompt', en: 'Inspect Live Prompt', ja: 'ライブ相場Promptのみ取得', ko: '실시간 시세 Prompt만 조회' },
+      fullPrompt: { zh: '完整 Prompt（不调用 AI）', en: 'Full Prompt (No AI Call)', ja: '完全な Prompt（AI 呼び出しなし）', ko: '전체 Prompt (AI 호출 없음)' },
+      fullPromptTitle: { zh: '完整 Prompt（与发送给 AI 的顺序一致）', en: 'Full Prompt (exact order sent to AI)', ja: '完全な Prompt（AI 送信順）', ko: '전체 Prompt (AI 전송 순서)' },
+      downloadPrompt: { zh: '下载', en: 'Download', ja: 'ダウンロード', ko: '다운로드' },
       systemPrompt: { zh: 'System Prompt', en: 'System Prompt', ja: 'System Prompt', ko: 'System Prompt' },
       userPrompt: { zh: 'User Prompt', en: 'User Prompt', ja: 'User Prompt', ko: 'User Prompt' },
       selectModel: { zh: '选择 AI 模型', en: 'Select AI Model', ja: 'AIモデルを選択', ko: 'AI 모델 선택' },
@@ -906,11 +941,11 @@ export function StrategyStudioPage() {
               </div>
               <button
                 type="button"
-                onClick={() => void runDryTest(false)}
+                onClick={() => void runFullPrompt()}
                 disabled={isRunningAiTest}
                 className="px-3 py-1.5 rounded-md text-xs font-medium border border-[#E5E9EC] bg-white text-[#111827] hover:bg-[#FAFBFB] disabled:opacity-45 transition-colors"
               >
-                {t('dryRunInspectPrompt')}
+                {t('fullPrompt')}
               </button>
               <button
                 type="button"
@@ -1071,28 +1106,36 @@ export function StrategyStudioPage() {
                     </div>
                   )}
 
-                  {/* Collapsible White-Box Prompts & Raw Response */}
-                  {aiTestResult.user_prompt && (
-                    <div className="border border-[#E5E9EC] rounded-md overflow-hidden">
-                      <button
-                        type="button"
-                        onClick={() => setShowRawUserPrompt(!showRawUserPrompt)}
-                        className="w-full px-3.5 py-2.5 bg-[#FAFBFB] flex items-center justify-between text-xs font-medium text-[#111827] hover:bg-[#EEF2F5]"
-                      >
-                        <span className="flex items-center gap-1.5">
+                  {/* Fully Assembled Prompt (exact System -> User order sent to AI) */}
+                  {(aiTestResult.system_prompt || aiTestResult.user_prompt) && (
+                    <div className="border border-[#111827]/25 rounded-md overflow-hidden bg-[#FAFBFB]">
+                      <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowFullPrompt(!showFullPrompt)}
+                          className="flex-1 text-left flex items-center gap-1.5 text-xs font-semibold text-[#111827]"
+                        >
                           <Terminal className="w-3.5 h-3.5 text-[#6B7280]" />
-                          {t('userPrompt')} ({aiTestResult.user_prompt.length.toLocaleString()} chars)
-                        </span>
-                        {showRawUserPrompt ? <ChevronDown className="w-4 h-4 text-[#6B7280]" /> : <ChevronRight className="w-4 h-4 text-[#6B7280]" />}
-                      </button>
-                      {showRawUserPrompt && (
-                        <pre className="p-3 text-xs font-mono overflow-auto max-h-72 bg-white text-[#111827] whitespace-pre-wrap border-t border-[#E9EDF1]">
-                          {aiTestResult.user_prompt}
+                          {t('fullPromptTitle')} ({buildFullPrompt(aiTestResult).length.toLocaleString()} chars)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDownloadPrompt}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium border border-[#E5E9EC] bg-white text-[#111827] hover:bg-[#EEF2F5] transition-colors"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          {t('downloadPrompt')}
+                        </button>
+                      </div>
+                      {showFullPrompt && (
+                        <pre className="p-3 text-xs font-mono overflow-auto max-h-96 bg-white text-[#111827] whitespace-pre-wrap border-t border-[#E9EDF1]">
+                          {buildFullPrompt(aiTestResult)}
                         </pre>
                       )}
                     </div>
                   )}
 
+                  {/* Collapsible White-Box Prompts & Raw Response */}
                   {aiTestResult.system_prompt && (
                     <div className="border border-[#E5E9EC] rounded-md overflow-hidden">
                       <button
@@ -1109,6 +1152,27 @@ export function StrategyStudioPage() {
                       {showRawSystemPrompt && (
                         <pre className="p-3 text-xs font-mono overflow-auto max-h-72 bg-white text-[#111827] whitespace-pre-wrap border-t border-[#E9EDF1]">
                           {aiTestResult.system_prompt}
+                        </pre>
+                      )}
+                    </div>
+                  )}
+
+                  {aiTestResult.user_prompt && (
+                    <div className="border border-[#E5E9EC] rounded-md overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => setShowRawUserPrompt(!showRawUserPrompt)}
+                        className="w-full px-3.5 py-2.5 bg-[#FAFBFB] flex items-center justify-between text-xs font-medium text-[#111827] hover:bg-[#EEF2F5]"
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <Terminal className="w-3.5 h-3.5 text-[#6B7280]" />
+                          {t('userPrompt')} ({aiTestResult.user_prompt.length.toLocaleString()} chars)
+                        </span>
+                        {showRawUserPrompt ? <ChevronDown className="w-4 h-4 text-[#6B7280]" /> : <ChevronRight className="w-4 h-4 text-[#6B7280]" />}
+                      </button>
+                      {showRawUserPrompt && (
+                        <pre className="p-3 text-xs font-mono overflow-auto max-h-72 bg-white text-[#111827] whitespace-pre-wrap border-t border-[#E9EDF1]">
+                          {aiTestResult.user_prompt}
                         </pre>
                       )}
                     </div>
@@ -1140,10 +1204,10 @@ export function StrategyStudioPage() {
                   <Play className="w-8 h-8 mb-2 text-[#9CA3AF]" />
                   <p className="text-xs">
                     {pickLang(language, {
-                      zh: '选择上方 AI 模型并点击「运行策略试跑」，或先「仅拉取实时行情 Prompt」检查投喂数据',
-                      en: 'Choose an AI model and click Run Dry-Run, or inspect live prompt without calling AI',
-                      ja: '上の AI モデルを選んで「ドライランを実行」するか、先に「ライブ相場Promptのみ取得」で入力データを確認してください',
-                      ko: '위에서 AI 모델을 선택하고 「드라이런 실행」을 누르거나 먼저 「실시간 시세 Prompt만 조회」로 입력 데이터를 확인하세요',
+                      zh: '选择上方 AI 模型并点击「运行策略试跑」，或先点「完整 Prompt（不调用 AI）」检查投喂数据',
+                      en: 'Choose an AI model and click Run Dry-Run, or inspect the full prompt without calling AI',
+                      ja: '上の AI モデルを選んで「ドライランを実行」するか、先に「完全な Prompt（AI 呼び出しなし）」で入力データを確認してください',
+                      ko: '위에서 AI 모델을 선택하고 「드라이런 실행」을 누르거나 먼저 「전체 Prompt (AI 호출 없음)」로 입력 데이터를 확인하세요',
                     })}
                   </p>
                 </div>

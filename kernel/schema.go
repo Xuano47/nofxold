@@ -516,7 +516,7 @@ func getSchemaPromptZH(f SchemaFeatures) string {
 		liqLine += "（`BN-only sampled` 代表币安单所 1条/秒 限频抽样）"
 	}
 	prompt += liqLine + "\n"
-	prompt += "- **清算图 (Liquidation Map)**: `Short/Long Liquidation Pool` 为现价上方/下方估算名义金额最大的强平集中池；`Above/Below Density` 展示距现价最近且占比较显著的最多 6 档清算带及其相对同侧总量的累计占比（`cum %`），用于分辨孤立带还是连续墙\n"
+	prompt += "- **清算图 (Liquidation Map)**: 第三方模型估算的 24h 强平分布，**仅作辅助滤网/磁铁参考，不得作为开仓触发条件**；`Total Volume` 表达多空待爆杠杆倾斜，`Short/Long Largest Pool` 为上方/下方估算名义金额最大的单个强平集中池；`[breached: crossed up/down]` 表示实时价已穿过该快照估算池位（池子可能已部分/全部消耗），**不得再当作支撑/阻力/反转位**；小币种/低流动性标的已自动不出图\n"
 	prompt += "- **实时均值 (current_ema20)**: 为包含未收盘 K 线的实时值（已收盘 `EMA20`/`EMA50` 序列仅包含已收盘 K 线）\n"
 	prompt += "- **持仓量 (OI)**: 标的代币数量（单位为代币枚数，如 57万即 57万枚 BNB，非 USDT 名义价值）\n"
 	fundingLine := "- **资金费率与跨所基差 (Funding / Cross-Exchange)**: 费率 pct 为自身历史百分位（0~100%）；`Cross-Exchange Funding (X/3)` 横向对比 Binance/Bybit/OKX 费率及差值（`spread`，仅在多所同时上市且展示时省略未覆盖所；非 8h 结算附 `/4h` 或 `/1h`）"
@@ -552,7 +552,7 @@ func getSchemaPromptEN(f SchemaFeatures) string {
 		liqLine += " (`BN-only sampled` reflects Binance's 1/s per-symbol stream throttle)"
 	}
 	prompt += liqLine + "\n"
-	prompt += "- **Liquidation Map**: `Short/Long Liquidation Pool` show the largest notional clusters above/below spot; `Above/Below Density` lists up to 6 significant liquidation bands ordered outward from spot with cumulative % of remaining side notional\n"
+	prompt += "- **Liquidation Map**: third-party estimate of 24h forced-liquidation distribution — **auxiliary magnet reference only, never an entry trigger**; `Total Volume` shows long/short leveraged-tilt about to be flushed; `Short/Long Largest Pool` is the single largest estimated notional cluster above/below spot; `[breached: crossed up/down]` means the live price has already crossed that snapshot-estimated pool level (it may be partially/fully consumed) and must not be reused as support/resistance; thin/low-liquidity coins are automatically suppressed\n"
 	prompt += "- **Live EMA (current_ema20)**: Real-time value including the currently forming bar (whereas `EMA20`/`EMA50` series cover closed bars only)\n"
 	prompt += "- **Open Interest (OI)**: Base asset coin quantity (e.g. number of coins, NOT USDT notional value)\n"
 	fundingLine := "- **Funding Rate & Cross-Exchange Basis**: Primary funding shows settlement interval and 7d/30d historical percentile; `Cross-Exchange Funding (X/3)` compares BN/BYB/OKX for multi-listed coins (with `/4h` or `/1h` tags for non-8h intervals)"
