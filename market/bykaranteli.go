@@ -6,7 +6,6 @@ import (
 	"io"
 	"math"
 	"net/http"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -295,26 +294,23 @@ func liveDistPct(targetPrice, currentPrice, fallbackDist float64) float64 {
 	return fallbackDist
 }
 
-func formatNearestBand(label string, price, fallbackDist, currentPrice float64, wantAbove bool) string {
-	if price <= 0 {
-		return ""
-	}
-	dist := liveDistPct(price, currentPrice, fallbackDist)
-	priceStr := formatPriceWithDynamicPrecision(price)
-	breached := currentPrice > 0 && ((wantAbove && price <= currentPrice) || (!wantAbove && price >= currentPrice))
-	if breached {
-		return fmt.Sprintf("%s breached (%s) (%+.2f%%)", label, priceStr, dist)
-	}
-	return fmt.Sprintf("%s %s (%+.2f%%)", label, priceStr, dist)
-}
-
 // FormatLiquidationMapPrompt formats liquidation map intelligence into compact prompt text
 func FormatLiquidationMapPrompt(liq *LiquidationMapData) string {
 	return FormatLiquidationMapPromptAtPrice(liq, 0)
 }
 
-// FormatLiquidationMapPromptAtPrice formats liquidation map intelligence using currentPrice
-// to recompute live distances and flag bands/pools already breached since the snapshot.
+// FormatLiquidationMapPromptAtPrice renders the liquidation map as two compact fact lines.
+//
+// Deliberately minimal: only the snapshot tilt (Total Volume) and the single largest pool
+// per side are surfaced. Nearest bands and the full density ladder are omitted on purpose —
+// a dense ladder of precise estimate prices invites the model to anchor on every level and
+// write scripts around them. Estimate pools are not a real order book; they are auxiliary
+// magnets only, never an entry trigger.
+//
+// A breached pool means the live price has crossed the snapshot-estimated pool level since
+// the snapshot was taken. The pool may be partially or fully consumed already, so it must
+// not be reused as support/resistance. crossed up/down states the crossing direction to keep
+// the signed distance and the pool's identity from contradicting each other.
 func FormatLiquidationMapPromptAtPrice(liq *LiquidationMapData, currentPrice float64) string {
 	if liq == nil {
 		return ""
@@ -323,135 +319,44 @@ func FormatLiquidationMapPromptAtPrice(liq *LiquidationMapData, currentPrice flo
 	var sb strings.Builder
 	var meta []string
 	if liq.AsOfUTC != "" {
-		meta = append(meta, "as of "+liq.AsOfUTC)
+		meta = append(meta, "snapshot "+liq.AsOfUTC)
 	}
-	refPrice := currentPrice
-	if refPrice <= 0 {
-		refPrice = liq.SnapshotPrice
-	}
-	if refPrice > 0 {
-		meta = append(meta, "ref "+formatPriceWithDynamicPrecision(refPrice))
+	if currentPrice > 0 {
+		meta = append(meta, "live ref "+formatPriceWithDynamicPrecision(currentPrice))
+	} else if liq.SnapshotPrice > 0 {
+		meta = append(meta, "ref "+formatPriceWithDynamicPrecision(liq.SnapshotPrice))
 	}
 	if len(meta) > 0 {
-		sb.WriteString(fmt.Sprintf("24H Liquidation Map (ByKaranteli, %s):\n", strings.Join(meta, ", ")))
+		sb.WriteString(fmt.Sprintf("24H Liquidation Map (ByKaranteli, %s) [auxiliary magnet reference only, not an entry trigger]:\n", strings.Join(meta, ", ")))
 	} else {
-		sb.WriteString("24H Liquidation Map (ByKaranteli):\n")
+		sb.WriteString("24H Liquidation Map (ByKaranteli) [auxiliary magnet reference only, not an entry trigger]:\n")
 	}
 
 	sb.WriteString(fmt.Sprintf("  - Total Volume: Long %s vs Short %s\n",
 		formatUSDCompact(liq.LongTotalUSD), formatUSDCompact(liq.ShortTotalUSD)))
 
-	if liq.NearestAbovePrice > 0 || liq.NearestBelowPrice > 0 {
-		var bands []string
-		if s := formatNearestBand("Above", liq.NearestAbovePrice, liq.NearestAboveDist, currentPrice, true); s != "" {
-			bands = append(bands, s)
+	var pools []string
+	if liq.MaxShortPoolUSD > 0 && liq.MaxShortPoolPrice > 0 {
+		shortDist := liveDistPct(liq.MaxShortPoolPrice, currentPrice, liq.MaxShortPoolDist)
+		breachedTag := ""
+		if currentPrice > 0 && currentPrice >= liq.MaxShortPoolPrice {
+			breachedTag = " [breached: crossed up, not a magnet]"
 		}
-		if s := formatNearestBand("Below", liq.NearestBelowPrice, liq.NearestBelowDist, currentPrice, false); s != "" {
-			bands = append(bands, s)
-		}
-		if len(bands) > 0 {
-			sb.WriteString(fmt.Sprintf("  - Nearest Liquidation Bands: %s\n", strings.Join(bands, ", ")))
-		}
+		pools = append(pools, fmt.Sprintf("Short %s (%+.2f%%, ~%s)%s",
+			formatPriceWithDynamicPrecision(liq.MaxShortPoolPrice), shortDist, formatUSDCompact(liq.MaxShortPoolUSD), breachedTag))
 	}
-
-	if liq.MaxShortPoolUSD > 0 || liq.MaxLongPoolUSD > 0 {
-		sb.WriteString("  - Largest Liquidation Pools:\n")
-		if liq.MaxShortPoolUSD > 0 {
-			shortDist := liveDistPct(liq.MaxShortPoolPrice, currentPrice, liq.MaxShortPoolDist)
-			breachedTag := ""
-			if currentPrice > 0 && liq.MaxShortPoolPrice > 0 && currentPrice >= liq.MaxShortPoolPrice {
-				breachedTag = " [breached]"
-			}
-			sb.WriteString(fmt.Sprintf("    * Short Liquidation Pool: %s (%+.2f%%, ~%s)%s\n",
-				formatPriceWithDynamicPrecision(liq.MaxShortPoolPrice), shortDist, formatUSDCompact(liq.MaxShortPoolUSD), breachedTag))
+	if liq.MaxLongPoolUSD > 0 && liq.MaxLongPoolPrice > 0 {
+		longDist := liveDistPct(liq.MaxLongPoolPrice, currentPrice, liq.MaxLongPoolDist)
+		breachedTag := ""
+		if currentPrice > 0 && currentPrice <= liq.MaxLongPoolPrice {
+			breachedTag = " [breached: crossed down, not a magnet]"
 		}
-		if liq.MaxLongPoolUSD > 0 {
-			longDist := liveDistPct(liq.MaxLongPoolPrice, currentPrice, liq.MaxLongPoolDist)
-			breachedTag := ""
-			if currentPrice > 0 && liq.MaxLongPoolPrice > 0 && currentPrice <= liq.MaxLongPoolPrice {
-				breachedTag = " [breached]"
-			}
-			sb.WriteString(fmt.Sprintf("    * Long Liquidation Pool:  %s (%+.2f%%, ~%s)%s\n",
-				formatPriceWithDynamicPrecision(liq.MaxLongPoolPrice), longDist, formatUSDCompact(liq.MaxLongPoolUSD), breachedTag))
-		}
+		pools = append(pools, fmt.Sprintf("Long %s (%+.2f%%, ~%s)%s",
+			formatPriceWithDynamicPrecision(liq.MaxLongPoolPrice), longDist, formatUSDCompact(liq.MaxLongPoolUSD), breachedTag))
 	}
-
-	if len(liq.Levels) > 0 && refPrice > 0 {
-		if aboveStr := formatLiqDensitySide(liq.Levels, refPrice, true, 6); aboveStr != "" {
-			sb.WriteString(fmt.Sprintf("  - Above Density (Short Liqs): %s\n", aboveStr))
-		}
-		if belowStr := formatLiqDensitySide(liq.Levels, refPrice, false, 6); belowStr != "" {
-			sb.WriteString(fmt.Sprintf("  - Below Density (Long Liqs):  %s\n", belowStr))
-		}
+	if len(pools) > 0 {
+		sb.WriteString(fmt.Sprintf("  - Largest Pools: %s\n", strings.Join(pools, " | ")))
 	}
 
 	return strings.TrimRight(sb.String(), "\n")
-}
-
-func formatLiqDensitySide(levels []LiquidationLevel, refPrice float64, wantAbove bool, maxBands int) string {
-	type bandItem struct {
-		price    float64
-		distPct  float64
-		notional float64
-		cumPct   float64
-	}
-
-	side := make([]LiquidationLevel, 0, len(levels)/2)
-	sideTotal := 0.0
-	for _, lvl := range levels {
-		if lvl.Price <= 0 || lvl.NotionalUSD <= 0 {
-			continue
-		}
-		if wantAbove && lvl.Side == "short" && lvl.Price > refPrice {
-			side = append(side, lvl)
-			sideTotal += lvl.NotionalUSD
-		} else if !wantAbove && lvl.Side == "long" && lvl.Price < refPrice {
-			side = append(side, lvl)
-			sideTotal += lvl.NotionalUSD
-		}
-	}
-	if len(side) == 0 || sideTotal <= 0 {
-		return ""
-	}
-
-	sort.Slice(side, func(i, j int) bool {
-		if wantAbove {
-			return side[i].Price < side[j].Price
-		}
-		return side[i].Price > side[j].Price
-	})
-
-	// Walk outward from refPrice so cumulative % reflects liquidation mass cleared up to each level.
-	all := make([]bandItem, 0, len(side))
-	significant := make([]bandItem, 0, len(side))
-	cum := 0.0
-	minSig := sideTotal * 0.015
-	for _, lvl := range side {
-		cum += lvl.NotionalUSD
-		item := bandItem{
-			price:    lvl.Price,
-			distPct:  (lvl.Price - refPrice) / refPrice * 100,
-			notional: lvl.NotionalUSD,
-			cumPct:   (cum / sideTotal) * 100,
-		}
-		all = append(all, item)
-		if lvl.NotionalUSD >= minSig {
-			significant = append(significant, item)
-		}
-	}
-
-	chosen := significant
-	if len(chosen) < 3 {
-		chosen = all
-	}
-	if len(chosen) > maxBands {
-		chosen = chosen[:maxBands]
-	}
-
-	parts := make([]string, len(chosen))
-	for i, b := range chosen {
-		parts[i] = fmt.Sprintf("%s (%+.2f%%, %s, cum %.0f%%)",
-			formatPriceWithDynamicPrecision(b.price), b.distPct, formatUSDCompact(b.notional), b.cumPct)
-	}
-	return strings.Join(parts, " | ")
 }

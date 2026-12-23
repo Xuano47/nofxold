@@ -483,6 +483,9 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 			}()
 			sem := make(chan struct{}, 3) // Concurrency limit: max 3 concurrent requests
 			for sym, data := range ctx.MarketDataMap {
+				if !shouldUseLiqMap(data) {
+					continue
+				}
 				wg.Add(1)
 				go func(s string, d *market.Data) {
 					defer wg.Done()
@@ -500,6 +503,31 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 
 	logger.Infof("📊 Successfully fetched multi-timeframe market data for %d coins", len(ctx.MarketDataMap))
 	return nil
+}
+
+// minLiqMapOIMillions gates liquidation-map fetching: estimate pools on thin books
+// have exploding error margins and read as fake magnets. Stricter than the coin-level
+// OI filter because a coin can be tradeable yet still have too little leveraged
+// notional for the ByKaranteli model to mean anything.
+const minLiqMapOIMillions = 50.0
+
+// shouldUseLiqMap decides whether a liquidation map may be fetched for this coin.
+// xyz dex assets are skipped outright (ByKaranteli does not cover them); below the
+// OI threshold the estimate noise dominates the signal, so the map is suppressed.
+func shouldUseLiqMap(data *market.Data) bool {
+	if data == nil {
+		return false
+	}
+	if market.IsXyzDexAsset(data.Symbol) {
+		return false
+	}
+	if data.OpenInterest != nil && data.CurrentPrice > 0 {
+		oiValueInMillions := data.OpenInterest.Latest * data.CurrentPrice / 1_000_000
+		if oiValueInMillions < minLiqMapOIMillions {
+			return false
+		}
+	}
+	return true
 }
 
 // ============================================================================
@@ -1321,7 +1349,7 @@ func (e *StrategyEngine) formatMarketData(data *market.Data) string {
 			}
 		}
 
-		if indicators.EnableLiqMap {
+		if indicators.EnableLiqMap && shouldUseLiqMap(data) {
 			liq := data.LiquidationMap
 			if liq == nil {
 				apiKey := indicators.LiqMapAPIKey

@@ -170,15 +170,12 @@ ByKaranteli 针对现代 AI 辅助交易生态开发了专门的 Model Context P
 
 ### 3. 数据降噪与 Token 压缩
 * 原始 JSON 响应包含 864 个单元格和 120 个离散切片，直接输入模型会导致数千 Token 浪费；
-* 本地 Go 代码在微秒级完成遍历，仅提取**上方/下方最近密集带**和**多头/空头最大爆仓峰值池**；
-* 最终渲染为纯事实的 4 行文本（约 40 Tokens）：
+* 本地 Go 代码在微秒级完成遍历，仅提取**多头/空头各自最大爆仓峰值池**与**多空待爆总额**（最近密集带与密度阶梯已从 prompt 移除，避免模型对估算价位产生锚点执念）；
+* 最终渲染为纯事实的 2 行文本，明确定位为辅助磁铁参考（不得作为开仓触发条件）：
 ```markdown
-24H Liquidation Map (ByKaranteli):
-  - Risk Bias: Long flush risk | Total Volume: Long $863.7M vs Short $1024.6M
-  - Nearest Liquidation Bands: Above 83005.75 (+0.19%), Below 82381.94 (-0.56%)
-  - Largest Liquidation Pools:
-    * Short Liquidation Pool: 85456.58 (+3.15%, ~$142.2M)
-    * Long Liquidation Pool:  74824.56 (-9.68%, ~$127.9M)
+24H Liquidation Map (ByKaranteli, snapshot 14:20 UTC, live ref 82980.00) [auxiliary magnet reference only, not an entry trigger]:
+  - Total Volume: Long $863.7M vs Short $1024.6M
+  - Largest Pools: Short 85456.58 (+3.0%, ~$142.2M) | Long 74824.56 (-9.8%, ~$127.9M)
 ```
 
 ---
