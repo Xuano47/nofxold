@@ -15,7 +15,7 @@ Self-hosted AI quantitative trading system: runs 100% locally · zero cloud lock
 </p>
 
 > **Feeding the AI with free public market data, no paid subscriptions required.**
-> BTC benchmark & EMA, `DXY / VIX / US10Y` macro risk, `BTC.D` & `ETH/BTC` rotation — every macro datapoint above is computed locally from exchange public APIs and free macro feeds, then packed into the prompt the AI reads. The Dry-Run view shows the exact production prompt before any real order is placed.
+> BTC benchmark & EMA, `DXY / VIX / US10Y` macro risk, `BTC.D` & `ETH/BTC` rotation — every macro datapoint above is computed locally from exchange public APIs and free macro feeds, then heavily compacted and re-ordered before being packed into the prompt, so the AI never has to wade through the bloated raw payloads typical of some exchange AI agents. The Dry-Run view shows the exact production prompt before any real order is placed.
 
 > Originated from [nofx](https://github.com/NoFxAiOS/nofx) (AGPL-3.0), heavily streamlined, refactored, and independently maintained.
 >
