@@ -357,6 +357,10 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
                 tick={{ fill: '#6B7280', fontSize: 11, fontFamily: 'IBM Plex Mono, monospace' }}
                 tickLine={false}
                 minTickGap={36}
+                // Keep the rightmost tick label inside the plotting area; the
+                // last label center previously sat on the edge and its right
+                // half got clipped by ResponsiveContainer.
+                padding={{ right: 28 }}
               />
               <YAxis
                 stroke="#E5E9EC"

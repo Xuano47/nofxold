@@ -2863,7 +2863,12 @@ func (s *Server) handleEquityHistory(c *gin.Context) {
 		}
 
 		history = append(history, EquityPoint{
-			Timestamp:        snap.Timestamp.Format("2006-01-02 15:04:05"),
+			// RFC3339 with explicit UTC offset ("...Z"): the frontend parses
+			// this as an absolute moment and renders/converts in the browser
+			// local timezone. A bare "2006-01-02 15:04:05" string carried no
+			// zone, so the browser re-interpreted the UTC wall clock as local
+			// time and the time-window filters drifted by the UTC offset.
+			Timestamp:        snap.Timestamp.UTC().Format(time.RFC3339),
 			TotalEquity:      snap.TotalEquity,
 			AvailableBalance: snap.Balance,
 			TotalPnL:         snap.UnrealizedPnL,
@@ -3456,8 +3461,11 @@ func (s *Server) getEquityHistoryForTraders(traderIDs []string, hours int) map[s
 				pnlPct = (snap.TotalEquity - initialBalance) / initialBalance * 100
 			}
 
+			// Emit UTC explicitly so the JSON timestamp carries a "Z" offset
+			// regardless of the driver's location (SQLite=UTC, Postgres may
+			// follow the container TZ). Mirrors the single-trader endpoint.
 			history = append(history, map[string]interface{}{
-				"timestamp":     snap.Timestamp,
+				"timestamp":     snap.Timestamp.UTC().Format(time.RFC3339),
 				"total_equity":  snap.TotalEquity,
 				"total_pnl":     snap.UnrealizedPnL,
 				"total_pnl_pct": pnlPct,
@@ -3494,7 +3502,7 @@ func (s *Server) getEquityHistoryForTraders(traderIDs []string, hours int) map[s
 					}
 
 					history = append(history, map[string]interface{}{
-						"timestamp":     now,
+						"timestamp":     now.UTC().Format(time.RFC3339),
 						"total_equity":  totalEquity,
 						"total_pnl":     totalPnL,
 						"total_pnl_pct": pnlPct,
