@@ -17,6 +17,28 @@ Self-hosted AI quantitative trading system: runs 100% locally · zero cloud lock
 > **Feeding the AI with free public market data, no paid subscriptions required.**
 > BTC benchmark & EMA, `DXY / VIX / US10Y` macro risk, `BTC.D` & `ETH/BTC` rotation — every macro datapoint above is computed locally from exchange public APIs and free macro feeds, then heavily compacted and re-ordered before being packed into the prompt, so the AI never has to wade through the bloated raw payloads typical of some exchange AI agents. The Dry-Run view shows the exact production prompt before any real order is placed.
 
+## Highlights
+
+| 🧠 Optional Indicators · Compact K-lines | 📊 Order Flow & Market Barometer |
+|:---|:---|
+| Pick Full or Compact klines per strategy. Compact mode keeps only the details that matter (last closed bars, EMA at 8 points, Range & position), compacted and re-ordered locally before the AI reads it — far fewer tokens per cycle, and you can switch back to Full anytime. | Multi-TF order flow straight from Binance (1h/15m taker buy/sell delta — the highest-volume exchange), paired with BTC benchmark, US large-cap ETF (QQQ) plus DXY / VIX / US10Y macro barometers so the AI sees the whole tape at a glance. |
+| **🛡️ Code-Enforced Re-entry Cooldown** | **📈 Code-Enforced ATR Breakeven & Trailing** |
+| No instant flip after a close: code locks new entries on that symbol for the cooldown window (default 15 min, your setting, 0 disables; optional minimum hold duration). Whether to re-enter still stays your call. | When price hits the trigger, the backend pushes the hard stop to breakeven (R-multiple or ATR-multiple trigger); afterwards the ATR chandelier trailing stop takes over and only ratchets in your favor — never waiting on the AI to remember. |
+
+## Screenshots
+
+<table>
+<tr>
+<td width="50%"><img src="./docs/screenshot-settings.png" width="100%" alt="Compact K-lines, indicator toggles and Binance order flow" /></td>
+<td width="50%"><img src="./docs/screenshot-sentiment.png" width="100%" alt="BTC benchmark, BTC/ETH options structure, open interest and funding rate" /></td>
+</tr>
+<tr>
+<td colspan="2"><img src="./docs/screenshot-risk.png" width="100%" alt="Code-enforced re-entry cooldown, minimum hold, auto breakeven and ATR trailing stop" /></td>
+</tr>
+</table>
+
+*Everything above is toggleable in Strategy Studio — the AI sees exactly what you enable.*
+
 > Originated from [nofx](https://github.com/NoFxAiOS/nofx) (AGPL-3.0), heavily streamlined, refactored, and independently maintained.
 >
 > ⚠️ **Disclaimer**: This project is fully open-source, with all order execution and risk-control logic transparent in the codebase. Live trading carries real risk—review the code carefully before deploying real funds. The developers assume no responsibility for actual profits or losses. Also note: Short Pool picks are mostly thin-book meme coins with a very high risk of manipulation—use with caution.
