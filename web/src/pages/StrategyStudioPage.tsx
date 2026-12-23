@@ -474,7 +474,7 @@ export function StrategyStudioPage() {
     setIsRunningAiTest(true)
     setAiTestResult(null)
     setShowRawSystemPrompt(false)
-    setShowRawUserPrompt(!runRealAI)
+    setShowRawUserPrompt(false)
     setShowRawOutput(false)
     setShowFullPrompt(false)
     try {
@@ -551,8 +551,7 @@ export function StrategyStudioPage() {
       default: { zh: '默认', en: 'Default', ja: 'デフォルト', ko: '기본' },
       dryRunTitle: { zh: '策略试跑（白盒演练）', en: 'Strategy Dry-Run', ja: '戦略ドライラン（ホワイトボックス）', ko: '전략 드라이런 (화이트박스)' },
       dryRunBtn: { zh: '策略试跑', en: 'Dry-Run', ja: 'ドライラン', ko: '드라이런' },
-      dryRunInspectPrompt: { zh: '仅拉取实时行情 Prompt', en: 'Inspect Live Prompt', ja: 'ライブ相場Promptのみ取得', ko: '실시간 시세 Prompt만 조회' },
-      fullPrompt: { zh: '完整 Prompt（System → User）', en: 'Full Prompt (System → User)', ja: '完全な Prompt（System → User）', ko: '전체 Prompt (System → User)' },
+      fullPrompt: { zh: '完整 Prompt（不调用 AI）', en: 'Full Prompt (No AI Call)', ja: '完全な Prompt（AI 呼び出しなし）', ko: '전체 Prompt (AI 호출 없음)' },
       fullPromptTitle: { zh: '完整 Prompt（与发送给 AI 的顺序一致）', en: 'Full Prompt (exact order sent to AI)', ja: '完全な Prompt（AI 送信順）', ko: '전체 Prompt (AI 전송 순서)' },
       downloadPrompt: { zh: '下载', en: 'Download', ja: 'ダウンロード', ko: '다운로드' },
       systemPrompt: { zh: 'System Prompt', en: 'System Prompt', ja: 'System Prompt', ko: 'System Prompt' },
@@ -942,14 +941,6 @@ export function StrategyStudioPage() {
               </div>
               <button
                 type="button"
-                onClick={() => void runDryTest(false)}
-                disabled={isRunningAiTest}
-                className="px-3 py-1.5 rounded-md text-xs font-medium border border-[#E5E9EC] bg-white text-[#111827] hover:bg-[#FAFBFB] disabled:opacity-45 transition-colors"
-              >
-                {t('dryRunInspectPrompt')}
-              </button>
-              <button
-                type="button"
                 onClick={() => void runFullPrompt()}
                 disabled={isRunningAiTest}
                 className="px-3 py-1.5 rounded-md text-xs font-medium border border-[#E5E9EC] bg-white text-[#111827] hover:bg-[#FAFBFB] disabled:opacity-45 transition-colors"
@@ -1213,10 +1204,10 @@ export function StrategyStudioPage() {
                   <Play className="w-8 h-8 mb-2 text-[#9CA3AF]" />
                   <p className="text-xs">
                     {pickLang(language, {
-                      zh: '选择上方 AI 模型并点击「运行策略试跑」，或先「仅拉取实时行情 Prompt」检查投喂数据',
-                      en: 'Choose an AI model and click Run Dry-Run, or inspect live prompt without calling AI',
-                      ja: '上の AI モデルを選んで「ドライランを実行」するか、先に「ライブ相場Promptのみ取得」で入力データを確認してください',
-                      ko: '위에서 AI 모델을 선택하고 「드라이런 실행」을 누르거나 먼저 「실시간 시세 Prompt만 조회」로 입력 데이터를 확인하세요',
+                      zh: '选择上方 AI 模型并点击「运行策略试跑」，或先点「完整 Prompt（不调用 AI）」检查投喂数据',
+                      en: 'Choose an AI model and click Run Dry-Run, or inspect the full prompt without calling AI',
+                      ja: '上の AI モデルを選んで「ドライランを実行」するか、先に「完全な Prompt（AI 呼び出しなし）」で入力データを確認してください',
+                      ko: '위에서 AI 모델을 선택하고 「드라이런 실행」을 누르거나 먼저 「전체 Prompt (AI 호출 없음)」로 입력 데이터를 확인하세요',
                     })}
                   </p>
                 </div>
