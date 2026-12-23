@@ -2,7 +2,7 @@
 
 **English** | [简体中文](./README.zh-CN.md) | [日本語](./README.ja.md) | [한국어](./README.ko.md)
 
-Self-hosted AI quantitative trading system: runs 100% locally · zero cloud lock-in · bring your own LLM API · code-enforced hard risk controls.
+Self-hosted AI quantitative trading system: runs 100% locally · zero cloud lock-in · bring your own LLM API · code-enforced hard risk controls · 4-language UI.
 
 ![Go](https://img.shields.io/badge/backend-Go-00ADD8?logo=go&logoColor=white)
 ![React](https://img.shields.io/badge/frontend-React-61DAFB?logo=react&logoColor=white)
@@ -15,7 +15,7 @@ Self-hosted AI quantitative trading system: runs 100% locally · zero cloud lock
 </p>
 
 > **Feeding the AI with free public market data, no paid subscriptions required.**
-> BTC benchmark & EMA, `DXY / VIX / US10Y` macro risk, `BTC.D` & `ETH/BTC` rotation — every macro datapoint above is computed locally from exchange public APIs and free macro feeds, then heavily compacted and re-ordered before being packed into the prompt, so the AI never has to wade through the bloated raw payloads typical of some exchange AI agents. The Dry-Run view shows the exact production prompt before any real order is placed.
+> The screenshot shows the exact live prompt in the Dry-Run view (BTC benchmark & EMA, `DXY / VIX / US10Y` macro risk, `BTC.D` & `ETH/BTC` rotation), all sourced from exchange public APIs and free macro feeds — no real orders placed.
 
 ## Highlights
 
@@ -24,6 +24,8 @@ Self-hosted AI quantitative trading system: runs 100% locally · zero cloud lock
 | Pick Full or Compact klines per strategy. Compact mode keeps only the details that matter (last closed bars, EMA at 8 points, Range & position), compacted and re-ordered locally before the AI reads it — far fewer tokens per cycle, and you can switch back to Full anytime. | Multi-TF order flow straight from Binance (1h/15m taker buy/sell delta — the highest-volume exchange), paired with BTC benchmark, US large-cap ETF (QQQ) plus DXY / VIX / US10Y macro barometers so the AI sees the whole tape at a glance. |
 | **🛡️ Code-Enforced Re-entry Cooldown** | **📈 Code-Enforced ATR Breakeven & Trailing** |
 | No instant flip after a close: code locks new entries on that symbol for the cooldown window (default 15 min, your setting, 0 disables; optional minimum hold duration). Whether to re-enter still stays your call. | When price hits the trigger, the backend pushes the hard stop to breakeven (R-multiple or ATR-multiple trigger); afterwards the ATR chandelier trailing stop takes over and only ratchets in your favor — never waiting on the AI to remember. |
+| **🤖 AI Position Scaling · Stop / TP Moves** | **🧠 Position Memory · Context Across Cycles** |
+| More than just open/close: the AI can scale into winners (`add_long` / `add_short`), take partial profit (`reduce_long` / `reduce_short`, 10%–90%), and move stop-loss / take-profit in the same decision (`update_stop_loss` can update TP too). Adds still honor single-coin and margin caps — a level of mid-trade position management most AI traders can't do. | Every position pins its entry thesis and rolling status note, so the AI manages adds, reduces and stop moves with full context across cycles instead of forgetting after entry. |
 
 ## Screenshots
 
@@ -47,7 +49,7 @@ Self-hosted AI quantitative trading system: runs 100% locally · zero cloud lock
 
 ### ☕ Buy me a coffee
 
-If this project helps your live trading, tips toward ongoing maintenance are much appreciated:
+If this project inspires you, tips toward ongoing maintenance are much appreciated:
 
 * **BNB Smart Chain (BSC / BEP-20) Wallet Address**:
   `0x59B7c28c236E6017df28e7F376B84579872A4E33`
