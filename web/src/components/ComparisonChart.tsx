@@ -143,6 +143,7 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
         index: index + 1,
         time: data.time,
         timestamp: ts,
+        tsMs: new Date(ts).getTime(),
       }
 
       traders.forEach((trader) => {
@@ -195,8 +196,33 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
   }
 
   const MAX_DISPLAY_POINTS = 500
-  const displayData =
-    combinedData.length > MAX_DISPLAY_POINTS ? combinedData.slice(-MAX_DISPLAY_POINTS) : combinedData
+  const displayData = (() => {
+    if (combinedData.length <= MAX_DISPLAY_POINTS) return combinedData
+    const sampled = []
+    const lastIdx = combinedData.length - 1
+    const step = lastIdx / (MAX_DISPLAY_POINTS - 1)
+    for (let i = 0; i < MAX_DISPLAY_POINTS - 1; i++) {
+      sampled.push(combinedData[Math.round(i * step)])
+    }
+    sampled.push(combinedData[lastIdx])
+    return sampled
+  })()
+
+  const formatAxisTime = (tsMs: number) => {
+    const date = new Date(tsMs)
+    if (isNaN(date.getTime())) return ''
+    if (selectedHours <= 24 && selectedHours > 0) {
+      return date.toLocaleTimeString(getDateLocale(language), {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      })
+    }
+    if (selectedHours > 0 && selectedHours <= 72) {
+      return `${date.getMonth() + 1}/${date.getDate()} ${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`
+    }
+    return `${date.getMonth() + 1}/${date.getDate()}`
+  }
 
   const calculateYDomain = () => {
     const allValues: number[] = []
@@ -209,12 +235,12 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
       })
     })
 
-    if (allValues.length === 0) return [-2, 2]
+    if (allValues.length === 0) return [-1, 1]
 
     const minVal = Math.min(...allValues)
     const maxVal = Math.max(...allValues)
     const range = maxVal - minVal
-    const padding = Math.max(range * 0.2, 2)
+    const padding = Math.max(range * 0.15, 0.3)
 
     return [Math.floor((minVal - padding) * 10) / 10, Math.ceil((maxVal + padding) * 10) / 10]
   }
@@ -227,6 +253,14 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
         month: 'short',
         day: 'numeric',
       })
+      const rankedTraders = traders
+        .map((trader) => ({
+          trader,
+          pnlPct: data[`${trader.trader_id}_pnl_pct`],
+          equity: data[`${trader.trader_id}_equity`],
+        }))
+        .filter((item) => item.pnlPct !== undefined)
+        .sort((a, b) => b.pnlPct - a.pnlPct)
 
       return (
         <div className="rounded-md p-3 shadow-md bg-white border border-[#E5E9EC] min-w-[200px] font-mono tabular-nums">
@@ -234,10 +268,7 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
             {dateStr} {data.time}
           </div>
           <div className="space-y-1.5">
-            {traders.map((trader) => {
-              const pnlPct = data[`${trader.trader_id}_pnl_pct`]
-              const equity = data[`${trader.trader_id}_equity`]
-              if (pnlPct === undefined) return null
+            {rankedTraders.map(({ trader, pnlPct, equity }) => {
               const isPositive = pnlPct >= 0
 
               return (
@@ -374,12 +405,17 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
             <CartesianGrid strokeDasharray="3 3" stroke="#EEF2F5" vertical={false} />
 
             <XAxis
-              dataKey="time"
+              dataKey="tsMs"
+              type="number"
+              scale="time"
+              domain={['dataMin', 'dataMax']}
+              padding={{ left: 0, right: 20 }}
+              tickFormatter={formatAxisTime}
               stroke="#E5E9EC"
               tick={{ fill: '#6B7280', fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' }}
               tickLine={false}
               axisLine={{ stroke: '#E5E9EC' }}
-              interval={Math.max(Math.floor(displayData.length / 8), 1)}
+              minTickGap={48}
             />
 
             <YAxis

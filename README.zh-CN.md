@@ -47,19 +47,6 @@
 
 ---
 
-### ☕ 请作者喝杯咖啡（Buy me a coffee）
-
-如果她对你有启发，欢迎打赏支持持续维护：
-
-* **BNB Smart Chain (BSC / BEP-20) 钱包地址**：
-  `0x59B7c28c236E6017df28e7F376B84579872A4E33`
-
-<p align="left">
-  <img src="./11.jpg" width="220" alt="捐赠二维码" />
-</p>
-
----
-
 ## 快速部署
 
 ### 方式 A：Windows 绿色单文件版 `nofxold.exe`（Windows 桌面端推荐，零依赖开箱即用）
@@ -108,6 +95,19 @@ docker compose up -d --build
 ```
 
 </details>
+
+---
+
+### ☕ 请作者喝杯咖啡（Buy me a coffee）
+
+如果她对你有启发，欢迎打赏支持持续维护：
+
+* **BNB Smart Chain (BSC / BEP-20) 钱包地址**：
+  `0x59B7c28c236E6017df28e7F376B84579872A4E33`
+
+<p align="left">
+  <img src="./11.jpg" width="220" alt="捐赠二维码" />
+</p>
 
 ---
 

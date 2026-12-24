@@ -47,19 +47,6 @@ Self-hosted AI quantitative trading system: runs 100% locally · zero cloud lock
 
 ---
 
-### ☕ Buy me a coffee
-
-If this project inspires you, tips toward ongoing maintenance are much appreciated:
-
-* **BNB Smart Chain (BSC / BEP-20) Wallet Address**:
-  `0x59B7c28c236E6017df28e7F376B84579872A4E33`
-
-<p align="left">
-  <img src="./11.jpg" width="220" alt="Donation QR Code" />
-</p>
-
----
-
 ## Quick Deployment
 
 ### Option A: Windows Portable Executable (`nofxold.exe`) (Recommended for Windows Desktop — Zero Setup)
@@ -108,6 +95,19 @@ docker compose up -d --build
 ```
 
 </details>
+
+---
+
+### ☕ Buy me a coffee
+
+If this project inspires you, tips toward ongoing maintenance are much appreciated:
+
+* **BNB Smart Chain (BSC / BEP-20) Wallet Address**:
+  `0x59B7c28c236E6017df28e7F376B84579872A4E33`
+
+<p align="left">
+  <img src="./11.jpg" width="220" alt="Donation QR Code" />
+</p>
 
 ---
 

@@ -47,19 +47,6 @@
 
 ---
 
-### ☕ 커피 한 잔 후원하기 (Buy me a coffee)
-
-이 프로젝트가 여러분께 영감이나 힌트가 되었다면, 지속적인 유지·보수를 위한 후원에 감사드립니다:
-
-* **BNB Smart Chain (BSC / BEP-20) 지갑 주소**:
-  `0x59B7c28c236E6017df28e7F376B84579872A4E33`
-
-<p align="left">
-  <img src="./11.jpg" width="220" alt="후원 QR 코드" />
-</p>
-
----
-
 ## 빠른 배포
 
 ### 방법 A: Windows 포터블 단일 실행 파일 `nofxold.exe` (Windows 데스크톱 권장 — 설치 없음)
@@ -108,6 +95,19 @@ docker compose up -d --build
 ```
 
 </details>
+
+---
+
+### ☕ 커피 한 잔 후원하기 (Buy me a coffee)
+
+이 프로젝트가 여러분께 영감이나 힌트가 되었다면, 지속적인 유지·보수를 위한 후원에 감사드립니다:
+
+* **BNB Smart Chain (BSC / BEP-20) 지갑 주소**:
+  `0x59B7c28c236E6017df28e7F376B84579872A4E33`
+
+<p align="left">
+  <img src="./11.jpg" width="220" alt="후원 QR 코드" />
+</p>
 
 ---
 

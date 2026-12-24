@@ -47,19 +47,6 @@
 
 ---
 
-### ☕ コーヒーを一杯奢る（Buy me a coffee）
-
-このプロジェクトが何かのヒントやインスピレーションになれば、継続開発の励みとして投げ銭をいただけると嬉しいです：
-
-* **BNB Smart Chain (BSC / BEP-20) ウォレットアドレス**：
-  `0x59B7c28c236E6017df28e7F376B84579872A4E33`
-
-<p align="left">
-  <img src="./11.jpg" width="220" alt="寄付用QRコード" />
-</p>
-
----
-
 ## クイックデプロイ
 
 ### 方法 A：Windows ポータブル実行ファイル `nofxold.exe`（Windows デスクトップ推奨・準備ゼロ）
@@ -108,6 +95,19 @@ docker compose up -d --build
 ```
 
 </details>
+
+---
+
+### ☕ コーヒーを一杯奢る（Buy me a coffee）
+
+このプロジェクトが何かのヒントやインスピレーションになれば、継続開発の励みとして投げ銭をいただけると嬉しいです：
+
+* **BNB Smart Chain (BSC / BEP-20) ウォレットアドレス**：
+  `0x59B7c28c236E6017df28e7F376B84579872A4E33`
+
+<p align="left">
+  <img src="./11.jpg" width="220" alt="寄付用QRコード" />
+</p>
 
 ---
 
