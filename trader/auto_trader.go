@@ -954,7 +954,26 @@ func (at *AutoTrader) runCycle() error {
 		record.Decisions = append(record.Decisions, actionRecord)
 	}
 
-	// 9. Save decision record
+	// 9. Refresh lastCycleHasPosition from live exchange positions AFTER all decisions ran,
+	// so newly opened or closed positions immediately pick the right next scan cadence.
+	if freshPositions, perr := getFreshPositions(at.trader); perr == nil {
+		hasPos := false
+		for _, pos := range freshPositions {
+			amt, _ := pos["positionAmt"].(float64)
+			if amt < 0 {
+				amt = -amt
+			}
+			if amt > 0 {
+				hasPos = true
+				break
+			}
+		}
+		at.lastCycleHasPosition = hasPos
+	} else {
+		logger.Warnf("  ⚠ [%s] Failed to refresh post-cycle positions for dynamic scan interval: %v", at.name, perr)
+	}
+
+	// 10. Save decision record
 	if err := at.saveDecision(record); err != nil {
 		logger.Infof("⚠ Failed to save decision record: %v", err)
 	}
@@ -1385,10 +1404,22 @@ func (at *AutoTrader) executeOpenLongWithRecord(decision *kernel.Decision, actio
 		return err
 	}
 
-	// Check if there's already a position in the same symbol and direction
+	// Disallow any existing position on the same symbol (both same-side duplicate
+	// and opposite-side hedge lock): user/AI must close the existing side first.
 	for _, pos := range positions {
-		if pos["symbol"] == decision.Symbol && pos["side"] == "long" {
-			return fmt.Errorf("❌ %s already has long position, close it first", decision.Symbol)
+		if market.Normalize(fmt.Sprint(pos["symbol"])) == market.Normalize(decision.Symbol) {
+			posSide, _ := pos["side"].(string)
+			amt, _ := pos["positionAmt"].(float64)
+			if amt < 0 {
+				amt = -amt
+			}
+			if amt <= 0 {
+				continue
+			}
+			if strings.EqualFold(posSide, "long") {
+				return fmt.Errorf("❌ %s already has long position, close it first", decision.Symbol)
+			}
+			return fmt.Errorf("❌ %s already has opposite %s position (hedge/dual-side disabled), close it first", decision.Symbol, posSide)
 		}
 	}
 
@@ -1550,10 +1581,22 @@ func (at *AutoTrader) executeOpenShortWithRecord(decision *kernel.Decision, acti
 		return err
 	}
 
-	// Check if there's already a position in the same symbol and direction
+	// Disallow any existing position on the same symbol (both same-side duplicate
+	// and opposite-side hedge lock): user/AI must close the existing side first.
 	for _, pos := range positions {
-		if pos["symbol"] == decision.Symbol && pos["side"] == "short" {
-			return fmt.Errorf("❌ %s already has short position, close it first", decision.Symbol)
+		if market.Normalize(fmt.Sprint(pos["symbol"])) == market.Normalize(decision.Symbol) {
+			posSide, _ := pos["side"].(string)
+			amt, _ := pos["positionAmt"].(float64)
+			if amt < 0 {
+				amt = -amt
+			}
+			if amt <= 0 {
+				continue
+			}
+			if strings.EqualFold(posSide, "short") {
+				return fmt.Errorf("❌ %s already has short position, close it first", decision.Symbol)
+			}
+			return fmt.Errorf("❌ %s already has opposite %s position (hedge/dual-side disabled), close it first", decision.Symbol, posSide)
 		}
 	}
 
@@ -2229,6 +2272,19 @@ func (at *AutoTrader) executeAddPositionWithRecord(decision *kernel.Decision, ac
 
 	if err := at.reanchorProtection(decision.Symbol, side, newTotalQty, oldSL, effectiveSL, effectiveTP, markPrice, actionRecord); err != nil {
 		return err
+	}
+
+	// Reset peak PnL cache after averaging in so pre-add peaks cannot trigger false drawdown exits,
+	// and re-arm the breakeven guard against the exchange's new blended entry price & quantity.
+	at.ClearPeakPnLCache(decision.Symbol, side)
+	if liveQty, liveEntry, _, _, lerr := at.findLivePosition(decision.Symbol, side); lerr == nil && liveEntry > 0 && liveQty > 0 {
+		guardSL := effectiveSL
+		if actionRecord.StopLoss > 0 {
+			guardSL = actionRecord.StopLoss
+		}
+		at.registerBreakevenGuard(decision.Symbol, side, liveEntry, guardSL, liveQty)
+	} else {
+		logger.Warnf("  ⚠ [%s] Failed to refresh breakeven guard after adding to %s %s: %v", at.name, decision.Symbol, side, lerr)
 	}
 
 	logger.Infof("  ✓ Added %s %s: +%.6f (total %.6f)", side, decision.Symbol, addQty, newTotalQty)

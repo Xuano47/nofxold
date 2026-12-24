@@ -944,7 +944,14 @@ func (at *AutoTrader) executeTrailingPush(key string, g breakevenGuard, candidat
 				return
 			}
 		}
-		if cerr := at.trader.CancelStopLossOrders(g.Symbol); cerr != nil {
+		if cerr := func() error {
+			if hasOpp, oerr := at.hasOppositeOpenPosition(g.Symbol, g.Side); oerr != nil {
+				return fmt.Errorf("check opposite position before cancel: %w", oerr)
+			} else if hasOpp {
+				return fmt.Errorf("refusing symbol-wide CancelStopLossOrders: opposite position exists on %s (hedge lock detected)", g.Symbol)
+			}
+			return at.trader.CancelStopLossOrders(g.Symbol)
+		}(); cerr != nil {
 			lastErr = fmt.Errorf("cancel old stop: %w", cerr)
 			waitTrailingRetry(attempt)
 			continue
@@ -1074,7 +1081,11 @@ func (at *AutoTrader) executeBreakevenPush(key string, g breakevenGuard) {
 			// No verified amend API / dual-closePosition support: fall back to
 			// cancel-old then place-new, restoring the old level on failure.
 			if currentSL > 0 {
-				if cerr := at.trader.CancelStopLossOrders(g.Symbol); cerr != nil {
+				if hasOpp, oerr := at.hasOppositeOpenPosition(g.Symbol, g.Side); oerr != nil {
+					lastErr = fmt.Errorf("check opposite position before cancel: %w", oerr)
+				} else if hasOpp {
+					lastErr = fmt.Errorf("refusing symbol-wide CancelStopLossOrders: opposite position exists on %s (hedge lock detected)", g.Symbol)
+				} else if cerr := at.trader.CancelStopLossOrders(g.Symbol); cerr != nil {
 					lastErr = fmt.Errorf("cancel old stop: %w", cerr)
 				} else if serr := at.trader.SetStopLossClosePosition(g.Symbol, g.PositionSide, g.BreakevenPrice); serr != nil {
 					lastErr = fmt.Errorf("place breakeven stop: %w", serr)
@@ -1132,6 +1143,35 @@ func (at *AutoTrader) executeBreakevenPush(key string, g breakevenGuard) {
 	logger.Errorf("  🚨 ALERT [%s] Breakeven push FAILED for %s %s after %d attempts (trigger %.4f, target %.4f): %v; guard remains armed and will retry",
 		at.name, g.Symbol, g.Side, breakevenMaxAttempts, g.TriggerPrice, g.BreakevenPrice, lastErr)
 	markRetry()
+}
+
+// hasOppositeOpenPosition checks fresh exchange positions for an open leg on
+// the opposite side of the same symbol. Our software forbids dual-side opens,
+// so this guards symbol-wide CancelStopLossOrders against manual hedge locks.
+func (at *AutoTrader) hasOppositeOpenPosition(symbol, side string) (bool, error) {
+	positions, err := getFreshPositions(at.trader)
+	if err != nil {
+		return false, err
+	}
+	wantNorm := market.Normalize(symbol)
+	mySide := strings.ToLower(strings.TrimSpace(side))
+	for _, pos := range positions {
+		if market.Normalize(fmt.Sprint(pos["symbol"])) != wantNorm {
+			continue
+		}
+		amt, _ := pos["positionAmt"].(float64)
+		if amt < 0 {
+			amt = -amt
+		}
+		if amt <= 0 {
+			continue
+		}
+		posSide := strings.ToLower(strings.TrimSpace(fmt.Sprint(pos["side"])))
+		if posSide != "" && posSide != mySide {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // removeBreakevenGuard removes the guard for a closed position.

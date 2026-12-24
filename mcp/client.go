@@ -461,8 +461,11 @@ func (client *Client) call(systemPrompt, userPrompt string) (string, error) {
 				lower := strings.ToLower(string(body))
 				unknownParam := strings.Contains(lower, "reasoning_effort") ||
 					strings.Contains(lower, "thinking") ||
-					strings.Contains(lower, "unknown") ||
-					strings.Contains(lower, "unrecognized")
+					strings.Contains(lower, "unknown parameter") ||
+					strings.Contains(lower, "unknown field") ||
+					strings.Contains(lower, "unrecognized request argument") ||
+					strings.Contains(lower, "unrecognized parameter") ||
+					strings.Contains(lower, "extra_forbidden")
 				_, hasThinking := requestBody["thinking"]
 				_, hasEffort := requestBody["reasoning_effort"]
 				if unknownParam && (hasThinking || hasEffort) {
