@@ -2,7 +2,7 @@
 
 [English](./README.md) | **简体中文** | [日本語](./README.ja.md) | [한국어](./README.ko.md)
 
-这是一个 AI 交易系统：大部分时候我认为 AI 比我聪明，给它们一样的信息，理论上应该能做出比我更好的判断，所以有了这个项目。不过要提醒使用者：这个项目不适合高频，也不适合庄家控盘严重的 Meme 币，建议波段交易，AI 轮询间隔 15-30 分钟。祝你们好运。
+**这是一个 AI 交易系统：大部分时候我认为 AI 比我聪明，给它们一样的信息，理论上应该能做出比我更好的判断，所以有了这个项目。不过要提醒使用者：这个项目不适合高频，也不适合庄家控盘严重的 Meme 币，建议波段交易，AI 轮询间隔 15-30 分钟。祝你们好运。**
 
 ![Go](https://img.shields.io/badge/backend-Go-00ADD8?logo=go&logoColor=white)
 ![React](https://img.shields.io/badge/frontend-React-61DAFB?logo=react&logoColor=white)
