@@ -2,7 +2,7 @@
 
 **English** | [简体中文](./README.zh-CN.md) | [日本語](./README.ja.md) | [한국어](./README.ko.md)
 
-Self-hosted AI quantitative trading system: runs 100% locally · zero cloud lock-in · bring your own LLM API · code-enforced hard risk controls · 4-language UI.
+**This is an AI trading system: most of the time I think AI is smarter than I am — give them the same information and in theory they should make better judgments than I can, which is why this project exists. A word of caution though: this project is not suited to high-frequency trading, nor to Meme coins heavily manipulated by market makers. Swing trading is recommended, with an AI polling interval of 15-30 minutes. Good luck.**
 
 ![Go](https://img.shields.io/badge/backend-Go-00ADD8?logo=go&logoColor=white)
 ![React](https://img.shields.io/badge/frontend-React-61DAFB?logo=react&logoColor=white)

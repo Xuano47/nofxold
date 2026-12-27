@@ -2,7 +2,7 @@
 
 [English](./README.md) | [简体中文](./README.zh-CN.md) | **日本語** | [한국어](./README.ko.md)
 
-セルフホスト型 AI クオンツトレードシステム：完全ローカル稼働 · どのクラウドにも依存しない · 独自 LLM API 対応 · コードレベルのハードリスク管理 · 4 言語対応。
+**これは AI トレーディングシステムです。ほとんどの場合、私は AI のほうが自分より賢いと思っています。同じ情報を与えれば、理論的には自分より良い判断を下せるはずだ——だからこのプロジェクトを作りました。ただし、使う方への注意：このプロジェクトは高頻度取引には向かず、相場操縦が深刻な Meme コインにも向きません。スイングトレードを推奨し、AI のポーリング間隔は 15〜30 分にしてください。幸運を祈ります。**
 
 ![Go](https://img.shields.io/badge/backend-Go-00ADD8?logo=go&logoColor=white)
 ![React](https://img.shields.io/badge/frontend-React-61DAFB?logo=react&logoColor=white)
