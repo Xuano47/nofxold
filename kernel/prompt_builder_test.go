@@ -493,7 +493,7 @@ func TestBuildMarketSnapshot_IndicatorGating(t *testing.T) {
 	cfgOn.Indicators.EnableBOLL = true
 
 	outOn := NewStrategyEngine(&cfgOn).BuildMarketSnapshot(ctx)
-	for _, required := range []string{"MACD (last 2):", "RSI7 (last 2):", "RSI14 (last 2):", "BOLL (current):"} {
+	for _, required := range []string{"MACD (last 2):", "RSI7 (last 2):", "RSI14 (last 2):", "BOLL (last closed):"} {
 		if !strings.Contains(outOn, required) {
 			t.Errorf("Expected %q when MACD/RSI/BOLL enabled, got:\n%s", required, outOn)
 		}

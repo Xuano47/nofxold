@@ -274,6 +274,25 @@ func TestTimeframeSeries_ClosedRangeMatchesDailyContext(t *testing.T) {
 	if len(seriesClosed.Klines) != 30 {
 		t.Fatalf("expected exactly 30 closed bars when no forming bar exists, got %d", len(seriesClosed.Klines))
 	}
+	if !series.HasTrailingForming || seriesClosed.HasTrailingForming {
+		t.Fatalf("expected HasTrailingForming=true/false, got %v/%v", series.HasTrailingForming, seriesClosed.HasTrailingForming)
+	}
+	if math.Abs(series.ATR14-seriesClosed.ATR14) > 1e-9 {
+		t.Fatalf("forming bar polluted ATR14: series=%.6f vs closedOnly=%.6f", series.ATR14, seriesClosed.ATR14)
+	}
+
+	// Zero-range newly-opened forming bar (TR=0) must also not shrink ATR14.
+	zeroRangeKlines := make([]Kline, len(klines))
+	copy(zeroRangeKlines, klines)
+	lastClosedPrice := zeroRangeKlines[39].Close
+	zeroRangeKlines[40].Open = lastClosedPrice
+	zeroRangeKlines[40].High = lastClosedPrice
+	zeroRangeKlines[40].Low = lastClosedPrice
+	zeroRangeKlines[40].Close = lastClosedPrice
+	seriesZeroForming := calculateTimeframeSeriesAt(zeroRangeKlines, "1d", 30, nowMs)
+	if math.Abs(seriesZeroForming.ATR14-seriesClosed.ATR14) > 1e-9 {
+		t.Fatalf("newly-opened zero-range forming bar shrank ATR14: got %.6f, want %.6f", seriesZeroForming.ATR14, seriesClosed.ATR14)
+	}
 }
 
 func TestDailyContext_RVTermStructureAndVolumeProfileFormatting(t *testing.T) {

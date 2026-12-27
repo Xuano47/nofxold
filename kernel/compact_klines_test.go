@@ -87,20 +87,20 @@ func TestCompactKlinesMode(t *testing.T) {
 			t.Errorf("Expected Range and Position in Range line, got:\n%s", out)
 		}
 
-		// 2. Should have ATR & BOLL (current)
-		if !strings.Contains(out, "ATR14: 15.5 | BOLL (current): Upper 219, Middle 159, Lower 99") {
-			t.Errorf("Expected compact ATR and BOLL line, got:\n%s", out)
+		// 2. Should have ATR & BOLL (last closed, index 8 rather than forming index 9)
+		if !strings.Contains(out, "ATR14: 15.5 | BOLL (last closed): Upper 218, Middle 158, Lower 98") {
+			t.Errorf("Expected closed-bar ATR and BOLL line, got:\n%s", out)
 		}
 
-		// 3. Should only have last 5 CSV rows (plus header = 6 lines in CSV block)
+		// 3. Should have last 5 closed rows + 1 forming row (+ header = 7 lines in CSV block)
 		csvLines := 0
 		for _, line := range strings.Split(out, "\n") {
 			if strings.Count(line, ",") == 5 {
 				csvLines++
 			}
 		}
-		if csvLines != 6 { // Header Time,O,H,L,C,V + 5 rows
-			t.Errorf("Expected 6 CSV lines (header + 5 bars), got %d lines", csvLines)
+		if csvLines != 7 { // Header Time,O,H,L,C,V(USDT) + 5 closed bars + 1 forming bar
+			t.Errorf("Expected 7 CSV lines (header + 5 closed + 1 forming), got %d lines:\n%s", csvLines, out)
 		}
 
 		// 3b. Volume benchmark uses the same notional base as V(USDT) over the closed window;
@@ -114,15 +114,15 @@ func TestCompactKlinesMode(t *testing.T) {
 			t.Errorf("Expected compressed EMA line, got:\n%s", out)
 		}
 
-		// 5. MACD and RSI should be last 5
-		if !strings.Contains(out, "MACD (last 5):") {
-			t.Errorf("Expected MACD (last 5), got:\n%s", out)
+		// 5. MACD and RSI should be last 5 closed bars (indices 4..8, excluding forming index 9)
+		if !strings.Contains(out, "MACD (last 5): [0.4, 0.5, 0.6, 0.7, 0.8]") {
+			t.Errorf("Expected closed MACD (last 5), got:\n%s", out)
 		}
-		if !strings.Contains(out, "RSI7 (last 5):") {
-			t.Errorf("Expected RSI7 (last 5), got:\n%s", out)
+		if !strings.Contains(out, "RSI7 (last 5): [54, 55, 56, 57, 58]") {
+			t.Errorf("Expected closed RSI7 (last 5), got:\n%s", out)
 		}
-		if !strings.Contains(out, "RSI14 (last 5):") {
-			t.Errorf("Expected RSI14 (last 5), got:\n%s", out)
+		if !strings.Contains(out, "RSI14 (last 5): [49, 50, 51, 52, 53]") {
+			t.Errorf("Expected closed RSI14 (last 5), got:\n%s", out)
 		}
 	})
 

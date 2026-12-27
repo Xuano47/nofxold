@@ -232,6 +232,20 @@ func TestGetSchemaPromptDynamicFeatures(t *testing.T) {
 			}
 		})
 	}
+
+	for _, lang := range []Language{LangChinese, LangEnglish} {
+		compactPrompt := GetSchemaPrompt(lang, SchemaFeatures{KlineStyle: "compact"})
+		if !strings.Contains(compactPrompt, "Compact Mode") || !strings.Contains(compactPrompt, "(Nb)") {
+			t.Errorf("compact schema (%s) should contain Compact Mode and (Nb) range convention", lang)
+		}
+
+		fullKlinesPrompt := GetSchemaPrompt(lang, SchemaFeatures{KlineStyle: "full"})
+		for _, omitted := range []string{"Compact Mode", "(Nb)"} {
+			if strings.Contains(fullKlinesPrompt, omitted) {
+				t.Errorf("full-klines schema (%s) should omit %q", lang, omitted)
+			}
+		}
+	}
 }
 
 // BenchmarkGetSchemaPrompt 性能测试

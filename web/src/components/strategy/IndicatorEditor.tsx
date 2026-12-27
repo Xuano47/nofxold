@@ -73,10 +73,10 @@ export function IndicatorEditor({
       fullKlines: { zh: '完整 K 线', en: 'Full K-lines', ja: 'フルK線', ko: '전체 캔들' },
       compactKlines: { zh: '精简 K 线', en: 'Compact K-lines', ja: 'コンパクトK線', ko: '컴팩트 캔들' },
       compactTip: {
-        zh: '💡 精简模式：每个周期仅保留最近 5 根详细 K 线表格与指标关键值（EMA 均线在各模式下均保持 8 个点位），并提炼价格区间 [Low ~ High] 与当前 Position 分位（以选择的 K 线根数为准）。',
-        en: '💡 Compact Mode: Keeps last 5 detailed bar table & key indicators (EMA keeps 8 points in all modes), extracting [Low ~ High] range & Position % (based on selected K-line count).',
-        ja: '💡 コンパクトモード：各時間足で直近5本の詳細K線テーブルと主要指標値のみを保持し（EMAは全モードで8点保持）、価格レンジ [Low ~ High] と現在 Position 分位を抽出します。',
-        ko: '💡 컴팩트 모드: 각 주기별로 최근 5개의 상세 캔들 표와 주요 지표 값만 유지하고(EMA는 모든 모드에서 8개 포인트 유지), 가격 범위 [Low ~ High]와 현재 Position 백분위를 추출합니다.',
+        zh: '💡 精简模式：每个周期保留最近 5 根已收盘 K 线与当前未收盘 forming 行（附最新已收盘成交额均量比），提炼已收盘窗口区间 [Low ~ High] 与现价 Position 分位；ATR14 及各项技术指标均按已收盘口径计算（EMA 浓缩为最新已收盘值、现价偏离度与近 8 根斜率）。',
+        en: '💡 Compact Mode: Keeps last 5 closed bars plus the current forming row (with latest closed USDT turnover vs avg), closed-window [Low ~ High] range & live Position %; ATR14 and indicators use closed bars only (EMA is condensed into latest closed value, live distance % & 8-bar slope).',
+        ja: '💡 コンパクトモード：各時間足で直近5本の確定足＋現在形成中の forming 行（直近確定足のUSDT出来高平均比付き）、確定足レンジ [Low ~ High] と現在 Position 分位を出力。ATR14 と各指標は確定足基準で算出（EMA は最新確定値・乖離率・直近8本スロープに凝縮）。',
+        ko: '💡 컴팩트 모드: 각 주기별 최근 마감된 5개 봉과 현재 진행 중인 forming 행(직전 마감 봉 거래대금 평균비 포함), 마감 봉 기준 [Low ~ High] 범위 및 현재 Position 백분위를 출력합니다. ATR14 및 보조지표는 마감 봉 기준이며 EMA는 최신 마감값·괴리율·최근 8봉 기울기로 요약됩니다.',
       },
 
       // Indicators

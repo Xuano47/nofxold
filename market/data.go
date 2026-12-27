@@ -556,14 +556,34 @@ func GetATR14(symbol, timeframe, exchange string) (float64, error) {
 	if err != nil {
 		return 0, err
 	}
-	if len(klines) < 15 {
-		return 0, fmt.Errorf("insufficient %s klines for ATR14: %d", timeframe, len(klines))
+	closedKlines, _ := trimFormingKline(klines, time.Now().UnixMilli())
+	if len(closedKlines) < 15 {
+		return 0, fmt.Errorf("insufficient %s closed klines for ATR14: %d", timeframe, len(closedKlines))
 	}
-	atr := calculateATR(klines, 14)
+	atr := calculateATR(closedKlines, 14)
 	if atr <= 0 {
 		return 0, fmt.Errorf("ATR14 is zero for %s %s", symbol, timeframe)
 	}
 	return atr, nil
+}
+
+// trimFormingKline drops an unclosed trailing candle at nowMs (handling both
+// explicit CloseTime and OpenTime-only candles) and reports whether one was trimmed.
+func trimFormingKline(klines []Kline, nowMs int64) ([]Kline, bool) {
+	if len(klines) == 0 {
+		return klines, false
+	}
+	last := klines[len(klines)-1]
+	if last.CloseTime > 0 && last.CloseTime > nowMs {
+		return klines[:len(klines)-1], true
+	}
+	if last.CloseTime == 0 && len(klines) >= 2 {
+		intervalMs := klines[1].OpenTime - klines[0].OpenTime
+		if intervalMs > 0 && last.OpenTime > 0 && nowMs < last.OpenTime+intervalMs {
+			return klines[:len(klines)-1], true
+		}
+	}
+	return klines, false
 }
 
 func calculateTimeframeSeries(klines []Kline, timeframe string, count int) *TimeframeSeriesData {
@@ -577,36 +597,26 @@ func calculateTimeframeSeriesAt(klines []Kline, timeframe string, count int, now
 		count = 10 // default
 	}
 
-	hasTrailingForming := false
-	if len(klines) > 0 {
-		last := klines[len(klines)-1]
-		if last.CloseTime > 0 && last.CloseTime > nowMs {
-			hasTrailingForming = true
-		} else if last.CloseTime == 0 && len(klines) >= 2 {
-			intervalMs := klines[1].OpenTime - klines[0].OpenTime
-			if intervalMs > 0 && last.OpenTime > 0 && nowMs < last.OpenTime+intervalMs {
-				hasTrailingForming = true
-			}
-		}
-	}
+	closedKlines, hasTrailingForming := trimFormingKline(klines, nowMs)
 	sliceCount := count
 	if hasTrailingForming {
 		sliceCount = count + 1
 	}
 
 	data := &TimeframeSeriesData{
-		Timeframe:   timeframe,
-		Klines:      make([]KlineBar, 0, sliceCount),
-		MidPrices:   make([]float64, 0, sliceCount),
-		EMA20Values: make([]float64, 0, sliceCount),
-		EMA50Values: make([]float64, 0, sliceCount),
-		MACDValues:  make([]float64, 0, sliceCount),
-		RSI7Values:  make([]float64, 0, sliceCount),
-		RSI14Values: make([]float64, 0, sliceCount),
-		Volume:      make([]float64, 0, sliceCount),
-		BOLLUpper:   make([]float64, 0, sliceCount),
-		BOLLMiddle:  make([]float64, 0, sliceCount),
-		BOLLLower:   make([]float64, 0, sliceCount),
+		Timeframe:          timeframe,
+		Klines:             make([]KlineBar, 0, sliceCount),
+		MidPrices:          make([]float64, 0, sliceCount),
+		EMA20Values:        make([]float64, 0, sliceCount),
+		EMA50Values:        make([]float64, 0, sliceCount),
+		MACDValues:         make([]float64, 0, sliceCount),
+		RSI7Values:         make([]float64, 0, sliceCount),
+		RSI14Values:        make([]float64, 0, sliceCount),
+		Volume:             make([]float64, 0, sliceCount),
+		BOLLUpper:          make([]float64, 0, sliceCount),
+		BOLLMiddle:         make([]float64, 0, sliceCount),
+		BOLLLower:          make([]float64, 0, sliceCount),
+		HasTrailingForming: hasTrailingForming,
 	}
 
 	// Get latest N closed bars (+ trailing forming bar if present) based on count from config
@@ -667,8 +677,12 @@ func calculateTimeframeSeriesAt(klines []Kline, timeframe string, count int, now
 		}
 	}
 
-	// Calculate ATR14
-	data.ATR14 = calculateATR(klines, 14)
+	// Calculate ATR14 strictly over closed bars so a newly opened forming bar (TR≈0) does not shrink ATR
+	atrSource := closedKlines
+	if len(atrSource) <= 14 {
+		atrSource = klines
+	}
+	data.ATR14 = calculateATR(atrSource, 14)
 
 	return data
 }

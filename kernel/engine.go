@@ -670,6 +670,9 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	if len(features) > 0 {
 		f = features[0]
 	}
+	if f.KlineStyle == "" && e.config != nil {
+		f.KlineStyle = e.config.Indicators.Klines.GetStyle()
+	}
 	schemaPrompt := GetSchemaPrompt(lang, f)
 	sb.WriteString("<Key_Data_Conventions>\n")
 	sb.WriteString(schemaPrompt)
@@ -1304,7 +1307,7 @@ func (e *StrategyEngine) formatMarketData(data *market.Data) string {
 			if tfData, ok := data.TimeframeData[tf]; ok {
 				title := fmt.Sprintf("=== %s Timeframe (oldest → latest, last row = current) ===\n\n", strings.ToUpper(tf))
 				if indicators.Klines.IsCompactMode() {
-					title = fmt.Sprintf("=== %s Timeframe (Compact Mode: last 5 bars) ===\n\n", strings.ToUpper(tf))
+					title = fmt.Sprintf("=== %s Timeframe (Compact Mode: last 5 closed bars) ===\n\n", strings.ToUpper(tf))
 				}
 				sb.WriteString(title)
 				e.formatTimeframeSeriesData(&sb, tfData, indicators)
@@ -1395,88 +1398,47 @@ func (e *StrategyEngine) formatCompactTimeframeSeriesData(sb *strings.Builder, d
 
 	lastBar := data.Klines[len(data.Klines)-1]
 	priceDec := market.PriceDecimals(lastBar.Close)
-	closedKlines, formingBar, elapsedPct, _, _ := splitQuantBars(data.Klines, time.Now().UnixMilli())
+	closedKlines, formingBar, elapsedPct, _, volWindow := splitQuantBars(data.Klines, time.Now().UnixMilli())
+	hasForming := formingBar != nil
 
 	// 1. Calculate Range (High / Low across closed lookback bars) and Position in Range percentage
 	sb.WriteString(formatClosedRangeLine(data.Klines, closedKlines, lastBar.Close, priceDec))
 
-	// 2. Volatility & Bands (ATR & BOLL current values)
-	if indicators.EnableATR && data.ATR14 > 0 {
-		sb.WriteString(fmt.Sprintf("ATR14: %s", market.FormatCompact(data.ATR14, market.PriceDecimals(data.ATR14))))
-		if indicators.EnableBOLL && len(data.BOLLUpper) > 0 {
-			lastIdx := len(data.BOLLUpper) - 1
-			sb.WriteString(fmt.Sprintf(" | BOLL (current): Upper %s, Middle %s, Lower %s",
-				market.FormatCompact(data.BOLLUpper[lastIdx], priceDec),
-				market.FormatCompact(data.BOLLMiddle[lastIdx], priceDec),
-				market.FormatCompact(data.BOLLLower[lastIdx], priceDec),
-			))
-		}
-		sb.WriteString("\n")
-	} else if indicators.EnableBOLL && len(data.BOLLUpper) > 0 {
-		lastIdx := len(data.BOLLUpper) - 1
-		sb.WriteString(fmt.Sprintf("BOLL (current): Upper %s, Middle %s, Lower %s\n",
-			market.FormatCompact(data.BOLLUpper[lastIdx], priceDec),
-			market.FormatCompact(data.BOLLMiddle[lastIdx], priceDec),
-			market.FormatCompact(data.BOLLLower[lastIdx], priceDec),
-		))
-	}
+	// 2. Volatility & Bands (ATR & BOLL last closed values)
+	writeCompactATRAndBOLL(sb, data, indicators, priceDec, hasForming)
 
-	// 3. Micro Candlesticks: last 5 bars (tag trailing forming bar if unclosed)
+	// 3. Micro Candlesticks: last 5 closed bars (+ trailing forming bar if unclosed)
 	bars := data.Klines
 	const compactBarCount = 5
-	if len(bars) > compactBarCount {
-		bars = bars[len(bars)-compactBarCount:]
+	wantBars := compactBarCount
+	if hasForming {
+		wantBars = compactBarCount + 1
+	}
+	if len(bars) > wantBars {
+		bars = bars[len(bars)-wantBars:]
 	}
 	volFooter := ""
-	if n := len(closedKlines); n > 0 {
-		win := n
-		if win > 20 {
-			win = 20
-		}
+	if volWindow > 0 && len(closedKlines) > 0 {
 		totalNotional := 0.0
-		for i := n - win; i < n; i++ {
+		for i := len(closedKlines) - volWindow; i < len(closedKlines); i++ {
 			totalNotional += closedKlines[i].Volume * closedKlines[i].Close
 		}
-		avgNotional := totalNotional / float64(win)
+		avgNotional := totalNotional / float64(volWindow)
 		if avgNotional > 0 {
-			lastClosed := closedKlines[n-1]
+			lastClosed := closedKlines[len(closedKlines)-1]
 			ratio := (lastClosed.Volume * lastClosed.Close) / avgNotional
-			volFooter = fmt.Sprintf("Volume vs avg (%d bars, last closed): %.2fx", win, ratio)
+			volFooter = fmt.Sprintf("Volume vs avg (%d bars, last closed): %.2fx", volWindow, ratio)
 		}
 	}
-	writeOHLCVRows(sb, bars, priceDec, formingBar != nil, elapsedPct, volFooter)
+	writeOHLCVRows(sb, bars, priceDec, hasForming, elapsedPct, volFooter)
 
-	// 4. Moving Averages: EMA stays at 8 closed points
+	// 4. Moving Averages: EMA stays on closed bars
 	if indicators.EnableEMA {
-		writeClosedEMAs(sb, data, formingBar != nil)
+		writeClosedEMAs(sb, data, hasForming)
 	}
 
-	// 5. Momentum: MACD & RSI (tail 5 points in compact mode)
-	const compactIndicatorTail = 5
-	if indicators.EnableMACD && len(data.MACDValues) > 0 {
-		vals := data.MACDValues
-		if len(vals) > compactIndicatorTail {
-			vals = vals[len(vals)-compactIndicatorTail:]
-		}
-		sb.WriteString(fmt.Sprintf("MACD (last %d): %s\n", len(vals), formatFloatSlice(vals)))
-	}
-
-	if indicators.EnableRSI {
-		if len(data.RSI7Values) > 0 {
-			vals := data.RSI7Values
-			if len(vals) > compactIndicatorTail {
-				vals = vals[len(vals)-compactIndicatorTail:]
-			}
-			sb.WriteString(fmt.Sprintf("RSI7 (last %d): %s\n", len(vals), formatFloatSlice(vals)))
-		}
-		if len(data.RSI14Values) > 0 {
-			vals := data.RSI14Values
-			if len(vals) > compactIndicatorTail {
-				vals = vals[len(vals)-compactIndicatorTail:]
-			}
-			sb.WriteString(fmt.Sprintf("RSI14 (last %d): %s\n", len(vals), formatFloatSlice(vals)))
-		}
-	}
+	// 5. Momentum: MACD & RSI (tail 5 closed points in compact mode)
+	writeClosedTailMomentum(sb, data, indicators, hasForming, 5)
 
 	sb.WriteString("\n")
 }
@@ -1523,17 +1485,78 @@ func formatCompactNotional(v float64) string {
 	}
 }
 
-func writeClosedEMAs(sb *strings.Builder, data *market.TimeframeSeriesData, hasForming bool) {
-	ema20 := data.EMA20Values
-	ema50 := data.EMA50Values
-	if hasForming {
-		if len(ema20) == len(data.Klines) && len(ema20) > 1 {
-			ema20 = ema20[:len(ema20)-1]
+// closedIndicatorSeries strips the trailing forming point from an indicator
+// slice when the timeframe ends with an unclosed bar, keeping closed-bar
+// indicators aligned across production snapshots and unit-test fixtures.
+func closedIndicatorSeries(vals []float64, data *market.TimeframeSeriesData, hasForming bool) []float64 {
+	if !hasForming || len(vals) <= 1 {
+		return vals
+	}
+	if data.HasTrailingForming || len(vals) == len(data.Klines) {
+		return vals[:len(vals)-1]
+	}
+	return vals
+}
+
+func writeCompactATRAndBOLL(sb *strings.Builder, data *market.TimeframeSeriesData, indicators store.IndicatorConfig, priceDec int, hasForming bool) {
+	bollUp := closedIndicatorSeries(data.BOLLUpper, data, hasForming)
+	bollMid := closedIndicatorSeries(data.BOLLMiddle, data, hasForming)
+	bollLow := closedIndicatorSeries(data.BOLLLower, data, hasForming)
+	hasBOLL := indicators.EnableBOLL && len(bollUp) > 0 && len(bollMid) >= len(bollUp) && len(bollLow) >= len(bollUp)
+
+	if indicators.EnableATR && data.ATR14 > 0 {
+		sb.WriteString(fmt.Sprintf("ATR14: %s", market.FormatCompact(data.ATR14, market.PriceDecimals(data.ATR14))))
+		if hasBOLL {
+			lastIdx := len(bollUp) - 1
+			sb.WriteString(fmt.Sprintf(" | BOLL (last closed): Upper %s, Middle %s, Lower %s",
+				market.FormatCompact(bollUp[lastIdx], priceDec),
+				market.FormatCompact(bollMid[lastIdx], priceDec),
+				market.FormatCompact(bollLow[lastIdx], priceDec),
+			))
 		}
-		if len(ema50) == len(data.Klines) && len(ema50) > 1 {
-			ema50 = ema50[:len(ema50)-1]
+		sb.WriteString("\n")
+	} else if hasBOLL {
+		lastIdx := len(bollUp) - 1
+		sb.WriteString(fmt.Sprintf("BOLL (last closed): Upper %s, Middle %s, Lower %s\n",
+			market.FormatCompact(bollUp[lastIdx], priceDec),
+			market.FormatCompact(bollMid[lastIdx], priceDec),
+			market.FormatCompact(bollLow[lastIdx], priceDec),
+		))
+	}
+}
+
+func writeClosedTailMomentum(sb *strings.Builder, data *market.TimeframeSeriesData, indicators store.IndicatorConfig, hasForming bool, tail int) {
+	if indicators.EnableMACD {
+		vals := closedIndicatorSeries(data.MACDValues, data, hasForming)
+		if len(vals) > 0 {
+			if len(vals) > tail {
+				vals = vals[len(vals)-tail:]
+			}
+			sb.WriteString(fmt.Sprintf("MACD (last %d): %s\n", len(vals), formatFloatSlice(vals)))
 		}
 	}
+
+	if indicators.EnableRSI {
+		vals7 := closedIndicatorSeries(data.RSI7Values, data, hasForming)
+		if len(vals7) > 0 {
+			if len(vals7) > tail {
+				vals7 = vals7[len(vals7)-tail:]
+			}
+			sb.WriteString(fmt.Sprintf("RSI7 (last %d): %s\n", len(vals7), formatFloatSlice(vals7)))
+		}
+		vals14 := closedIndicatorSeries(data.RSI14Values, data, hasForming)
+		if len(vals14) > 0 {
+			if len(vals14) > tail {
+				vals14 = vals14[len(vals14)-tail:]
+			}
+			sb.WriteString(fmt.Sprintf("RSI14 (last %d): %s\n", len(vals14), formatFloatSlice(vals14)))
+		}
+	}
+}
+
+func writeClosedEMAs(sb *strings.Builder, data *market.TimeframeSeriesData, hasForming bool) {
+	ema20 := closedIndicatorSeries(data.EMA20Values, data, hasForming)
+	ema50 := closedIndicatorSeries(data.EMA50Values, data, hasForming)
 	currentPrice := 0.0
 	if len(data.Klines) > 0 {
 		currentPrice = data.Klines[len(data.Klines)-1].Close

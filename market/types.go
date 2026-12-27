@@ -156,9 +156,10 @@ type TimeframeSeriesData struct {
 	Volume      []float64  `json:"volume"`       // Volume series (deprecated, use Klines)
 	ATR14       float64    `json:"atr14"`        // ATR14
 	// Bollinger Bands (period 20, std dev multiplier 2)
-	BOLLUpper  []float64 `json:"boll_upper"`  // Upper band
-	BOLLMiddle []float64 `json:"boll_middle"` // Middle band (SMA)
-	BOLLLower  []float64 `json:"boll_lower"`  // Lower band
+	BOLLUpper          []float64 `json:"boll_upper"`                     // Upper band
+	BOLLMiddle         []float64 `json:"boll_middle"`                    // Middle band (SMA)
+	BOLLLower          []float64 `json:"boll_lower"`                     // Lower band
+	HasTrailingForming bool      `json:"has_trailing_forming,omitempty"` // Whether Klines & indicator slices end with an unclosed forming bar
 }
 
 // OIData Open Interest statistics derived from Binance openInterestHist.
