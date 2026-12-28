@@ -176,6 +176,9 @@ func (tm *TraderManager) GetComparisonData() (map[string]interface{}, error) {
 	traders := make([]map[string]interface{}, 0, len(tm.traders))
 
 	for _, t := range tm.traders {
+		if t == nil || t.IsAdvisory() {
+			continue
+		}
 		account, err := t.GetAccountInfo()
 		if err != nil {
 			continue
@@ -222,14 +225,14 @@ func (tm *TraderManager) GetCompetitionData() (map[string]interface{}, error) {
 
 	tm.mu.RLock()
 
-	// Get all trader list (only those with ShowInCompetition = true)
+	// Get all trader list (only non-advisory traders with ShowInCompetition = true)
 	allTraders := make([]*trader.AutoTrader, 0, len(tm.traders))
 	for id, t := range tm.traders {
-		if t.GetShowInCompetition() {
+		if t != nil && !t.IsAdvisory() && t.GetShowInCompetition() {
 			allTraders = append(allTraders, t)
 			logger.Infof("📋 Competition data includes trader: %s (%s)", t.GetName(), id)
-		} else {
-			logger.Infof("📋 Competition data excludes trader (hidden): %s (%s)", t.GetName(), id)
+		} else if t != nil {
+			logger.Infof("📋 Competition data excludes trader (hidden/advisory): %s (%s)", t.GetName(), id)
 		}
 	}
 	tm.mu.RUnlock()
@@ -484,27 +487,36 @@ func (tm *TraderManager) LoadUserTradersFromStore(st *store.Store, userID string
 			continue
 		}
 
-		// Find exchange config from already queried list
+		// Find exchange config from already queried list (optional for virtual advisory mode)
 		var exchangeCfg *store.Exchange
-		for _, exchange := range exchanges {
-			if exchange.ID == traderCfg.ExchangeID {
-				exchangeCfg = exchange
-				break
+		if strings.TrimSpace(traderCfg.ExchangeID) != "" {
+			for _, exchange := range exchanges {
+				if exchange.ID == traderCfg.ExchangeID {
+					exchangeCfg = exchange
+					break
+				}
 			}
-		}
 
-		if exchangeCfg == nil {
-			logger.Infof("⚠️ Exchange %s for trader %s does not exist, skipping", traderCfg.ExchangeID, traderCfg.Name)
-			continue
-		}
+			if exchangeCfg == nil {
+				logger.Infof("⚠️ Exchange %s for trader %s does not exist, skipping", traderCfg.ExchangeID, traderCfg.Name)
+				continue
+			}
 
-		if !exchangeCfg.Enabled {
-			logger.Infof("⚠️ Exchange %s for trader %s is not enabled, skipping", traderCfg.ExchangeID, traderCfg.Name)
+			if !exchangeCfg.Enabled {
+				logger.Infof("⚠️ Exchange %s for trader %s is not enabled, skipping", traderCfg.ExchangeID, traderCfg.Name)
+				continue
+			}
+		} else if !traderCfg.IsAdvisory {
+			logger.Infof("⚠️ Trader %s has no exchange configured, skipping", traderCfg.Name)
 			continue
 		}
 
 		// Use existing method to load trader (reload path: never auto-start; caller decides when to start)
-		logger.Infof("📦 Loading trader %s (AI Model: %s, Exchange: %s/%s, Strategy ID: %s)", traderCfg.Name, aiModelCfg.Provider, exchangeCfg.ExchangeType, exchangeCfg.AccountName, traderCfg.StrategyID)
+		if exchangeCfg != nil {
+			logger.Infof("📦 Loading trader %s (AI Model: %s, Exchange: %s/%s, Advisory: %v, Strategy ID: %s)", traderCfg.Name, aiModelCfg.Provider, exchangeCfg.ExchangeType, exchangeCfg.AccountName, traderCfg.IsAdvisory, traderCfg.StrategyID)
+		} else {
+			logger.Infof("📦 Loading advisory trader %s (AI Model: %s, Virtual Account: %.2f USDT, Strategy ID: %s)", traderCfg.Name, aiModelCfg.Provider, traderCfg.InitialBalance, traderCfg.StrategyID)
+		}
 		err = tm.addTraderFromStore(traderCfg, aiModelCfg, exchangeCfg, st, false)
 		if err != nil {
 			logger.Infof("❌ Failed to load trader %s: %v", traderCfg.Name, err)
@@ -584,28 +596,33 @@ func (tm *TraderManager) LoadTradersFromStore(st *store.Store) error {
 			continue
 		}
 
-		// Get exchange config
-		exchanges, err := st.Exchange().List(traderCfg.UserID)
-		if err != nil {
-			logger.Infof("⚠️  Failed to get exchange config: %v", err)
-			continue
-		}
-
+		// Get exchange config (optional for virtual advisory mode)
 		var exchangeCfg *store.Exchange
-		for _, exchange := range exchanges {
-			if exchange.ID == traderCfg.ExchangeID {
-				exchangeCfg = exchange
-				break
+		if strings.TrimSpace(traderCfg.ExchangeID) != "" {
+			exchanges, err := st.Exchange().List(traderCfg.UserID)
+			if err != nil {
+				logger.Infof("⚠️  Failed to get exchange config: %v", err)
+				continue
 			}
-		}
 
-		if exchangeCfg == nil {
-			logger.Infof("⚠️  Exchange %s for trader %s does not exist, skipping", traderCfg.ExchangeID, traderCfg.Name)
-			continue
-		}
+			for _, exchange := range exchanges {
+				if exchange.ID == traderCfg.ExchangeID {
+					exchangeCfg = exchange
+					break
+				}
+			}
 
-		if !exchangeCfg.Enabled {
-			logger.Infof("⚠️  Exchange %s for trader %s is not enabled, skipping", traderCfg.ExchangeID, traderCfg.Name)
+			if exchangeCfg == nil {
+				logger.Infof("⚠️  Exchange %s for trader %s does not exist, skipping", traderCfg.ExchangeID, traderCfg.Name)
+				continue
+			}
+
+			if !exchangeCfg.Enabled {
+				logger.Infof("⚠️  Exchange %s for trader %s is not enabled, skipping", traderCfg.ExchangeID, traderCfg.Name)
+				continue
+			}
+		} else if !traderCfg.IsAdvisory {
+			logger.Infof("⚠️  Trader %s has no exchange configured, skipping", traderCfg.Name)
 			continue
 		}
 
@@ -665,6 +682,17 @@ func (tm *TraderManager) addTraderFromStore(traderCfg *store.Trader, aiModelCfg 
 		idleScanInterval = 15 * time.Minute
 	}
 
+	exchangeType := "virtual"
+	exchangeID := ""
+	exchangeAccountName := "virtual"
+	isTestnet := false
+	if exchangeCfg != nil {
+		exchangeType = exchangeCfg.ExchangeType
+		exchangeID = exchangeCfg.ID
+		exchangeAccountName = exchangeCfg.AccountName
+		isTestnet = exchangeCfg.Testnet
+	}
+
 	// Build AutoTraderConfig (ai500APIURL/oiTopAPIURL obtained from strategy config, used in StrategyEngine)
 	traderConfig := trader.AutoTraderConfig{
 		ID:                    traderCfg.ID,
@@ -672,12 +700,12 @@ func (tm *TraderManager) addTraderFromStore(traderCfg *store.Trader, aiModelCfg 
 		AIModel:               aiModelCfg.Provider,
 		AIProtocol:            aiModelCfg.Protocol,
 		PrimaryModelLabel:     primaryLabel,
-		Exchange:              exchangeCfg.ExchangeType, // Exchange type: binance/bybit/okx/etc
-		ExchangeID:            exchangeCfg.ID,           // Exchange account UUID (for multi-account)
+		Exchange:              exchangeType, // Exchange type: binance/bybit/okx/etc or "virtual"
+		ExchangeID:            exchangeID,   // Exchange account UUID (empty for virtual advisory)
 		BinanceAPIKey:         "",
 		BinanceSecretKey:      "",
 		HyperliquidPrivateKey: "",
-		HyperliquidTestnet:    exchangeCfg.Testnet,
+		HyperliquidTestnet:    isTestnet,
 		UseQwen:               aiModelCfg.Provider == "qwen",
 		DeepSeekKey:           "",
 		QwenKey:               "",
@@ -687,35 +715,40 @@ func (tm *TraderManager) addTraderFromStore(traderCfg *store.Trader, aiModelCfg 
 		IdleScanInterval:      idleScanInterval,
 		InitialBalance:        traderCfg.InitialBalance,
 		IsCrossMargin:         traderCfg.IsCrossMargin,
-		ShowInCompetition:     traderCfg.ShowInCompetition,
+		ShowInCompetition:     !traderCfg.IsAdvisory && traderCfg.ShowInCompetition,
+		IsAdvisory:            traderCfg.IsAdvisory,
+		NotifyTelegram:        traderCfg.NotifyTelegram,
+		NotifyDedup1h:         traderCfg.NotifyDedup1h,
 		StrategyConfig:        strategyConfig,
 		StrategyID:            traderCfg.StrategyID,
 		StrategyConfigRaw:     strategyConfigRaw,
 	}
 
-	logger.Infof("📊 Loading trader %s: ScanIntervalMinutes=%d, IdleScanIntervalMinutes=%d (from DB), ScanInterval=%v, IdleScanInterval=%v",
-		traderCfg.Name, traderCfg.ScanIntervalMinutes, traderCfg.IdleScanIntervalMinutes, traderConfig.ScanInterval, idleScanInterval)
+	logger.Infof("📊 Loading trader %s: ScanIntervalMinutes=%d, IdleScanIntervalMinutes=%d (from DB), ScanInterval=%v, IdleScanInterval=%v, Advisory=%v",
+		traderCfg.Name, traderCfg.ScanIntervalMinutes, traderCfg.IdleScanIntervalMinutes, traderConfig.ScanInterval, idleScanInterval, traderCfg.IsAdvisory)
 
 	// Set API keys based on exchange type (convert EncryptedString to string)
-	switch exchangeCfg.ExchangeType {
-	case "binance":
-		traderConfig.BinanceAPIKey = string(exchangeCfg.APIKey)
-		traderConfig.BinanceSecretKey = string(exchangeCfg.SecretKey)
-	case "okx":
-		traderConfig.OKXAPIKey = string(exchangeCfg.APIKey)
-		traderConfig.OKXSecretKey = string(exchangeCfg.SecretKey)
-		traderConfig.OKXPassphrase = string(exchangeCfg.Passphrase)
-	case "bitget":
-		traderConfig.BitgetAPIKey = string(exchangeCfg.APIKey)
-		traderConfig.BitgetSecretKey = string(exchangeCfg.SecretKey)
-		traderConfig.BitgetPassphrase = string(exchangeCfg.Passphrase)
-	case "gate":
-		traderConfig.GateAPIKey = string(exchangeCfg.APIKey)
-		traderConfig.GateSecretKey = string(exchangeCfg.SecretKey)
-	case "hyperliquid":
-		traderConfig.HyperliquidPrivateKey = string(exchangeCfg.APIKey)
-		traderConfig.HyperliquidWalletAddr = exchangeCfg.HyperliquidWalletAddr
-		traderConfig.HyperliquidUnifiedAcct = exchangeCfg.HyperliquidUnifiedAcct
+	if exchangeCfg != nil {
+		switch exchangeCfg.ExchangeType {
+		case "binance":
+			traderConfig.BinanceAPIKey = string(exchangeCfg.APIKey)
+			traderConfig.BinanceSecretKey = string(exchangeCfg.SecretKey)
+		case "okx":
+			traderConfig.OKXAPIKey = string(exchangeCfg.APIKey)
+			traderConfig.OKXSecretKey = string(exchangeCfg.SecretKey)
+			traderConfig.OKXPassphrase = string(exchangeCfg.Passphrase)
+		case "bitget":
+			traderConfig.BitgetAPIKey = string(exchangeCfg.APIKey)
+			traderConfig.BitgetSecretKey = string(exchangeCfg.SecretKey)
+			traderConfig.BitgetPassphrase = string(exchangeCfg.Passphrase)
+		case "gate":
+			traderConfig.GateAPIKey = string(exchangeCfg.APIKey)
+			traderConfig.GateSecretKey = string(exchangeCfg.SecretKey)
+		case "hyperliquid":
+			traderConfig.HyperliquidPrivateKey = string(exchangeCfg.APIKey)
+			traderConfig.HyperliquidWalletAddr = exchangeCfg.HyperliquidWalletAddr
+			traderConfig.HyperliquidUnifiedAcct = exchangeCfg.HyperliquidUnifiedAcct
+		}
 	}
 
 	// Set API keys based on AI model (convert EncryptedString to string)
@@ -778,7 +811,7 @@ func (tm *TraderManager) addTraderFromStore(traderCfg *store.Trader, aiModelCfg 
 	}
 
 	tm.traders[traderCfg.ID] = at
-	logger.Infof("✓ Trader '%s' (%s + %s/%s) loaded to memory", traderCfg.Name, aiModelCfg.Provider, exchangeCfg.ExchangeType, exchangeCfg.AccountName)
+	logger.Infof("✓ Trader '%s' (%s + %s/%s, advisory=%v) loaded to memory", traderCfg.Name, aiModelCfg.Provider, exchangeType, exchangeAccountName, traderCfg.IsAdvisory)
 
 	// Auto-start if trader was running before shutdown (boot path only)
 	if autoStart && traderCfg.IsRunning {

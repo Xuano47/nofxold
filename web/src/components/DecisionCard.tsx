@@ -17,6 +17,7 @@ interface DecisionCardProps {
   decision: DecisionRecord
   language: Language
   onSymbolClick?: (symbol: string) => void
+  isAdvisory?: boolean
 }
 
 const ACTION_CONFIG: Record<string, { accent: string; tagClass: string; label: string }> = {
@@ -110,10 +111,12 @@ function ActionCard({
   action,
   language,
   onSymbolClick,
+  isAdvisory,
 }: {
   action: DecisionAction
   language: Language
   onSymbolClick?: (symbol: string) => void
+  isAdvisory?: boolean
 }) {
   const config = ACTION_CONFIG[action.action] || ACTION_CONFIG.wait
   const isLong = action.action.includes('long')
@@ -153,6 +156,16 @@ function ActionCard({
           {action.confidence !== undefined && action.confidence > 0 && (
             <span className="text-[13px] font-mono tabular-nums text-[#6B7280]">
               {action.confidence.toFixed(0)}%
+            </span>
+          )}
+          {isAdvisory && action.action !== 'wait' && action.action !== 'hold' && (
+            <span className="px-1.5 py-0.5 rounded text-[11px] font-medium bg-[#FAFBFB] text-[#6B7280] border border-[#E5E9EC]">
+              {pickLang(language, {
+                zh: '仅建议 · 未下单',
+                en: 'Advisory · No Order',
+                ja: '提案のみ・未発注',
+                ko: '제안 전용 · 미주문',
+              })}
             </span>
           )}
         </div>
@@ -256,7 +269,7 @@ function ActionCard({
   )
 }
 
-export function DecisionCard({ decision, language, onSymbolClick }: DecisionCardProps) {
+export function DecisionCard({ decision, language, onSymbolClick, isAdvisory }: DecisionCardProps) {
   const [activePanel, setActivePanel] = useState<'cot' | 'prompts' | 'logs' | null>(
     !decision.success && (decision.execution_log?.length ?? 0) > 0 ? 'logs' : null
   )
@@ -342,6 +355,7 @@ export function DecisionCard({ decision, language, onSymbolClick }: DecisionCard
               action={action}
               language={language}
               onSymbolClick={onSymbolClick}
+              isAdvisory={isAdvisory}
             />
           ))}
         </div>

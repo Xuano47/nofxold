@@ -95,13 +95,23 @@ export function TraderConfigViewModal({
                 label={p('交易员名称', 'Trader Name', 'トレーダー名', '트레이더 이름')}
                 value={traderData.trader_name}
               />
+              {traderData.is_advisory && (
+                <InfoRow
+                  label={p('运行模式', 'Mode', '動作モード', '실행 모드')}
+                  value={p('盯盘 AI（只读不下单）', 'Watch AI (Read-only)', '監視AI（注文なし）', '관망 AI (주문 없음)')}
+                />
+              )}
               <InfoRow
                 label={p('AI模型', 'AI Model', 'AIモデル', 'AI 모델')}
                 value={getShortName(traderData.ai_model).toUpperCase()}
               />
               <InfoRow
                 label={p('交易所', 'Exchange', '取引所', '거래소')}
-                value={getShortName(traderData.exchange_id).toUpperCase()}
+                value={
+                  traderData.exchange_id
+                    ? getShortName(traderData.exchange_id).toUpperCase()
+                    : p('虚拟账户（不读交易所）', 'Virtual Account', '仮想口座', '가상 계좌')
+                }
               />
               <InfoRow
                 label={p('初始余额', 'Initial Balance', '初期残高', '초기 잔고')}
@@ -118,6 +128,10 @@ export function TraderConfigViewModal({
               <InfoRow
                 label={p('空仓扫描间隔', 'Scan When Flat', 'ノーポジション時間隔', '무포지션 시 주기')}
                 value={`${traderData.idle_scan_interval_minutes || 15} ${p('分钟', 'min', '分', '분')}`}
+              />
+              <InfoRow
+                label={p('电报通知', 'Telegram Alerts', 'Telegram通知', '텔레그램 알림')}
+                value={Boolean(traderData.notify_telegram)}
               />
             </div>
           </div>

@@ -3,7 +3,7 @@ import type { AIModel, Exchange, CreateTraderRequest, Strategy } from '../types'
 import { useLanguage } from '../contexts/LanguageContext'
 import { t, pickLang } from '../i18n/translations'
 import { toast } from 'sonner'
-import { Pencil, Plus, X as IconX, Sparkles, ExternalLink, UserPlus } from 'lucide-react'
+import { Pencil, Plus, X as IconX, Sparkles, ExternalLink, UserPlus, Eye } from 'lucide-react'
 import { httpClient } from '../lib/httpClient'
 import { getModelDetailDisplayName } from './traders/utils'
 
@@ -37,6 +37,9 @@ interface FormState {
   scan_interval_minutes: number
   idle_scan_interval_minutes: number
   initial_balance?: number
+  read_real_account: boolean
+  notify_telegram: boolean
+  notify_dedup_1h: boolean
 }
 
 interface TraderConfigModalProps {
@@ -44,6 +47,8 @@ interface TraderConfigModalProps {
   onClose: () => void
   traderData?: TraderConfigData | null
   isEditMode?: boolean
+  defaultAdvisory?: boolean
+  telegramConfigured?: boolean
   availableModels?: AIModel[]
   availableExchanges?: Exchange[]
   onSave?: (data: CreateTraderRequest) => Promise<void>
@@ -54,11 +59,14 @@ export function TraderConfigModal({
   onClose,
   traderData,
   isEditMode = false,
+  defaultAdvisory = false,
+  telegramConfigured = false,
   availableModels = [],
   availableExchanges = [],
   onSave,
 }: TraderConfigModalProps) {
   const { language } = useLanguage()
+  const isAdvisory = Boolean(isEditMode ? traderData?.is_advisory : defaultAdvisory)
   const [formData, setFormData] = useState<FormState>({
     trader_name: '',
     ai_model: '',
@@ -69,6 +77,9 @@ export function TraderConfigModal({
     show_in_competition: true,
     scan_interval_minutes: 3,
     idle_scan_interval_minutes: 15,
+    read_real_account: true,
+    notify_telegram: false,
+    notify_dedup_1h: true,
   })
   const [isSaving, setIsSaving] = useState(false)
   const [strategies, setStrategies] = useState<Strategy[]>([])
@@ -99,27 +110,38 @@ export function TraderConfigModal({
 
   useEffect(() => {
     if (traderData) {
+      const adv = Boolean(traderData.is_advisory)
+      const hasExchange = Boolean(traderData.exchange_id)
       setFormData({
         ...traderData,
         strategy_id: traderData.strategy_id || '',
         fallback_ai_model: traderData.fallback_ai_model || '',
-        show_in_competition: traderData.show_in_competition ?? true,
+        show_in_competition: adv ? false : (traderData.show_in_competition ?? true),
         idle_scan_interval_minutes: traderData.idle_scan_interval_minutes ?? 15,
+        initial_balance: traderData.initial_balance ?? (adv ? 1000 : undefined),
+        read_real_account: adv ? hasExchange : true,
+        notify_telegram: Boolean(traderData.notify_telegram),
+        notify_dedup_1h: traderData.notify_dedup_1h ?? true,
       })
     } else if (!isEditMode) {
+      const adv = Boolean(defaultAdvisory)
       setFormData({
         trader_name: '',
         ai_model: availableModels[0]?.id || '',
         fallback_ai_model: '',
-        exchange_id: availableExchanges[0]?.id || '',
-        strategy_id: '',
+        exchange_id: adv ? '' : (availableExchanges[0]?.id || ''),
+        strategy_id: strategies[0]?.id || '',
         is_cross_margin: true,
-        show_in_competition: true,
+        show_in_competition: !adv,
         scan_interval_minutes: 3,
         idle_scan_interval_minutes: 15,
+        initial_balance: adv ? 1000 : undefined,
+        read_real_account: !adv,
+        notify_telegram: telegramConfigured,
+        notify_dedup_1h: true,
       })
     }
-  }, [traderData, isEditMode, availableModels, availableExchanges])
+  }, [traderData, isEditMode, defaultAdvisory, availableModels, availableExchanges])
 
   if (!isOpen) return null
 
@@ -163,20 +185,29 @@ export function TraderConfigModal({
 
     setIsSaving(true)
     try {
+      const effectiveExchangeId =
+        isAdvisory && !formData.read_real_account ? '' : formData.exchange_id
       const saveData: CreateTraderRequest = {
         name: formData.trader_name,
         ai_model_id: formData.ai_model,
         fallback_ai_model_id: formData.fallback_ai_model,
-        exchange_id: formData.exchange_id,
+        exchange_id: effectiveExchangeId,
         strategy_id: formData.strategy_id,
         is_cross_margin: formData.is_cross_margin,
-        show_in_competition: formData.show_in_competition,
+        show_in_competition: isAdvisory ? false : formData.show_in_competition,
+        is_advisory: isAdvisory,
+        notify_telegram: formData.notify_telegram,
+        notify_dedup_1h: formData.notify_dedup_1h,
         scan_interval_minutes: formData.scan_interval_minutes,
         idle_scan_interval_minutes: formData.idle_scan_interval_minutes,
       }
 
-      // 只在编辑模式时包含initial_balance
-      if (isEditMode && formData.initial_balance !== undefined) {
+      if (isAdvisory && !formData.read_real_account) {
+        saveData.initial_balance =
+          formData.initial_balance && formData.initial_balance > 0
+            ? formData.initial_balance
+            : 1000
+      } else if (isEditMode && formData.initial_balance !== undefined) {
         saveData.initial_balance = formData.initial_balance
       }
 
@@ -208,16 +239,33 @@ export function TraderConfigModal({
             <div className="w-10 h-10 rounded-lg bg-[#EEF2F5] text-[#111827] flex items-center justify-center border border-[#E5E9EC]">
               {isEditMode ? (
                 <Pencil className="w-5 h-5" />
+              ) : isAdvisory ? (
+                <Eye className="w-5 h-5" />
               ) : (
                 <Plus className="w-5 h-5" />
               )}
             </div>
             <div>
               <h2 className="text-xl font-bold text-slate-900">
-                {isEditMode ? t('editTrader', language) : t('createTrader', language)}
+                {isAdvisory
+                  ? isEditMode
+                    ? pickLang(language, { zh: '编辑盯盘 AI', en: 'Edit Watch AI', ja: '監視AIを編集', ko: '관망 AI 편집' })
+                    : pickLang(language, { zh: '创建盯盘 AI', en: 'Create Watch AI', ja: '監視AIを作成', ko: '관망 AI 생성' })
+                  : isEditMode
+                    ? t('editTrader', language)
+                    : t('createTrader', language)}
               </h2>
               <p className="text-sm text-slate-500 mt-0.5">
-                {isEditMode ? t('editTraderConfig', language) : t('selectStrategyAndConfigParams', language)}
+                {isAdvisory
+                  ? pickLang(language, {
+                      zh: '仅定时轮询分析与记录建议，后台硬拦截所有下单与改单操作',
+                      en: 'Polls market and records AI advice only; all order placement is blocked',
+                      ja: '相場分析と提案記録のみを行い、発注・注文変更は一切行いません',
+                      ko: '시황 분석 및 제안 기록만 수행하며 모든 주문 실행이 차단됩니다',
+                    })
+                  : isEditMode
+                    ? t('editTraderConfig', language)
+                    : t('selectStrategyAndConfigParams', language)}
               </p>
             </div>
           </div>
@@ -310,43 +358,173 @@ export function TraderConfigModal({
                   </p>
                 </div>
                 <div>
-                  <label className="text-sm font-medium text-slate-700 block mb-1.5">
-                    {t('exchangeRequired', language)}
-                  </label>
-                  <select
-                    value={formData.exchange_id}
-                    onChange={(e) =>
-                      handleInputChange('exchange_id', e.target.value)
-                    }
-                    className="w-full px-3.5 py-2 bg-white border border-[#E5E9EC] rounded-md text-[#111827] focus:border-[#111827] focus:outline-none transition-colors"
-                  >
-                    {availableExchanges.map((exchange) => (
-                      <option key={exchange.id} value={exchange.id}>
-                        {getShortName(exchange.name || exchange.exchange_type || exchange.id).toUpperCase()}
-                        {exchange.account_name ? ` - ${exchange.account_name}` : ''}
-                      </option>
-                    ))}
-                  </select>
-                  {/* Exchange Registration Link */}
-                  {formData.exchange_id && (() => {
-                    // Find the selected exchange to get its type
-                    const selectedExchange = availableExchanges.find(e => e.id === formData.exchange_id)
-                    const exchangeType = selectedExchange?.exchange_type?.toLowerCase() || ''
-                    const regLink = EXCHANGE_REGISTRATION_LINKS[exchangeType]
-                    if (!regLink) return null
-                    return (
-                      <a
-                        href={regLink.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="mt-2 inline-flex items-center gap-1.5 text-xs text-[#111827] font-medium hover:underline transition-colors"
+                  {isAdvisory ? (
+                    <>
+                      <label className="text-sm font-medium text-slate-700 block mb-1.5">
+                        {pickLang(language, {
+                          zh: '账户数据源',
+                          en: 'Account Source',
+                          ja: '口座データソース',
+                          ko: '계좌 데이터 소스',
+                        })}
+                      </label>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFormData((prev) => ({
+                              ...prev,
+                              read_real_account: false,
+                              exchange_id: '',
+                              initial_balance:
+                                prev.initial_balance && prev.initial_balance > 0
+                                  ? prev.initial_balance
+                                  : 1000,
+                            }))
+                          }
+                          className={`flex-1 min-w-0 px-2.5 py-2 rounded-md text-xs font-medium transition-colors ${
+                            !formData.read_real_account
+                              ? 'bg-[#111827] text-white'
+                              : 'bg-white text-[#6B7280] border border-[#E5E9EC] hover:bg-[#FAFBFB]'
+                          }`}
+                        >
+                          {pickLang(language, {
+                            zh: '不读账户 (默认1000U)',
+                            en: 'Virtual (1000U)',
+                            ja: '仮想資金 (1000U)',
+                            ko: '가상 자금 (1000U)',
+                          })}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFormData((prev) => ({
+                              ...prev,
+                              read_real_account: true,
+                              exchange_id: prev.exchange_id || availableExchanges[0]?.id || '',
+                            }))
+                          }
+                          className={`flex-1 min-w-0 px-2.5 py-2 rounded-md text-xs font-medium transition-colors ${
+                            formData.read_real_account
+                              ? 'bg-[#111827] text-white'
+                              : 'bg-white text-[#6B7280] border border-[#E5E9EC] hover:bg-[#FAFBFB]'
+                          }`}
+                        >
+                          {pickLang(language, {
+                            zh: '读取真实账户',
+                            en: 'Read Exchange',
+                            ja: '実口座を読取',
+                            ko: '실계좌 읽기',
+                          })}
+                        </button>
+                      </div>
+
+                      {!formData.read_real_account ? (
+                        <div className="mt-3">
+                          <label className="text-sm font-medium text-slate-700 block mb-1.5">
+                            {pickLang(language, {
+                              zh: '虚拟参考资金 (USDT)',
+                              en: 'Virtual Balance (USDT)',
+                              ja: '仮想基準資金 (USDT)',
+                              ko: '가상 기준 자금 (USDT)',
+                            })}
+                          </label>
+                          <input
+                            type="number"
+                            value={formData.initial_balance ?? 1000}
+                            onChange={(e) =>
+                              handleInputChange('initial_balance', Number(e.target.value))
+                            }
+                            className="w-full px-3.5 py-2 bg-white border border-[#E5E9EC] rounded-md text-[#111827] focus:border-[#111827] focus:outline-none transition-colors"
+                            min="10"
+                            step="100"
+                          />
+                          <p className="text-xs text-slate-500 mt-1">
+                            {pickLang(language, {
+                              zh: '免绑交易所，每轮固定从 0 空仓视角扫描行情并给出入场建议',
+                              en: 'No exchange key needed; scans from a flat account every cycle',
+                              ja: '取引所不要。毎サイクル建玉ゼロの視点でエントリー候補を監視します',
+                              ko: '거래소 연동 없이 매 사이클 무포지션 기준으로 진입 기회를 감시합니다',
+                            })}
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="mt-3">
+                          <label className="text-sm font-medium text-slate-700 block mb-1.5">
+                            {t('exchangeRequired', language)}
+                          </label>
+                          {availableExchanges.length > 0 ? (
+                            <select
+                              value={formData.exchange_id}
+                              onChange={(e) =>
+                                handleInputChange('exchange_id', e.target.value)
+                              }
+                              className="w-full px-3.5 py-2 bg-white border border-[#E5E9EC] rounded-md text-[#111827] focus:border-[#111827] focus:outline-none transition-colors"
+                            >
+                              {availableExchanges.map((exchange) => (
+                                <option key={exchange.id} value={exchange.id}>
+                                  {getShortName(exchange.name || exchange.exchange_type || exchange.id).toUpperCase()}
+                                  {exchange.account_name ? ` - ${exchange.account_name}` : ''}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <div className="px-3.5 py-2 bg-white border border-[#E5E9EC] rounded-md text-xs text-[#A16207]">
+                              {t('configureExchangesFirst', language)}
+                            </div>
+                          )}
+                          <p className="text-xs text-slate-500 mt-1">
+                            {pickLang(language, {
+                              zh: '实时读取你的真实余额与手动持仓当参谋，绝不触发任何下单或平仓',
+                              en: 'Reads live balance & manual positions for advice; never places or closes orders',
+                              ja: '残高と手動ポジションを読み取って助言のみ行い、発注や決済は行いません',
+                              ko: '실시간 잔고와 수동 포지션을 읽어 조언만 제공하며 주문/청산은 하지 않습니다',
+                            })}
+                          </p>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <label className="text-sm font-medium text-slate-700 block mb-1.5">
+                        {t('exchangeRequired', language)}
+                      </label>
+                      <select
+                        value={formData.exchange_id}
+                        onChange={(e) =>
+                          handleInputChange('exchange_id', e.target.value)
+                        }
+                        className="w-full px-3.5 py-2 bg-white border border-[#E5E9EC] rounded-md text-[#111827] focus:border-[#111827] focus:outline-none transition-colors"
                       >
-                        <UserPlus className="w-3.5 h-3.5" />
-                        <span>{t('noExchangeAccount', language)}</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    )
-                  })()}
+                        {availableExchanges.map((exchange) => (
+                          <option key={exchange.id} value={exchange.id}>
+                            {getShortName(exchange.name || exchange.exchange_type || exchange.id).toUpperCase()}
+                            {exchange.account_name ? ` - ${exchange.account_name}` : ''}
+                          </option>
+                        ))}
+                      </select>
+                      {/* Exchange Registration Link */}
+                      {formData.exchange_id && (() => {
+                        // Find the selected exchange to get its type
+                        const selectedExchange = availableExchanges.find(e => e.id === formData.exchange_id)
+                        const exchangeType = selectedExchange?.exchange_type?.toLowerCase() || ''
+                        const regLink = EXCHANGE_REGISTRATION_LINKS[exchangeType]
+                        if (!regLink) return null
+                        return (
+                          <a
+                            href={regLink.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-2 inline-flex items-center gap-1.5 text-xs text-[#111827] font-medium hover:underline transition-colors"
+                          >
+                            <UserPlus className="w-3.5 h-3.5" />
+                            <span>{t('noExchangeAccount', language)}</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )
+                      })()}
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -440,44 +618,54 @@ export function TraderConfigModal({
             </div>
           </div>
 
-          {/* Trading Parameters */}
+          {/* Trading / Runtime Parameters */}
           <div className="bg-[#FAFBFB] border border-[#E5E9EC] rounded-lg p-5">
             <h3 className="text-base font-semibold text-[#111827] mb-5 flex items-center gap-2">
-              <span className="flex items-center justify-center w-6 h-6 rounded-full bg-[#111827] text-white text-xs font-mono">3</span> {t('tradingParams', language)}
+              <span className="flex items-center justify-center w-6 h-6 rounded-full bg-[#111827] text-white text-xs font-mono">3</span>{' '}
+              {isAdvisory
+                ? pickLang(language, {
+                    zh: '运行参数',
+                    en: 'Runtime Parameters',
+                    ja: '実行パラメータ',
+                    ko: '실행 파라미터',
+                  })
+                : t('tradingParams', language)}
             </h3>
             <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-sm font-medium text-slate-700 block mb-2">
-                    {t('marginMode', language)}
-                  </label>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleInputChange('is_cross_margin', true)}
-                      className={`flex-1 min-w-0 px-2 py-2 rounded text-sm font-medium transition-colors ${
-                        formData.is_cross_margin
-                          ? 'bg-[#111827] text-white'
-                          : 'bg-white text-[#6B7280] border border-[#E5E9EC] hover:bg-[#FAFBFB]'
-                      }`}
-                    >
-                      {t('crossMargin', language)}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleInputChange('is_cross_margin', false)
-                      }
-                      className={`flex-1 min-w-0 px-2 py-2 rounded text-sm font-medium transition-colors ${
-                        !formData.is_cross_margin
-                          ? 'bg-[#111827] text-white'
-                          : 'bg-white text-[#6B7280] border border-[#E5E9EC] hover:bg-[#FAFBFB]'
-                      }`}
-                    >
-                      {t('isolatedMargin', language)}
-                    </button>
+              <div className={`grid grid-cols-1 ${isAdvisory ? '' : 'sm:grid-cols-2'} gap-4`}>
+                {!isAdvisory && (
+                  <div>
+                    <label className="text-sm font-medium text-slate-700 block mb-2">
+                      {t('marginMode', language)}
+                    </label>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleInputChange('is_cross_margin', true)}
+                        className={`flex-1 min-w-0 px-2 py-2 rounded text-sm font-medium transition-colors ${
+                          formData.is_cross_margin
+                            ? 'bg-[#111827] text-white'
+                            : 'bg-white text-[#6B7280] border border-[#E5E9EC] hover:bg-[#FAFBFB]'
+                        }`}
+                      >
+                        {t('crossMargin', language)}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleInputChange('is_cross_margin', false)
+                        }
+                        className={`flex-1 min-w-0 px-2 py-2 rounded text-sm font-medium transition-colors ${
+                          !formData.is_cross_margin
+                            ? 'bg-[#111827] text-white'
+                            : 'bg-white text-[#6B7280] border border-[#E5E9EC] hover:bg-[#FAFBFB]'
+                        }`}
+                      >
+                        {t('isolatedMargin', language)}
+                      </button>
+                    </div>
                   </div>
-                </div>
+                )}
                 <div>
                   <label className="text-sm font-medium text-slate-700 block mb-2">
                     {t('scanIntervalGroup', language)}
@@ -533,42 +721,161 @@ export function TraderConfigModal({
                 </div>
               </div>
 
-              {/* Competition visibility */}
+              {/* Telegram notifications */}
               <div>
                 <label className="text-sm font-medium text-slate-700 block mb-2">
-                  {t('competitionDisplay', language)}
+                  {pickLang(language, {
+                    zh: '电报动作通知 (Telegram)',
+                    en: 'Telegram Action Alerts',
+                    ja: 'Telegram アクション通知',
+                    ko: '텔레그램 액션 알림',
+                  })}
                 </label>
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={() => handleInputChange('show_in_competition', true)}
+                    onClick={() => handleInputChange('notify_telegram', true)}
                     className={`flex-1 px-3 py-2 rounded text-sm font-medium transition-colors ${
-                      formData.show_in_competition
+                      formData.notify_telegram
                         ? 'bg-[#111827] text-white'
                         : 'bg-white text-[#6B7280] border border-[#E5E9EC] hover:bg-[#FAFBFB]'
                     }`}
                   >
-                    {t('show', language)}
+                    {pickLang(language, { zh: '开启推送', en: 'Enable', ja: '有効', ko: '켜기' })}
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleInputChange('show_in_competition', false)}
+                    onClick={() => handleInputChange('notify_telegram', false)}
                     className={`flex-1 px-3 py-2 rounded text-sm font-medium transition-colors ${
-                      !formData.show_in_competition
+                      !formData.notify_telegram
                         ? 'bg-[#111827] text-white'
                         : 'bg-white text-[#6B7280] border border-[#E5E9EC] hover:bg-[#FAFBFB]'
                     }`}
                   >
-                    {t('hide', language)}
+                    {pickLang(language, { zh: '关闭推送', en: 'Disable', ja: '無効', ko: '끄기' })}
                   </button>
                 </div>
                 <p className="text-xs text-slate-500 mt-1">
-                  {t('hiddenInCompetition', language)}
+                  {isAdvisory
+                    ? pickLang(language, {
+                        zh: '出现开平/加减/移损建议或调用异常时自动弹窗，wait/hold 保持静默。',
+                        en: 'Pushes actionable Watch AI advice & errors; wait/hold stay silent.',
+                        ja: 'エントリー・損切変更の提案や異常時のみ通知し、wait/holdは通知しません。',
+                        ko: '진입/청산/손절 제안 및 오류 발생 시에만 알림을 보내며 wait/hold는 침묵합니다.',
+                      })
+                    : pickLang(language, {
+                        zh: '实盘成交、自动推保本/回撤平仓、或下单报错时自动弹窗，wait/hold 保持静默。',
+                        en: 'Pushes live fills, breakeven/drawdown triggers, and order errors; wait/hold stay silent.',
+                        ja: '実取引約定・建値保護/ドローダウン決済・発注エラー時のみ通知します。',
+                        ko: '실거래 체결, 본절/드로우다운 보호 및 주문 오류 시에만 즉시 알림을 보냅니다.',
+                      })}
                 </p>
+                {formData.notify_telegram && !telegramConfigured && (
+                  <p className="text-xs text-[#A16207] mt-1">
+                    {pickLang(language, {
+                      zh: '提示：请记得在主页面顶栏「电报通知」中填入全局 Bot Token 与 Chat ID 并开启总开关。',
+                      en: 'Note: Remember to configure your Bot Token & Chat ID in top-bar "Telegram" settings.',
+                      ja: 'ヒント：上部バーの「Telegram通知」で Bot Token と Chat ID を設定してください。',
+                      ko: '참고: 상단 바의 "텔레그램 알림"에서 Bot Token과 Chat ID를 설정해 주세요.',
+                    })}
+                  </p>
+                )}
+
+                {isAdvisory && formData.notify_telegram && (
+                  <div className="mt-3 p-3 bg-white border border-[#E5E9EC] rounded-md">
+                    <label className="text-xs font-medium text-slate-700 block mb-2">
+                      {pickLang(language, {
+                        zh: '防复读冷却（同币种 + 同方向 1 小时内只弹第一次）',
+                        en: 'Anti-Repeat Cooldown (once per hour for same symbol + action)',
+                        ja: '重複通知クールダウン（同一銘柄・同方向は1時間に1回のみ通知）',
+                        ko: '중복 알림 쿨다운 (동일 종목 + 동일 방향 1시간 내 첫 1회만 알림)',
+                      })}
+                    </label>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleInputChange('notify_dedup_1h', true)}
+                        className={`flex-1 px-2.5 py-1.5 rounded text-xs font-medium transition-colors ${
+                          formData.notify_dedup_1h
+                            ? 'bg-[#111827] text-white'
+                            : 'bg-white text-[#6B7280] border border-[#E5E9EC] hover:bg-[#FAFBFB]'
+                        }`}
+                      >
+                        {pickLang(language, {
+                          zh: '开启冷却（推荐）',
+                          en: '1h Cooldown On',
+                          ja: '1時間クールダウン有効',
+                          ko: '1시간 쿨다운 켜기',
+                        })}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleInputChange('notify_dedup_1h', false)}
+                        className={`flex-1 px-2.5 py-1.5 rounded text-xs font-medium transition-colors ${
+                          !formData.notify_dedup_1h
+                            ? 'bg-[#111827] text-white'
+                            : 'bg-white text-[#6B7280] border border-[#E5E9EC] hover:bg-[#FAFBFB]'
+                        }`}
+                      >
+                        {pickLang(language, {
+                          zh: '关闭（每轮都推）',
+                          en: 'Off (Push Every Cycle)',
+                          ja: '無効（毎回通知）',
+                          ko: '끄기 (매 사이클 알림)',
+                        })}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
-              {/* Initial Balance (Edit mode only) */}
-              {isEditMode && (
+              {/* Competition visibility (hidden & forced false for Advisory AI) */}
+              {!isAdvisory ? (
+                <div>
+                  <label className="text-sm font-medium text-slate-700 block mb-2">
+                    {t('competitionDisplay', language)}
+                  </label>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleInputChange('show_in_competition', true)}
+                      className={`flex-1 px-3 py-2 rounded text-sm font-medium transition-colors ${
+                        formData.show_in_competition
+                          ? 'bg-[#111827] text-white'
+                          : 'bg-white text-[#6B7280] border border-[#E5E9EC] hover:bg-[#FAFBFB]'
+                      }`}
+                    >
+                      {t('show', language)}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleInputChange('show_in_competition', false)}
+                      className={`flex-1 px-3 py-2 rounded text-sm font-medium transition-colors ${
+                        !formData.show_in_competition
+                          ? 'bg-[#111827] text-white'
+                          : 'bg-white text-[#6B7280] border border-[#E5E9EC] hover:bg-[#FAFBFB]'
+                      }`}
+                    >
+                      {t('hide', language)}
+                    </button>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-1">
+                    {t('hiddenInCompetition', language)}
+                  </p>
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500">
+                  {pickLang(language, {
+                    zh: '盯盘 AI 已自动从排行榜剔除，仅在个人看板输出思维链与决策建议。',
+                    en: 'Watch AI is automatically excluded from leaderboards and only logs advice on your dashboard.',
+                    ja: '監視AIはランキングから自動除外され、ダッシュボードに思考過程と提案のみを記録します。',
+                    ko: '관망 AI는 리더보드에서 자동 제외되며 대시보드에 사고 과정과 제안만 기록합니다.',
+                  })}
+                </p>
+              )}
+
+              {/* Initial Balance (Edit mode only, when reading real exchange) */}
+              {isEditMode && (!isAdvisory || formData.read_real_account) && (
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <label className="text-sm font-medium text-slate-700">
@@ -608,7 +915,7 @@ export function TraderConfigModal({
               )}
 
               {/* Create mode info */}
-              {!isEditMode && (
+              {!isEditMode && (!isAdvisory || formData.read_real_account) && (
                 <div className="p-3 bg-[#FAFBFB] border border-[#E5E9EC] rounded-md flex items-center gap-2">
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
@@ -649,11 +956,19 @@ export function TraderConfigModal({
                 isSaving ||
                 !formData.trader_name ||
                 !formData.ai_model ||
-                !formData.exchange_id
+                ((!isAdvisory || formData.read_real_account) && !formData.exchange_id)
               }
               className="px-6 py-2.5 bg-[#111827] text-white rounded-md hover:bg-[#111827] transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-medium text-sm"
             >
-              {isSaving ? t('saving', language) : isEditMode ? t('editTrader', language) : t('createTraderButton', language)}
+              {isSaving
+                ? t('saving', language)
+                : isEditMode
+                  ? isAdvisory
+                    ? pickLang(language, { zh: '保存盯盘 AI', en: 'Save Watch AI', ja: '監視AIを保存', ko: '관망 AI 저장' })
+                    : t('editTrader', language)
+                  : isAdvisory
+                    ? pickLang(language, { zh: '创建盯盘 AI', en: 'Create Watch AI', ja: '監視AIを作成', ko: '관망 AI 생성' })
+                    : t('createTraderButton', language)}
             </button>
           )}
         </div>

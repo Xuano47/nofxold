@@ -35,13 +35,35 @@ import type {
 
 function getExchangeDisplayNameFromList(
   exchangeId: string | undefined,
-  exchanges: Exchange[] | undefined
+  exchanges: Exchange[] | undefined,
+  isAdvisory?: boolean,
+  initialBalance?: number,
+  language?: Language
 ): string {
-  if (!exchangeId) return 'Unknown'
+  if (!exchangeId) {
+    if (isAdvisory) {
+      const bal = initialBalance && initialBalance > 0 ? initialBalance : 1000
+      return language
+        ? pickLang(language, {
+            zh: `虚拟账户 (${bal} USDT)`,
+            en: `Virtual (${bal} USDT)`,
+            ja: `仮想口座 (${bal} USDT)`,
+            ko: `가상 계좌 (${bal} USDT)`,
+          })
+        : `Virtual (${bal} USDT)`
+    }
+    return 'Unknown'
+  }
   const exchange = exchanges?.find((e) => e.id === exchangeId)
-  if (!exchange) return exchangeId.substring(0, 8).toUpperCase() + '...'
-  const typeName = exchange.exchange_type?.toUpperCase() || exchange.name
-  return exchange.account_name ? `${typeName} - ${exchange.account_name}` : typeName
+  const baseName = !exchange
+    ? exchangeId.substring(0, 8).toUpperCase() + '...'
+    : exchange.account_name
+      ? `${exchange.exchange_type?.toUpperCase() || exchange.name} - ${exchange.account_name}`
+      : exchange.exchange_type?.toUpperCase() || exchange.name
+  if (isAdvisory && language) {
+    return `${baseName} (${pickLang(language, { zh: '只读', en: 'Read-only', ja: '読取専用', ko: '읽기 전용' })})`
+  }
+  return baseName
 }
 
 function isPerpDexExchange(exchangeType: string | undefined): boolean {
@@ -349,6 +371,17 @@ export function TraderDashboardPage({
                 <h1 className="text-lg font-semibold tracking-tight text-[#111827] truncate">
                   {selectedTrader.trader_name}
                 </h1>
+                {selectedTrader.is_advisory && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-[#EEF2F5] text-[#374151] border border-[#D1D9DF]">
+                    <Eye className="w-3 h-3 text-[#6B7280]" />
+                    {pickLang(language, {
+                      zh: '盯盘 AI · 只读',
+                      en: 'Watch AI · Read-only',
+                      ja: '監視AI・読取専用',
+                      ko: '관망 AI · 읽기 전용',
+                    })}
+                  </span>
+                )}
                 <span
                   className={`inline-flex items-center gap-1.5 text-xs font-medium ${
                     isRunning ? 'text-[#15803D]' : 'text-[#6B7280]'
@@ -374,7 +407,15 @@ export function TraderDashboardPage({
                   {getModelDetailDisplayName(selectedTrader.ai_model, models)}
                 </span>
                 <span className="text-[#D1D9DF]">/</span>
-                <span>{getExchangeDisplayNameFromList(selectedTrader.exchange_id, exchanges)}</span>
+                <span>
+                  {getExchangeDisplayNameFromList(
+                    selectedTrader.exchange_id,
+                    exchanges,
+                    selectedTrader.is_advisory,
+                    account?.initial_balance ?? selectedTrader.initial_balance,
+                    language
+                  )}
+                </span>
                 <span className="text-[#D1D9DF]">/</span>
                 <span>{selectedTrader.strategy_name || 'No Strategy'}</span>
                 {status && (
@@ -445,6 +486,9 @@ export function TraderDashboardPage({
                   {traders.map((trader) => (
                     <option key={trader.trader_id} value={trader.trader_id}>
                       {trader.trader_name}
+                      {trader.is_advisory
+                        ? pickLang(language, { zh: ' [盯盘]', en: ' [Watch]', ja: ' [監視]', ko: ' [관망]' })
+                        : ''}
                     </option>
                   ))}
                 </select>
@@ -693,23 +737,29 @@ export function TraderDashboardPage({
                             </div>
                           </td>
                           <td className="py-2.5 px-4 text-center whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                handleClosePosition(pos.symbol, pos.side.toUpperCase())
-                              }}
-                              disabled={closingPosition === posKey}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-sans font-medium border border-[#E5E9EC] bg-white text-[#6B7280] hover:border-[#B91C1C] hover:text-[#B91C1C] hover:bg-[#FEF2F2] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                              title={pickLang(language, { zh: '平仓', en: 'Close Position', ja: 'ポジション決済', ko: '포지션 청산' })}
-                            >
-                              {closingPosition === posKey ? (
-                                <Loader2 className="w-3 h-3 animate-spin" />
-                              ) : (
-                                <LogOut className="w-3 h-3" />
-                              )}
-                              {pickLang(language, { zh: '平仓', en: 'Close', ja: '決済', ko: '청산' })}
-                            </button>
+                            {selectedTrader.is_advisory ? (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-sans text-[#6B7280] bg-[#EEF2F5] border border-[#E5E9EC]">
+                                {pickLang(language, { zh: '只读', en: 'Read-only', ja: '読取専用', ko: '읽기 전용' })}
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  handleClosePosition(pos.symbol, pos.side.toUpperCase())
+                                }}
+                                disabled={closingPosition === posKey}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-sans font-medium border border-[#E5E9EC] bg-white text-[#6B7280] hover:border-[#B91C1C] hover:text-[#B91C1C] hover:bg-[#FEF2F2] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                title={pickLang(language, { zh: '平仓', en: 'Close Position', ja: 'ポジション決済', ko: '포지션 청산' })}
+                              >
+                                {closingPosition === posKey ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <LogOut className="w-3 h-3" />
+                                )}
+                                {pickLang(language, { zh: '平仓', en: 'Close', ja: '決済', ko: '청산' })}
+                              </button>
+                            )}
                           </td>
                         </tr>
                       )
@@ -881,6 +931,7 @@ export function TraderDashboardPage({
                     key={`${decision.cycle_number}-${i}`}
                     decision={decision}
                     language={language}
+                    isAdvisory={Boolean(selectedTrader.is_advisory)}
                   />
                 ))
               ) : (

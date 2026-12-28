@@ -93,6 +93,13 @@ type AutoTraderConfig struct {
 	// Competition visibility
 	ShowInCompetition bool // Whether to show in competition page
 
+	// Advisory watch-only mode: polls market & AI decisions without placing or modifying any orders
+	IsAdvisory bool
+
+	// Telegram push settings
+	NotifyTelegram bool
+	NotifyDedup1h  bool // Advisory mode only: 1h anti-repeat cooldown per symbol+action
+
 	// Strategy configuration (use complete strategy config)
 	StrategyConfig    *store.StrategyConfig // Strategy configuration (includes coin sources, indicators, risk control, prompts, etc.)
 	StrategyID        string                // Associated strategy ID used to refresh live strategy config
@@ -104,9 +111,10 @@ type AutoTrader struct {
 	id                    string // Trader unique identifier
 	name                  string // Trader display name
 	aiModel               string // AI model name
-	exchange              string // Trading platform type (binance/bybit/etc)
+	exchange              string // Trading platform type (binance/bybit/etc or "virtual")
 	exchangeID            string // Exchange account UUID
 	showInCompetition     bool   // Whether to show in competition page
+	isAdvisory            bool   // Read-only advisory mode (never places/cancels orders)
 	config                AutoTraderConfig
 	trader                Trader // Use Trader interface (supports multiple platforms)
 	mcpClient             mcp.AIClient
@@ -150,6 +158,12 @@ type AutoTrader struct {
 	// Automatic breakeven guards keyed by "NORMALIZEDSYMBOL_side".
 	breakevenGuards      map[string]*breakevenGuard
 	breakevenGuardsMutex sync.RWMutex
+
+	// Telegram notification deduplication & test hook
+	telegramNotifyMu      sync.Mutex
+	advisoryTelegramDedup map[string]time.Time
+	alertTelegramDedup    map[string]time.Time
+	telegramSendHook      func(htmlText string) error
 }
 
 // positionMemoryEntry holds the two fields that make up the position memory:
@@ -317,43 +331,56 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 		logger.Infof("🔧 [%s] Custom config - URL: %s, Model: %s", config.Name, config.CustomAPIURL, config.CustomModelName)
 	}
 
-	// Set default trading platform
-	if config.Exchange == "" {
-		config.Exchange = "binance"
+	if config.IsAdvisory {
+		config.ShowInCompetition = false
 	}
 
 	// Create corresponding trader based on configuration
 	var trader Trader
 	var err error
 
-	// Record position mode (general)
-	marginModeStr := "Cross Margin"
-	if !config.IsCrossMargin {
-		marginModeStr = "Isolated Margin"
-	}
-	logger.Infof("📊 [%s] Position mode: %s", config.Name, marginModeStr)
-
-	switch config.Exchange {
-	case "binance":
-		logger.Infof("🏦 [%s] Using Binance Futures trading", config.Name)
-		trader = binance.NewFuturesTrader(config.BinanceAPIKey, config.BinanceSecretKey, userID)
-	case "okx":
-		logger.Infof("🏦 [%s] Using OKX Futures trading", config.Name)
-		trader = okx.NewOKXTrader(config.OKXAPIKey, config.OKXSecretKey, config.OKXPassphrase)
-	case "bitget":
-		logger.Infof("🏦 [%s] Using Bitget Futures trading", config.Name)
-		trader = bitget.NewBitgetTrader(config.BitgetAPIKey, config.BitgetSecretKey, config.BitgetPassphrase)
-	case "gate":
-		logger.Infof("🏦 [%s] Using Gate.io Futures trading", config.Name)
-		trader = gate.NewGateTrader(config.GateAPIKey, config.GateSecretKey)
-	case "hyperliquid":
-		logger.Infof("🏦 [%s] Using Hyperliquid trading", config.Name)
-		trader, err = hyperliquid.NewHyperliquidTrader(config.HyperliquidPrivateKey, config.HyperliquidWalletAddr, config.HyperliquidTestnet, config.HyperliquidUnifiedAcct)
-		if err != nil {
-			return nil, fmt.Errorf("failed to initialize Hyperliquid trader: %w", err)
+	if config.IsAdvisory && (config.Exchange == "" || config.Exchange == "virtual") {
+		config.Exchange = "virtual"
+		if config.InitialBalance <= 0 {
+			config.InitialBalance = DefaultAdvisoryVirtualBalance
 		}
-	default:
-		return nil, fmt.Errorf("unsupported trading platform: %s", config.Exchange)
+		logger.Infof("👁️ [%s] Using Virtual Read-Only account (%.2f USDT, advisory mode)", config.Name, config.InitialBalance)
+		trader = NewVirtualReadOnlyTrader(config.InitialBalance)
+	} else {
+		// Set default trading platform
+		if config.Exchange == "" {
+			config.Exchange = "binance"
+		}
+
+		// Record position mode (general)
+		marginModeStr := "Cross Margin"
+		if !config.IsCrossMargin {
+			marginModeStr = "Isolated Margin"
+		}
+		logger.Infof("📊 [%s] Position mode: %s (advisory=%v)", config.Name, marginModeStr, config.IsAdvisory)
+
+		switch config.Exchange {
+		case "binance":
+			logger.Infof("🏦 [%s] Using Binance Futures trading", config.Name)
+			trader = binance.NewFuturesTrader(config.BinanceAPIKey, config.BinanceSecretKey, userID)
+		case "okx":
+			logger.Infof("🏦 [%s] Using OKX Futures trading", config.Name)
+			trader = okx.NewOKXTrader(config.OKXAPIKey, config.OKXSecretKey, config.OKXPassphrase)
+		case "bitget":
+			logger.Infof("🏦 [%s] Using Bitget Futures trading", config.Name)
+			trader = bitget.NewBitgetTrader(config.BitgetAPIKey, config.BitgetSecretKey, config.BitgetPassphrase)
+		case "gate":
+			logger.Infof("🏦 [%s] Using Gate.io Futures trading", config.Name)
+			trader = gate.NewGateTrader(config.GateAPIKey, config.GateSecretKey)
+		case "hyperliquid":
+			logger.Infof("🏦 [%s] Using Hyperliquid trading", config.Name)
+			trader, err = hyperliquid.NewHyperliquidTrader(config.HyperliquidPrivateKey, config.HyperliquidWalletAddr, config.HyperliquidTestnet, config.HyperliquidUnifiedAcct)
+			if err != nil {
+				return nil, fmt.Errorf("failed to initialize Hyperliquid trader: %w", err)
+			}
+		default:
+			return nil, fmt.Errorf("unsupported trading platform: %s", config.Exchange)
+		}
 	}
 
 	// Validate initial balance configuration, auto-fetch from exchange if 0
@@ -409,7 +436,8 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 		aiModel:               config.AIModel,
 		exchange:              config.Exchange,
 		exchangeID:            config.ExchangeID,
-		showInCompetition:     config.ShowInCompetition,
+		showInCompetition:     !config.IsAdvisory && config.ShowInCompetition,
+		isAdvisory:            config.IsAdvisory,
 		config:                config,
 		trader:                trader,
 		mcpClient:             mcpClient,
@@ -483,7 +511,11 @@ func (at *AutoTrader) Run() error {
 
 	at.startTime = time.Now()
 
-	logger.Info("🚀 AI-driven automatic trading system started")
+	if at.isAdvisory {
+		logger.Info("👁️ AI advisory watch system started (read-only mode, no orders will be placed)")
+	} else {
+		logger.Info("🚀 AI-driven automatic trading system started")
+	}
 	logger.Infof("💰 Initial balance: %.2f USDT", at.initialBalance)
 	logger.Infof("⚙️  Scan interval: %v (with positions) / %v (flat)", at.config.ScanInterval, at.nextScanInterval(false))
 	logger.Info("🤖 AI will make full decisions on leverage, position size, stop loss/take profit, etc.")
@@ -497,49 +529,51 @@ func (at *AutoTrader) Run() error {
 		close(doneCh)
 	}()
 
-	// Start drawdown monitoring
-	at.startDrawdownMonitor(stopCh)
+	if !at.isAdvisory {
+		// Start drawdown monitoring
+		at.startDrawdownMonitor(stopCh)
 
-	// Start automatic breakeven guard (REST polling of GetMarketPrice)
-	at.startBreakevenMonitor(stopCh)
+		// Start automatic breakeven guard (REST polling of GetMarketPrice)
+		at.startBreakevenMonitor(stopCh)
 
-	// Start Hyperliquid order sync if using Hyperliquid exchange
-	if at.exchange == "hyperliquid" {
-		if hyperliquidTrader, ok := at.trader.(*hyperliquid.HyperliquidTrader); ok && at.store != nil {
-			hyperliquidTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second)
-			logger.Infof("🔄 [%s] Hyperliquid order+position sync enabled (every 30s)", at.name)
+		// Start Hyperliquid order sync if using Hyperliquid exchange
+		if at.exchange == "hyperliquid" {
+			if hyperliquidTrader, ok := at.trader.(*hyperliquid.HyperliquidTrader); ok && at.store != nil {
+				hyperliquidTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second)
+				logger.Infof("🔄 [%s] Hyperliquid order+position sync enabled (every 30s)", at.name)
+			}
 		}
-	}
 
-	// Start OKX order sync if using OKX exchange
-	if at.exchange == "okx" {
-		if okxTrader, ok := at.trader.(*okx.OKXTrader); ok && at.store != nil {
-			okxTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second)
-			logger.Infof("🔄 [%s] OKX order+position sync enabled (every 30s)", at.name)
+		// Start OKX order sync if using OKX exchange
+		if at.exchange == "okx" {
+			if okxTrader, ok := at.trader.(*okx.OKXTrader); ok && at.store != nil {
+				okxTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second)
+				logger.Infof("🔄 [%s] OKX order+position sync enabled (every 30s)", at.name)
+			}
 		}
-	}
 
-	// Start Bitget order sync if using Bitget exchange
-	if at.exchange == "bitget" {
-		if bitgetTrader, ok := at.trader.(*bitget.BitgetTrader); ok && at.store != nil {
-			bitgetTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second)
-			logger.Infof("🔄 [%s] Bitget order+position sync enabled (every 30s)", at.name)
+		// Start Bitget order sync if using Bitget exchange
+		if at.exchange == "bitget" {
+			if bitgetTrader, ok := at.trader.(*bitget.BitgetTrader); ok && at.store != nil {
+				bitgetTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second)
+				logger.Infof("🔄 [%s] Bitget order+position sync enabled (every 30s)", at.name)
+			}
 		}
-	}
 
-	// Start Binance order sync if using Binance exchange
-	if at.exchange == "binance" {
-		if binanceTrader, ok := at.trader.(*binance.FuturesTrader); ok && at.store != nil {
-			binanceTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second)
-			logger.Infof("🔄 [%s] Binance order+position sync enabled (every 30s)", at.name)
+		// Start Binance order sync if using Binance exchange
+		if at.exchange == "binance" {
+			if binanceTrader, ok := at.trader.(*binance.FuturesTrader); ok && at.store != nil {
+				binanceTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second)
+				logger.Infof("🔄 [%s] Binance order+position sync enabled (every 30s)", at.name)
+			}
 		}
-	}
 
-	// Start Gate order sync if using Gate exchange
-	if at.exchange == "gate" {
-		if gateTrader, ok := at.trader.(*gate.GateTrader); ok && at.store != nil {
-			gateTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second)
-			logger.Infof("🔄 [%s] Gate order+position sync enabled (every 30s)", at.name)
+		// Start Gate order sync if using Gate exchange
+		if at.exchange == "gate" {
+			if gateTrader, ok := at.trader.(*gate.GateTrader); ok && at.store != nil {
+				gateTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second)
+				logger.Infof("🔄 [%s] Gate order+position sync enabled (every 30s)", at.name)
+			}
 		}
 	}
 
@@ -765,6 +799,7 @@ func (at *AutoTrader) runCycle() error {
 		record.Success = false
 		record.ErrorMessage = fmt.Sprintf("Failed to build trading context: %v", err)
 		at.saveDecision(record)
+		at.notifyCycleErrorOnTelegram("上下文拉取失败", err)
 		return fmt.Errorf("failed to build trading context: %w", err)
 	}
 
@@ -848,6 +883,7 @@ func (at *AutoTrader) runCycle() error {
 		}
 
 		at.saveDecision(record)
+		at.notifyCycleErrorOnTelegram("AI决策调用失败", err)
 		return fmt.Errorf("failed to get AI decision: %w", err)
 	}
 
@@ -927,28 +963,36 @@ func (at *AutoTrader) runCycle() error {
 			Success:    false,
 		}
 
-		if reason := at.tradeThrottleReason(d, ctx, closedThisCycle); reason != "" {
-			logger.Warnf("🧊 %s %s blocked: %s", d.Symbol, d.Action, reason)
-			actionRecord.Error = reason
-			record.ExecutionLog = append(record.ExecutionLog, fmt.Sprintf("🧊 %s %s blocked: %s", d.Symbol, d.Action, reason))
-			record.Decisions = append(record.Decisions, actionRecord)
-			continue
+		if !at.isAdvisory {
+			if reason := at.tradeThrottleReason(d, ctx, closedThisCycle); reason != "" {
+				logger.Warnf("🧊 %s %s blocked: %s", d.Symbol, d.Action, reason)
+				actionRecord.Error = reason
+				record.ExecutionLog = append(record.ExecutionLog, fmt.Sprintf("🧊 %s %s blocked: %s", d.Symbol, d.Action, reason))
+				record.Decisions = append(record.Decisions, actionRecord)
+				continue
+			}
 		}
 
 		if err := at.executeDecisionWithRecord(&d, &actionRecord); err != nil {
 			logger.Infof("❌ Failed to execute decision (%s %s): %v", d.Symbol, d.Action, err)
 			actionRecord.Error = err.Error()
 			record.ExecutionLog = append(record.ExecutionLog, fmt.Sprintf("❌ %s %s failed: %v", d.Symbol, d.Action, err))
+			at.notifyDecisionActionOnTelegram(actionRecord, at.cycleNumber+1, time.Now())
 		} else {
 			actionRecord.Success = true
-			record.ExecutionLog = append(record.ExecutionLog, fmt.Sprintf("✓ %s %s succeeded", d.Symbol, d.Action))
-			// Only a close that actually succeeded may relax the reversal rule;
-			// a failed close leaves the position in place and must keep blocking.
-			if isCloseAction(d.Action) {
-				closedThisCycle[normalizedDecisionSymbol(d.Symbol)] = closeActionSide(d.Action)
+			at.notifyDecisionActionOnTelegram(actionRecord, at.cycleNumber+1, time.Now())
+			if at.isAdvisory {
+				record.ExecutionLog = append(record.ExecutionLog, fmt.Sprintf("👁️ [Advisory · No Order] %s %s recorded", d.Symbol, actionRecord.Action))
+			} else {
+				record.ExecutionLog = append(record.ExecutionLog, fmt.Sprintf("✓ %s %s succeeded", d.Symbol, d.Action))
+				// Only a close that actually succeeded may relax the reversal rule;
+				// a failed close leaves the position in place and must keep blocking.
+				if isCloseAction(d.Action) {
+					closedThisCycle[normalizedDecisionSymbol(d.Symbol)] = closeActionSide(d.Action)
+				}
+				// Brief delay after successful execution
+				time.Sleep(1 * time.Second)
 			}
-			// Brief delay after successful execution
-			time.Sleep(1 * time.Second)
 		}
 
 		record.Decisions = append(record.Decisions, actionRecord)
@@ -1299,6 +1343,10 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 
 // executeDecisionWithRecord executes AI decision and records detailed information
 func (at *AutoTrader) executeDecisionWithRecord(decision *kernel.Decision, actionRecord *store.DecisionAction) error {
+	if at.isAdvisory {
+		return at.recordAdvisoryDecision(decision, actionRecord)
+	}
+
 	switch decision.Action {
 	case "open_long":
 		return at.executeOpenLongWithRecord(decision, actionRecord)
@@ -1360,6 +1408,60 @@ func (at *AutoTrader) executeDecisionWithRecord(decision *kernel.Decision, actio
 	default:
 		return fmt.Errorf("unknown action: %s", decision.Action)
 	}
+}
+
+// resolveAdvisoryRefPrice best-effort fetches the current market price so
+// advisory suggestions display entry reference price, stop %, and R:R cleanly.
+func (at *AutoTrader) resolveAdvisoryRefPrice(symbol string) float64 {
+	if strings.TrimSpace(symbol) == "" {
+		return 0
+	}
+	if data, err := market.GetWithExchange(symbol, at.exchange); err == nil && data != nil && data.CurrentPrice > 0 {
+		return data.CurrentPrice
+	}
+	if at.trader != nil {
+		if price, err := at.trader.GetMarketPrice(symbol); err == nil && price > 0 {
+			return price
+		}
+	}
+	return 0
+}
+
+// recordAdvisoryDecision intercepts all mutating actions in advisory mode so no
+// exchange order, leverage, or stop-loss modification can ever be sent.
+func (at *AutoTrader) recordAdvisoryDecision(decision *kernel.Decision, actionRecord *store.DecisionAction) error {
+	switch decision.Action {
+	case "hold", "wait":
+		at.updatePositionStatusNote(decision.Symbol, decision.Action, decision.StatusNote)
+		return nil
+	case "close", "close_position":
+		if resolved := at.resolveGenericCloseAction(decision.Symbol); resolved != "" {
+			decision.Action = resolved
+			if actionRecord != nil {
+				actionRecord.Action = resolved
+			}
+		}
+	case "open_long", "open_short", "add_long", "add_short", "reduce_long", "reduce_short", "close_long", "close_short", "update_stop_loss":
+	default:
+		return fmt.Errorf("unknown action: %s", decision.Action)
+	}
+
+	refPrice := at.resolveAdvisoryRefPrice(decision.Symbol)
+	if actionRecord != nil {
+		if refPrice > 0 {
+			actionRecord.Price = refPrice
+		}
+		if decision.PositionSizeUSD > 0 && refPrice > 0 {
+			actionRecord.Quantity = decision.PositionSizeUSD / refPrice
+		}
+	}
+	if decision.StatusNote != "" {
+		at.updatePositionStatusNote(decision.Symbol, decision.Action, decision.StatusNote)
+	}
+
+	logger.Infof("  👁️ [%s] Advisory suggestion recorded (no order sent): %s %s @ ref %.6f",
+		at.name, decision.Symbol, decision.Action, refPrice)
+	return nil
 }
 
 // ExecuteDecision executes a trading decision supplied by an external source
@@ -2660,13 +2762,25 @@ func (at *AutoTrader) GetExchange() string {
 	return at.exchange
 }
 
+// IsAdvisory reports whether the trader runs in watch-only advisory mode.
+func (at *AutoTrader) IsAdvisory() bool {
+	return at.isAdvisory
+}
+
 // GetShowInCompetition returns whether trader should be shown in competition
 func (at *AutoTrader) GetShowInCompetition() bool {
+	if at.isAdvisory {
+		return false
+	}
 	return at.showInCompetition
 }
 
 // SetShowInCompetition sets whether trader should be shown in competition
 func (at *AutoTrader) SetShowInCompetition(show bool) {
+	if at.isAdvisory {
+		at.showInCompetition = false
+		return
+	}
 	at.showInCompetition = show
 }
 
@@ -2757,6 +2871,7 @@ func (at *AutoTrader) GetStatus() map[string]interface{} {
 		"trader_name":     at.name,
 		"ai_model":        at.aiModel,
 		"exchange":        at.exchange,
+		"is_advisory":     at.isAdvisory,
 		"is_running":      isRunning,
 		"is_loop_running": isLoopRunning,
 		"start_time":      at.startTime.Format(time.RFC3339),
@@ -3137,8 +3252,24 @@ func (at *AutoTrader) checkPositionDrawdown() {
 			// Execute close position
 			if err := at.emergencyClosePosition(symbol, side); err != nil {
 				logger.Infof("❌ Drawdown close position failed (%s %s): %v", symbol, side, err)
+				at.notifyProtectionEventOnTelegram(
+					"🚨 [回撤保护平仓失败]",
+					symbol,
+					side,
+					fmt.Sprintf("币价顺向 %.2f%% 后回吐 %.1f%%，自动平仓失败: %v", pricePnLPct, drawdownPct, err),
+					true,
+					"dd_close_err|"+symbol+"|"+side,
+				)
 			} else {
 				logger.Infof("✅ Drawdown close position succeeded: %s %s", symbol, side)
+				at.notifyProtectionEventOnTelegram(
+					"🛡️ [回撤保护已平仓]",
+					symbol,
+					side,
+					fmt.Sprintf("币价顺向 %.2f%% 后峰值回吐 %.1f%%，已自动市价平仓锁利", pricePnLPct, drawdownPct),
+					false,
+					"",
+				)
 				// Clear cache for this position after closing
 				at.ClearPeakPnLCache(symbol, side)
 				at.deletePositionMemory(symbol, side)

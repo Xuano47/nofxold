@@ -979,16 +979,26 @@ func (at *AutoTrader) executeTrailingPush(key string, g breakevenGuard, candidat
 		at.clearGuardBackoff(key)
 		logger.Infof("  🪝 [%s] ATR trailing stop tightened for %s %s: %.4f → %.4f (peak=%.4f atr=%.4f)",
 			at.name, g.Symbol, g.Side, currentSL, candidateSL, g.PeakPrice, atr)
+		at.notifyProtectionEventOnTelegram(
+			"🪝 [ATR移动止损上移]",
+			g.Symbol,
+			g.Side,
+			fmt.Sprintf("止损 %s → %s (峰值 %s)", formatTelegramPrice(currentSL), formatTelegramPrice(candidateSL), formatTelegramPrice(g.PeakPrice)),
+			false,
+			"",
+		)
 		return
 	}
 	if isDeterministicStopRejection(lastErr) {
 		backoff := at.markGuardBackoff(key, lastErr)
 		logger.Errorf("  🚨 ALERT [%s] ATR trailing push backed off for %s %s after persistent deterministic rejection (target %.4f): %v; next attempt in %s",
 			at.name, g.Symbol, g.Side, candidateSL, lastErr, backoff)
+		at.notifyProtectionEventOnTelegram("🚨 [ATR移动止损被拒]", g.Symbol, g.Side, lastErr.Error(), true, "trail_err|"+g.Symbol)
 		return
 	}
 	logger.Errorf("  🚨 ALERT [%s] ATR trailing push FAILED for %s %s after %d attempts (target %.4f): %v; guard remains armed and will retry",
 		at.name, g.Symbol, g.Side, breakevenMaxAttempts, candidateSL, lastErr)
+	at.notifyProtectionEventOnTelegram("🚨 [ATR移动止损失败]", g.Symbol, g.Side, lastErr.Error(), true, "trail_err|"+g.Symbol)
 }
 
 func waitTrailingRetry(attempt int) {
@@ -1108,6 +1118,14 @@ func (at *AutoTrader) executeBreakevenPush(key string, g breakevenGuard) {
 					logger.Warnf("  ⚠ [%s] Breakeven stop pushed for %s %s: %.4f → %.4f (fallback cancel-old/place-new; amend API / dual-order path not verified)",
 						at.name, g.Symbol, g.Side, currentSL, g.BreakevenPrice)
 					markDone()
+					at.notifyProtectionEventOnTelegram(
+						"🛡️ [自动推保本已生效]",
+						g.Symbol,
+						g.Side,
+						fmt.Sprintf("止损已从 %s 推至保本位 %s", formatTelegramPrice(currentSL), formatTelegramPrice(g.BreakevenPrice)),
+						false,
+						"",
+					)
 					return
 				}
 			} else {
@@ -1121,11 +1139,20 @@ func (at *AutoTrader) executeBreakevenPush(key string, g breakevenGuard) {
 						backoff := at.markGuardBackoff(key, lastErr)
 						logger.Errorf("  🚨 ALERT [%s] Breakeven push still rejected after rule refresh for %s %s with no prior stop to restore: %v; backing off %s",
 							at.name, g.Symbol, g.Side, lastErr, backoff)
+						at.notifyProtectionEventOnTelegram("🚨 [自动推保本被拒]", g.Symbol, g.Side, lastErr.Error(), true, "be_err|"+g.Symbol)
 						return
 					}
 				} else {
 					logger.Infof("  ✅ [%s] Breakeven stop placed for %s %s @ %.4f", at.name, g.Symbol, g.Side, g.BreakevenPrice)
 					markDone()
+					at.notifyProtectionEventOnTelegram(
+						"🛡️ [自动推保本已生效]",
+						g.Symbol,
+						g.Side,
+						fmt.Sprintf("已挂入保本止损 %s", formatTelegramPrice(g.BreakevenPrice)),
+						false,
+						"",
+					)
 					return
 				}
 			}
@@ -1138,10 +1165,12 @@ func (at *AutoTrader) executeBreakevenPush(key string, g breakevenGuard) {
 		backoff := at.markGuardBackoff(key, lastErr)
 		logger.Errorf("  🚨 ALERT [%s] Breakeven push backed off for %s %s after persistent deterministic rejection (trigger %.4f, target %.4f): %v; next attempt in %s",
 			at.name, g.Symbol, g.Side, g.TriggerPrice, g.BreakevenPrice, lastErr, backoff)
+		at.notifyProtectionEventOnTelegram("🚨 [自动推保本被拒]", g.Symbol, g.Side, lastErr.Error(), true, "be_err|"+g.Symbol)
 		return
 	}
 	logger.Errorf("  🚨 ALERT [%s] Breakeven push FAILED for %s %s after %d attempts (trigger %.4f, target %.4f): %v; guard remains armed and will retry",
 		at.name, g.Symbol, g.Side, breakevenMaxAttempts, g.TriggerPrice, g.BreakevenPrice, lastErr)
+	at.notifyProtectionEventOnTelegram("🚨 [自动推保本失败]", g.Symbol, g.Side, lastErr.Error(), true, "be_err|"+g.Symbol)
 	markRetry()
 }
 

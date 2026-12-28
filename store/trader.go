@@ -26,7 +26,7 @@ type Trader struct {
 	Name                    string    `gorm:"column:name;not null" json:"name"`
 	AIModelID               string    `gorm:"column:ai_model_id;not null" json:"ai_model_id"`
 	FallbackAIModelID       string    `gorm:"column:fallback_ai_model_id;default:''" json:"fallback_ai_model_id,omitempty"` // optional fallback model, used when the primary call fails
-	ExchangeID              string    `gorm:"column:exchange_id;not null" json:"exchange_id"`
+	ExchangeID              string    `gorm:"column:exchange_id;not null;default:''" json:"exchange_id"`
 	StrategyID              string    `gorm:"column:strategy_id;default:''" json:"strategy_id"`
 	InitialBalance          float64   `gorm:"column:initial_balance;not null" json:"initial_balance"`
 	ScanIntervalMinutes     int       `gorm:"column:scan_interval_minutes;default:3" json:"scan_interval_minutes"`            // 有持仓时的扫描间隔（分钟）
@@ -34,6 +34,9 @@ type Trader struct {
 	IsRunning               bool      `gorm:"column:is_running;default:false" json:"is_running"`
 	IsCrossMargin           bool      `gorm:"column:is_cross_margin;default:true" json:"is_cross_margin"`
 	ShowInCompetition       bool      `gorm:"column:show_in_competition;default:true" json:"show_in_competition"`
+	IsAdvisory              bool      `gorm:"column:is_advisory;default:false" json:"is_advisory"`       // 盯盘参谋模式（只读不下单，禁止进排行榜）
+	NotifyTelegram          bool      `gorm:"column:notify_telegram;default:false" json:"notify_telegram"` // 是否启用电报动作推送
+	NotifyDedup1h           bool      `gorm:"column:notify_dedup_1h;default:true" json:"notify_dedup_1h"`  // 盯盘模式：同币种同方向 1 小时防复读冷却（可选）
 	CreatedAt               time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
 	UpdatedAt               time.Time `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
 
@@ -65,6 +68,9 @@ func (s *TraderStore) initTables() error {
 		var tableExists int64
 		s.db.Raw(`SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'traders'`).Scan(&tableExists)
 		if tableExists > 0 {
+			_ = s.db.Exec(`ALTER TABLE traders ADD COLUMN IF NOT EXISTS is_advisory BOOLEAN NOT NULL DEFAULT FALSE`).Error
+			_ = s.db.Exec(`ALTER TABLE traders ADD COLUMN IF NOT EXISTS notify_telegram BOOLEAN NOT NULL DEFAULT FALSE`).Error
+			_ = s.db.Exec(`ALTER TABLE traders ADD COLUMN IF NOT EXISTS notify_dedup_1h BOOLEAN NOT NULL DEFAULT TRUE`).Error
 			return nil
 		}
 	}
@@ -77,6 +83,9 @@ func (s *TraderStore) initTables() error {
 
 // Create creates trader
 func (s *TraderStore) Create(trader *Trader) error {
+	if trader.IsAdvisory {
+		trader.ShowInCompetition = false
+	}
 	return s.db.Create(trader).Error
 }
 
@@ -111,6 +120,11 @@ func (s *TraderStore) Update(trader *Trader) error {
 	fmt.Printf("📝 TraderStore.Update: ID=%s, Name=%s, AIModelID=%s, StrategyID=%s\n",
 		trader.ID, trader.Name, trader.AIModelID, trader.StrategyID)
 
+	showInCompetition := trader.ShowInCompetition
+	if trader.IsAdvisory {
+		showInCompetition = false
+	}
+
 	updates := map[string]interface{}{
 		"name":                 trader.Name,
 		"ai_model_id":          trader.AIModelID,
@@ -118,7 +132,10 @@ func (s *TraderStore) Update(trader *Trader) error {
 		"exchange_id":          trader.ExchangeID,
 		"strategy_id":          trader.StrategyID,
 		"is_cross_margin":      trader.IsCrossMargin,
-		"show_in_competition":  trader.ShowInCompetition,
+		"show_in_competition":  showInCompetition,
+		"is_advisory":          trader.IsAdvisory,
+		"notify_telegram":      trader.NotifyTelegram,
+		"notify_dedup_1h":      trader.NotifyDedup1h,
 	}
 
 	// Only update these if > 0
@@ -233,11 +250,17 @@ func (s *TraderStore) GetFullConfig(userID, traderID string) (*TraderFullConfig,
 		return nil, fmt.Errorf("failed to get AI model: %w", err)
 	}
 
-	// Get exchange
-	var exchange Exchange
-	err = s.db.Where("id = ? AND user_id = ?", trader.ExchangeID, userID).First(&exchange).Error
-	if err != nil {
-		return nil, fmt.Errorf("failed to get exchange: %w", err)
+	// Get exchange (optional in virtual advisory mode when exchange_id is empty)
+	var exchangePtr *Exchange
+	if trader.ExchangeID != "" {
+		var exchange Exchange
+		err = s.db.Where("id = ? AND user_id = ?", trader.ExchangeID, userID).First(&exchange).Error
+		if err != nil {
+			return nil, fmt.Errorf("failed to get exchange: %w", err)
+		}
+		exchangePtr = &exchange
+	} else if !trader.IsAdvisory {
+		return nil, fmt.Errorf("failed to get exchange: empty exchange_id")
 	}
 
 	// Load associated strategy
@@ -253,7 +276,7 @@ func (s *TraderStore) GetFullConfig(userID, traderID string) (*TraderFullConfig,
 	return &TraderFullConfig{
 		Trader:   &trader,
 		AIModel:  &aiModel,
-		Exchange: &exchange,
+		Exchange: exchangePtr,
 		Strategy: strategy,
 	}, nil
 }

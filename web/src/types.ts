@@ -2,6 +2,7 @@ export interface SystemStatus {
   trader_id: string
   trader_name: string
   ai_model: string
+  is_advisory?: boolean
   is_running: boolean
   start_time: string
   runtime_minutes: number
@@ -98,6 +99,10 @@ export interface TraderInfo {
   ai_model: string
   exchange_id?: string
   is_running?: boolean
+  is_advisory?: boolean
+  notify_telegram?: boolean
+  notify_dedup_1h?: boolean
+  initial_balance?: number
   show_in_competition?: boolean
   strategy_id?: string
   strategy_name?: string
@@ -153,6 +158,9 @@ export interface CreateTraderRequest {
   idle_scan_interval_minutes?: number // 空仓时扫描间隔（分钟）
   is_cross_margin?: boolean
   show_in_competition?: boolean // 是否在竞技场显示
+  is_advisory?: boolean // 盯盘 AI（只读不下单）
+  notify_telegram?: boolean // 是否启用电报推送
+  notify_dedup_1h?: boolean // 盯盘模式：1小时同币种同方向防复读冷却（可选）
   // 以下字段为向后兼容保留，新版使用策略配置
   btc_eth_leverage?: number
   altcoin_leverage?: number
@@ -189,6 +197,22 @@ export interface UpdateExchangeConfigRequest {
   }
 }
 
+export interface TelegramConfig {
+  enabled: boolean
+  has_bot_token: boolean
+  bot_token_masked?: string
+  chat_id: string
+  api_url?: string
+}
+
+export interface UpdateTelegramConfigRequest {
+  enabled: boolean
+  bot_token?: string
+  chat_id: string
+  api_url?: string
+  clear_token?: boolean
+}
+
 // Competition related types
 export interface CompetitionTraderData {
   trader_id: string
@@ -219,6 +243,9 @@ export interface TraderConfigData {
   strategy_name?: string  // 策略名称
   is_cross_margin: boolean
   show_in_competition: boolean  // 是否在竞技场显示
+  is_advisory?: boolean
+  notify_telegram?: boolean
+  notify_dedup_1h?: boolean
   scan_interval_minutes: number
   idle_scan_interval_minutes?: number // 空仓时扫描间隔（分钟）
   initial_balance: number

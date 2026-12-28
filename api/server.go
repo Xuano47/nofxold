@@ -12,6 +12,7 @@ import (
 	"bunnytrade/provider/hyperliquid"
 	"bunnytrade/security"
 	"bunnytrade/store"
+	"bunnytrade/telegram"
 	"bunnytrade/trader"
 	"bunnytrade/trader/binance"
 	"bunnytrade/trader/bitget"
@@ -160,6 +161,11 @@ func (s *Server) setupRoutes() {
 			protected.POST("/exchanges", s.handleCreateExchange)
 			protected.PUT("/exchanges", s.handleUpdateExchangeConfigs)
 			protected.DELETE("/exchanges/:id", s.handleDeleteExchange)
+
+			// Telegram notification configuration
+			protected.GET("/telegram", s.handleGetTelegramConfig)
+			protected.PUT("/telegram", s.handleUpdateTelegramConfig)
+			protected.POST("/telegram/test", s.handleTestTelegramConfig)
 
 			// Strategy management
 			protected.GET("/strategies", s.handleGetStrategies)
@@ -414,13 +420,16 @@ type CreateTraderRequest struct {
 	Name                    string  `json:"name" binding:"required"`
 	AIModelID               string  `json:"ai_model_id" binding:"required"`
 	FallbackAIModelID       string  `json:"fallback_ai_model_id"` // optional second model, used when the primary call fails
-	ExchangeID              string  `json:"exchange_id" binding:"required"`
-	StrategyID              string  `json:"strategy_id"` // Strategy ID (new version)
+	ExchangeID              string  `json:"exchange_id"`          // required for regular traders; optional for advisory watch AI
+	StrategyID              string  `json:"strategy_id"`          // Strategy ID (new version)
 	InitialBalance          float64 `json:"initial_balance"`
 	ScanIntervalMinutes     int     `json:"scan_interval_minutes"`
 	IdleScanIntervalMinutes int     `json:"idle_scan_interval_minutes"` // 空仓时扫描间隔（分钟），<=0 用默认 15
 	IsCrossMargin           *bool   `json:"is_cross_margin"`            // Pointer type, nil means use default value true
 	ShowInCompetition       *bool   `json:"show_in_competition"`        // Pointer type, nil means use default value true
+	IsAdvisory              bool    `json:"is_advisory"`                // 盯盘 AI（只读不下单）
+	NotifyTelegram          bool    `json:"notify_telegram"`            // 是否启用电报动作与异常推送
+	NotifyDedup1h           *bool   `json:"notify_dedup_1h"`            // 盯盘模式：同币种同方向 1 小时防复读冷却（默认 true）
 	// The following fields are kept for backward compatibility, new version uses strategy config
 	BTCETHLeverage       int    `json:"btc_eth_leverage"`
 	AltcoinLeverage      int    `json:"altcoin_leverage"`
@@ -504,6 +513,12 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 		return
 	}
 
+	req.ExchangeID = strings.TrimSpace(req.ExchangeID)
+	if !req.IsAdvisory && req.ExchangeID == "" {
+		SafeBadRequest(c, "Invalid request parameters: exchange_id is required")
+		return
+	}
+
 	// Validate leverage values
 	if req.BTCETHLeverage < 0 || req.BTCETHLeverage > 50 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "BTC/ETH leverage must be between 1-50x"})
@@ -528,7 +543,9 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 
 	// Generate trader ID (use short UUID prefix for readability)
 	exchangeIDShort := req.ExchangeID
-	if len(exchangeIDShort) > 8 {
+	if exchangeIDShort == "" {
+		exchangeIDShort = "advisory"
+	} else if len(exchangeIDShort) > 8 {
 		exchangeIDShort = exchangeIDShort[:8]
 	}
 	traderID := fmt.Sprintf("%s_%s_%d", exchangeIDShort, req.AIModelID, time.Now().Unix())
@@ -542,6 +559,14 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 	showInCompetition := true // Default to show in competition
 	if req.ShowInCompetition != nil {
 		showInCompetition = *req.ShowInCompetition
+	}
+	if req.IsAdvisory {
+		showInCompetition = false
+	}
+
+	notifyDedup1h := true
+	if req.NotifyDedup1h != nil {
+		notifyDedup1h = *req.NotifyDedup1h
 	}
 
 	// Set leverage default values
@@ -572,92 +597,98 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 		idleScanIntervalMinutes = 15
 	}
 
-	// Query exchange actual balance, override user input
+	// Query exchange actual balance, override user input (unless virtual advisory without exchange)
 	actualBalance := req.InitialBalance // Default to use user input
-	exchanges, err := s.store.Exchange().List(userID)
-	if err != nil {
-		logger.Infof("⚠️ Failed to get exchange config, using user input for initial balance: %v", err)
-	}
-
-	// Find matching exchange configuration
-	var exchangeCfg *store.Exchange
-	for _, ex := range exchanges {
-		if ex.ID == req.ExchangeID {
-			exchangeCfg = ex
-			break
+	if req.IsAdvisory && req.ExchangeID == "" {
+		if actualBalance <= 0 {
+			actualBalance = trader.DefaultAdvisoryVirtualBalance
 		}
-	}
-
-	if exchangeCfg == nil {
-		logger.Infof("⚠️ Exchange %s configuration not found, using user input for initial balance", req.ExchangeID)
-	} else if !exchangeCfg.Enabled {
-		logger.Infof("⚠️ Exchange %s not enabled, using user input for initial balance", req.ExchangeID)
 	} else {
-		// Create temporary trader based on exchange type to query balance
-		var tempTrader trader.Trader
-		var createErr error
-
-		// Use ExchangeType (e.g., "binance") instead of ID (UUID)
-		// Convert EncryptedString fields to string
-		switch exchangeCfg.ExchangeType {
-		case "binance":
-			tempTrader = binance.NewFuturesTrader(string(exchangeCfg.APIKey), string(exchangeCfg.SecretKey), userID)
-		case "hyperliquid":
-			tempTrader, createErr = hyperliquidtrader.NewHyperliquidTrader(
-				string(exchangeCfg.APIKey), // private key
-				exchangeCfg.HyperliquidWalletAddr,
-				exchangeCfg.Testnet,
-				exchangeCfg.HyperliquidUnifiedAcct,
-			)
-		case "okx":
-			tempTrader = okx.NewOKXTrader(
-				string(exchangeCfg.APIKey),
-				string(exchangeCfg.SecretKey),
-				string(exchangeCfg.Passphrase),
-			)
-		case "bitget":
-			tempTrader = bitget.NewBitgetTrader(
-				string(exchangeCfg.APIKey),
-				string(exchangeCfg.SecretKey),
-				string(exchangeCfg.Passphrase),
-			)
-		case "gate":
-			tempTrader = gate.NewGateTrader(
-				string(exchangeCfg.APIKey),
-				string(exchangeCfg.SecretKey),
-			)
-		default:
-			logger.Infof("⚠️ Unsupported exchange type: %s, using user input for initial balance", exchangeCfg.ExchangeType)
+		exchanges, err := s.store.Exchange().List(userID)
+		if err != nil {
+			logger.Infof("⚠️ Failed to get exchange config, using user input for initial balance: %v", err)
 		}
 
-		if createErr != nil {
-			logger.Infof("⚠️ Failed to create temporary trader, using user input for initial balance: %v", createErr)
-		} else if tempTrader != nil {
-			// Query actual balance
-			balanceInfo, balanceErr := tempTrader.GetBalance()
-			if balanceErr != nil {
-				logger.Infof("⚠️ Failed to query exchange balance, using user input for initial balance: %v", balanceErr)
-			} else {
-				// Extract total equity (account total value = wallet balance + unrealized PnL)
-				// Priority: total_equity > totalWalletBalance > wallet_balance > totalEq > balance
-				// Note: Must use total_equity (not availableBalance) for accurate P&L calculation
-				balanceKeys := []string{"total_equity", "totalWalletBalance", "wallet_balance", "totalEq", "balance"}
-				for _, key := range balanceKeys {
-					if balance, ok := balanceInfo[key].(float64); ok && balance > 0 {
-						actualBalance = balance
-						logger.Infof("✓ Queried exchange total equity (%s): %.2f USDT (user input: %.2f USDT)", key, actualBalance, req.InitialBalance)
-						break
+		// Find matching exchange configuration
+		var exchangeCfg *store.Exchange
+		for _, ex := range exchanges {
+			if ex.ID == req.ExchangeID {
+				exchangeCfg = ex
+				break
+			}
+		}
+
+		if exchangeCfg == nil {
+			logger.Infof("⚠️ Exchange %s configuration not found, using user input for initial balance", req.ExchangeID)
+		} else if !exchangeCfg.Enabled {
+			logger.Infof("⚠️ Exchange %s not enabled, using user input for initial balance", req.ExchangeID)
+		} else {
+			// Create temporary trader based on exchange type to query balance
+			var tempTrader trader.Trader
+			var createErr error
+
+			// Use ExchangeType (e.g., "binance") instead of ID (UUID)
+			// Convert EncryptedString fields to string
+			switch exchangeCfg.ExchangeType {
+			case "binance":
+				tempTrader = binance.NewFuturesTrader(string(exchangeCfg.APIKey), string(exchangeCfg.SecretKey), userID)
+			case "hyperliquid":
+				tempTrader, createErr = hyperliquidtrader.NewHyperliquidTrader(
+					string(exchangeCfg.APIKey), // private key
+					exchangeCfg.HyperliquidWalletAddr,
+					exchangeCfg.Testnet,
+					exchangeCfg.HyperliquidUnifiedAcct,
+				)
+			case "okx":
+				tempTrader = okx.NewOKXTrader(
+					string(exchangeCfg.APIKey),
+					string(exchangeCfg.SecretKey),
+					string(exchangeCfg.Passphrase),
+				)
+			case "bitget":
+				tempTrader = bitget.NewBitgetTrader(
+					string(exchangeCfg.APIKey),
+					string(exchangeCfg.SecretKey),
+					string(exchangeCfg.Passphrase),
+				)
+			case "gate":
+				tempTrader = gate.NewGateTrader(
+					string(exchangeCfg.APIKey),
+					string(exchangeCfg.SecretKey),
+				)
+			default:
+				logger.Infof("⚠️ Unsupported exchange type: %s, using user input for initial balance", exchangeCfg.ExchangeType)
+			}
+
+			if createErr != nil {
+				logger.Infof("⚠️ Failed to create temporary trader, using user input for initial balance: %v", createErr)
+			} else if tempTrader != nil {
+				// Query actual balance
+				balanceInfo, balanceErr := tempTrader.GetBalance()
+				if balanceErr != nil {
+					logger.Infof("⚠️ Failed to query exchange balance, using user input for initial balance: %v", balanceErr)
+				} else {
+					// Extract total equity (account total value = wallet balance + unrealized PnL)
+					// Priority: total_equity > totalWalletBalance > wallet_balance > totalEq > balance
+					// Note: Must use total_equity (not availableBalance) for accurate P&L calculation
+					balanceKeys := []string{"total_equity", "totalWalletBalance", "wallet_balance", "totalEq", "balance"}
+					for _, key := range balanceKeys {
+						if balance, ok := balanceInfo[key].(float64); ok && balance > 0 {
+							actualBalance = balance
+							logger.Infof("✓ Queried exchange total equity (%s): %.2f USDT (user input: %.2f USDT)", key, actualBalance, req.InitialBalance)
+							break
+						}
 					}
-				}
-				if actualBalance <= 0 {
-					logger.Infof("⚠️ Unable to extract total equity from balance info, balanceInfo=%v, using user input for initial balance", balanceInfo)
+					if actualBalance <= 0 {
+						logger.Infof("⚠️ Unable to extract total equity from balance info, balanceInfo=%v, using user input for initial balance", balanceInfo)
+					}
 				}
 			}
 		}
 	}
 
 	// Create trader configuration (database entity)
-	logger.Infof("🔧 DEBUG: Starting to create trader config, ID=%s, Name=%s, AIModel=%s, Exchange=%s, StrategyID=%s", traderID, req.Name, req.AIModelID, req.ExchangeID, req.StrategyID)
+	logger.Infof("🔧 DEBUG: Starting to create trader config, ID=%s, Name=%s, AIModel=%s, Exchange=%s, Advisory=%v, StrategyID=%s", traderID, req.Name, req.AIModelID, req.ExchangeID, req.IsAdvisory, req.StrategyID)
 	traderRecord := &store.Trader{
 		ID:                      traderID,
 		UserID:                  userID,
@@ -666,7 +697,7 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 		FallbackAIModelID:       req.FallbackAIModelID,
 		ExchangeID:              req.ExchangeID,
 		StrategyID:              req.StrategyID, // Associated strategy ID (new version)
-		InitialBalance:          actualBalance,  // Use actual queried balance
+		InitialBalance:          actualBalance,  // Use actual queried balance or virtual default
 		BTCETHLeverage:          btcEthLeverage,
 		AltcoinLeverage:         altcoinLeverage,
 		TradingSymbols:          req.TradingSymbols,
@@ -675,6 +706,9 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 		SystemPromptTemplate:    systemPromptTemplate,
 		IsCrossMargin:           isCrossMargin,
 		ShowInCompetition:       showInCompetition,
+		IsAdvisory:              req.IsAdvisory,
+		NotifyTelegram:          req.NotifyTelegram,
+		NotifyDedup1h:           notifyDedup1h,
 		ScanIntervalMinutes:     scanIntervalMinutes,
 		IdleScanIntervalMinutes: idleScanIntervalMinutes,
 		IsRunning:               false,
@@ -682,6 +716,7 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 
 	// Save to database
 	logger.Infof("🔧 DEBUG: Preparing to call CreateTrader")
+	var err error
 	err = s.store.Trader().Create(traderRecord)
 	if err != nil {
 		logger.Infof("❌ Failed to create trader: %v", err)
@@ -705,6 +740,7 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 		"trader_id":   traderID,
 		"trader_name": req.Name,
 		"ai_model":    req.AIModelID,
+		"is_advisory": req.IsAdvisory,
 		"is_running":  false,
 	})
 }
@@ -714,13 +750,16 @@ type UpdateTraderRequest struct {
 	Name                    string  `json:"name" binding:"required"`
 	AIModelID               string  `json:"ai_model_id" binding:"required"`
 	FallbackAIModelID       string  `json:"fallback_ai_model_id"` // optional; empty string clears the fallback
-	ExchangeID              string  `json:"exchange_id" binding:"required"`
-	StrategyID              string  `json:"strategy_id"` // Strategy ID (new version)
+	ExchangeID              string  `json:"exchange_id"`          // required for regular traders; optional for advisory watch AI
+	StrategyID              string  `json:"strategy_id"`          // Strategy ID (new version)
 	InitialBalance          float64 `json:"initial_balance"`
 	ScanIntervalMinutes     int     `json:"scan_interval_minutes"`
 	IdleScanIntervalMinutes int     `json:"idle_scan_interval_minutes"`
 	IsCrossMargin           *bool   `json:"is_cross_margin"`
 	ShowInCompetition       *bool   `json:"show_in_competition"`
+	IsAdvisory              *bool   `json:"is_advisory"`
+	NotifyTelegram          *bool   `json:"notify_telegram"`
+	NotifyDedup1h           *bool   `json:"notify_dedup_1h"`
 	// The following fields are kept for backward compatibility, new version uses strategy config
 	BTCETHLeverage       int    `json:"btc_eth_leverage"`
 	AltcoinLeverage      int    `json:"altcoin_leverage"`
@@ -761,6 +800,13 @@ func (s *Server) handleUpdateTrader(c *gin.Context) {
 		return
 	}
 
+	isAdvisory := existingTrader.IsAdvisory
+	req.ExchangeID = strings.TrimSpace(req.ExchangeID)
+	if !isAdvisory && req.ExchangeID == "" {
+		SafeBadRequest(c, "Invalid request parameters: exchange_id is required")
+		return
+	}
+
 	// Set default values
 	isCrossMargin := existingTrader.IsCrossMargin // Keep original value
 	if req.IsCrossMargin != nil {
@@ -770,6 +816,18 @@ func (s *Server) handleUpdateTrader(c *gin.Context) {
 	showInCompetition := existingTrader.ShowInCompetition // Keep original value
 	if req.ShowInCompetition != nil {
 		showInCompetition = *req.ShowInCompetition
+	}
+	if isAdvisory {
+		showInCompetition = false
+	}
+
+	notifyTelegram := existingTrader.NotifyTelegram
+	if req.NotifyTelegram != nil {
+		notifyTelegram = *req.NotifyTelegram
+	}
+	notifyDedup1h := existingTrader.NotifyDedup1h
+	if req.NotifyDedup1h != nil {
+		notifyDedup1h = *req.NotifyDedup1h
 	}
 
 	// Set leverage default values
@@ -815,6 +873,15 @@ func (s *Server) handleUpdateTrader(c *gin.Context) {
 		strategyID = existingTrader.StrategyID
 	}
 
+	initialBalance := req.InitialBalance
+	if isAdvisory && req.ExchangeID == "" && initialBalance <= 0 {
+		if existingTrader.InitialBalance > 0 {
+			initialBalance = existingTrader.InitialBalance
+		} else {
+			initialBalance = trader.DefaultAdvisoryVirtualBalance
+		}
+	}
+
 	// Update trader configuration
 	traderRecord := &store.Trader{
 		ID:                      traderID,
@@ -824,7 +891,7 @@ func (s *Server) handleUpdateTrader(c *gin.Context) {
 		FallbackAIModelID:       req.FallbackAIModelID,
 		ExchangeID:              req.ExchangeID,
 		StrategyID:              strategyID, // Associated strategy ID
-		InitialBalance:          req.InitialBalance,
+		InitialBalance:          initialBalance,
 		BTCETHLeverage:          btcEthLeverage,
 		AltcoinLeverage:         altcoinLeverage,
 		TradingSymbols:          req.TradingSymbols,
@@ -833,6 +900,9 @@ func (s *Server) handleUpdateTrader(c *gin.Context) {
 		SystemPromptTemplate:    systemPromptTemplate,
 		IsCrossMargin:           isCrossMargin,
 		ShowInCompetition:       showInCompetition,
+		IsAdvisory:              isAdvisory,
+		NotifyTelegram:          notifyTelegram,
+		NotifyDedup1h:           notifyDedup1h,
 		ScanIntervalMinutes:     scanIntervalMinutes,
 		IdleScanIntervalMinutes: idleScanIntervalMinutes,
 		IsRunning:               existingTrader.IsRunning, // Keep original value
@@ -1133,6 +1203,11 @@ func (s *Server) handleToggleCompetition(c *gin.Context) {
 		return
 	}
 
+	if existing, err := s.store.Trader().GetByID(traderID); err == nil && existing != nil && existing.IsAdvisory {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Advisory AI cannot be shown in competition"})
+		return
+	}
+
 	// Update database
 	err := s.store.Trader().UpdateShowInCompetition(userID, traderID, req.ShowInCompetition)
 	if err != nil {
@@ -1303,6 +1378,10 @@ func (s *Server) handleClosePosition(c *gin.Context) {
 	fullConfig, err := s.store.Trader().GetFullConfig(userID, traderID)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Trader does not exist"})
+		return
+	}
+	if fullConfig.Trader != nil && fullConfig.Trader.IsAdvisory {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Advisory AI is read-only and cannot close positions"})
 		return
 	}
 
@@ -2099,7 +2178,10 @@ func (s *Server) handleTraderList(c *gin.Context) {
 			"ai_model":            trader.AIModelID, // Use complete ID
 			"exchange_id":         trader.ExchangeID,
 			"is_running":          isRunning,
-			"show_in_competition": trader.ShowInCompetition,
+			"is_advisory":         trader.IsAdvisory,
+			"notify_telegram":     trader.NotifyTelegram,
+			"notify_dedup_1h":     trader.NotifyDedup1h,
+			"show_in_competition": !trader.IsAdvisory && trader.ShowInCompetition,
 			"initial_balance":     trader.InitialBalance,
 			"strategy_id":         trader.StrategyID,
 			"strategy_name":       strategyName,
@@ -2154,11 +2236,123 @@ func (s *Server) handleGetTraderConfig(c *gin.Context) {
 		"custom_prompt":              traderConfig.CustomPrompt,
 		"override_base_prompt":       traderConfig.OverrideBasePrompt,
 		"is_cross_margin":            traderConfig.IsCrossMargin,
-		"show_in_competition":        traderConfig.ShowInCompetition,
+		"is_advisory":                traderConfig.IsAdvisory,
+		"notify_telegram":            traderConfig.NotifyTelegram,
+		"notify_dedup_1h":            traderConfig.NotifyDedup1h,
+		"show_in_competition":        !traderConfig.IsAdvisory && traderConfig.ShowInCompetition,
 		"is_running":                 isRunning,
 	}
 
 	c.JSON(http.StatusOK, result)
+}
+
+// handleGetTelegramConfig returns safe per-user Telegram configuration (never leaks raw BotToken).
+func (s *Server) handleGetTelegramConfig(c *gin.Context) {
+	userID := c.GetString("user_id")
+	cfg, err := s.store.Telegram().Get(userID)
+	if err != nil {
+		SafeInternalError(c, "Get telegram config", err)
+		return
+	}
+	rawToken := strings.TrimSpace(string(cfg.BotToken))
+	c.JSON(http.StatusOK, gin.H{
+		"enabled":          cfg.Enabled,
+		"has_bot_token":    rawToken != "",
+		"bot_token_masked": telegram.MaskToken(rawToken),
+		"chat_id":          cfg.ChatID,
+		"api_url":          cfg.APIURL,
+	})
+}
+
+// handleUpdateTelegramConfig saves per-user Telegram configuration.
+func (s *Server) handleUpdateTelegramConfig(c *gin.Context) {
+	userID := c.GetString("user_id")
+	var req struct {
+		Enabled    bool   `json:"enabled"`
+		BotToken   string `json:"bot_token"`
+		ChatID     string `json:"chat_id"`
+		APIURL     string `json:"api_url"`
+		ClearToken bool   `json:"clear_token"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		SafeBadRequest(c, "Invalid request parameters")
+		return
+	}
+
+	existing, err := s.store.Telegram().Get(userID)
+	if err != nil {
+		SafeInternalError(c, "Load telegram config", err)
+		return
+	}
+	hasToken := !req.ClearToken && (strings.TrimSpace(req.BotToken) != "" || strings.TrimSpace(string(existing.BotToken)) != "")
+	if req.Enabled && (!hasToken || strings.TrimSpace(req.ChatID) == "") {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Bot Token and Chat ID are required when Telegram push is enabled"})
+		return
+	}
+
+	if err := s.store.Telegram().Save(userID, req.Enabled, req.BotToken, req.ChatID, req.APIURL, req.ClearToken); err != nil {
+		SafeInternalError(c, "Save telegram config", err)
+		return
+	}
+
+	saved, _ := s.store.Telegram().Get(userID)
+	rawToken := ""
+	if saved != nil {
+		rawToken = strings.TrimSpace(string(saved.BotToken))
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"enabled":          req.Enabled,
+		"has_bot_token":    rawToken != "",
+		"bot_token_masked": telegram.MaskToken(rawToken),
+		"chat_id":          strings.TrimSpace(req.ChatID),
+		"api_url":          strings.TrimSpace(req.APIURL),
+	})
+}
+
+// handleTestTelegramConfig sends a real test message using provided or saved Telegram credentials.
+func (s *Server) handleTestTelegramConfig(c *gin.Context) {
+	userID := c.GetString("user_id")
+	var req struct {
+		BotToken string `json:"bot_token"`
+		ChatID   string `json:"chat_id"`
+		APIURL   string `json:"api_url"`
+	}
+	_ = c.ShouldBindJSON(&req)
+
+	existing, err := s.store.Telegram().Get(userID)
+	if err != nil {
+		SafeInternalError(c, "Load telegram config", err)
+		return
+	}
+
+	token := strings.TrimSpace(req.BotToken)
+	if token == "" && existing != nil {
+		token = strings.TrimSpace(string(existing.BotToken))
+	}
+	chatID := strings.TrimSpace(req.ChatID)
+	if chatID == "" && existing != nil {
+		chatID = strings.TrimSpace(existing.ChatID)
+	}
+	apiURL := strings.TrimSpace(req.APIURL)
+	if apiURL == "" && existing != nil {
+		apiURL = strings.TrimSpace(existing.APIURL)
+	}
+
+	if token == "" || chatID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Bot Token and Chat ID are required to send a test message"})
+		return
+	}
+
+	testMsg := fmt.Sprintf(
+		"🔔 <b>Bunny-Trade 电报通知连接成功</b>\n时间: <code>%s</code>\n开启了电报推送的实盘动作、风控保护与盯盘建议将实时推送至此处。",
+		time.Now().Format("2006-01-02 15:04:05"),
+	)
+	if err := telegram.SendHTML(token, chatID, apiURL, testMsg); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "Test message sent"})
 }
 
 // handleStatus System status

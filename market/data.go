@@ -321,7 +321,7 @@ func GetWithExchange(symbol, exchange string) (*Data, error) {
 // count: number of K-lines for each timeframe
 func normalizeMarketExchange(exchange string) string {
 	ex := strings.ToLower(strings.TrimSpace(exchange))
-	if ex == "" {
+	if ex == "" || ex == "virtual" {
 		return "binance"
 	}
 	return ex

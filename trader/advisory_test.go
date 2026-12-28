@@ -1,0 +1,228 @@
+package trader
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"bunnytrade/kernel"
+	"bunnytrade/store"
+	"bunnytrade/trader/types"
+)
+
+type spyAdvisoryExchangeTrader struct {
+	types.Trader
+	marketPrice float64
+	positions   []map[string]interface{}
+	mutated     bool
+}
+
+func (s *spyAdvisoryExchangeTrader) GetMarketPrice(_ string) (float64, error) {
+	return s.marketPrice, nil
+}
+
+func (s *spyAdvisoryExchangeTrader) GetPositions() ([]map[string]interface{}, error) {
+	return s.positions, nil
+}
+
+func (s *spyAdvisoryExchangeTrader) OpenLong(_ string, _ float64, _ int) (map[string]interface{}, error) {
+	s.mutated = true
+	return nil, errors.New("OpenLong must never be called in advisory mode")
+}
+
+func (s *spyAdvisoryExchangeTrader) OpenShort(_ string, _ float64, _ int) (map[string]interface{}, error) {
+	s.mutated = true
+	return nil, errors.New("OpenShort must never be called in advisory mode")
+}
+
+func (s *spyAdvisoryExchangeTrader) CloseLong(_ string, _ float64) (map[string]interface{}, error) {
+	s.mutated = true
+	return nil, errors.New("CloseLong must never be called in advisory mode")
+}
+
+func (s *spyAdvisoryExchangeTrader) CloseShort(_ string, _ float64) (map[string]interface{}, error) {
+	s.mutated = true
+	return nil, errors.New("CloseShort must never be called in advisory mode")
+}
+
+func (s *spyAdvisoryExchangeTrader) SetStopLoss(_, _ string, _, _ float64) error {
+	s.mutated = true
+	return errors.New("SetStopLoss must never be called in advisory mode")
+}
+
+func TestVirtualReadOnlyTrader_DefaultsAndWriteGuards(t *testing.T) {
+	vt := NewVirtualReadOnlyTrader(0)
+	bal, err := vt.GetBalance()
+	if err != nil {
+		t.Fatalf("GetBalance failed: %v", err)
+	}
+	if eq, _ := bal["totalEquity"].(float64); eq != DefaultAdvisoryVirtualBalance {
+		t.Fatalf("expected default virtual balance %.2f, got %.2f", DefaultAdvisoryVirtualBalance, eq)
+	}
+
+	positions, err := vt.GetPositions()
+	if err != nil || len(positions) != 0 {
+		t.Fatalf("expected empty positions, got len=%d err=%v", len(positions), err)
+	}
+
+	orders, err := vt.GetOpenOrders("ETHUSDT")
+	if err != nil || len(orders) != 0 {
+		t.Fatalf("expected empty open orders, got len=%d err=%v", len(orders), err)
+	}
+
+	closed, err := vt.GetClosedPnL(time.Now(), 10)
+	if err != nil || len(closed) != 0 {
+		t.Fatalf("expected empty closed PnL, got len=%d err=%v", len(closed), err)
+	}
+
+	if _, err := vt.OpenLong("ETHUSDT", 1, 5); !errors.Is(err, errAdvisoryReadOnly) {
+		t.Errorf("OpenLong expected errAdvisoryReadOnly, got %v", err)
+	}
+	if _, err := vt.OpenShort("ETHUSDT", 1, 5); !errors.Is(err, errAdvisoryReadOnly) {
+		t.Errorf("OpenShort expected errAdvisoryReadOnly, got %v", err)
+	}
+	if _, err := vt.CloseLong("ETHUSDT", 0); !errors.Is(err, errAdvisoryReadOnly) {
+		t.Errorf("CloseLong expected errAdvisoryReadOnly, got %v", err)
+	}
+	if _, err := vt.CloseShort("ETHUSDT", 0); !errors.Is(err, errAdvisoryReadOnly) {
+		t.Errorf("CloseShort expected errAdvisoryReadOnly, got %v", err)
+	}
+	if err := vt.SetStopLoss("ETHUSDT", "LONG", 1, 1500); !errors.Is(err, errAdvisoryReadOnly) {
+		t.Errorf("SetStopLoss expected errAdvisoryReadOnly, got %v", err)
+	}
+	if err := vt.CancelAllOrders("ETHUSDT"); !errors.Is(err, errAdvisoryReadOnly) {
+		t.Errorf("CancelAllOrders expected errAdvisoryReadOnly, got %v", err)
+	}
+}
+
+func TestAdvisoryMode_BlocksExecutionAndCompetition(t *testing.T) {
+	spy := &spyAdvisoryExchangeTrader{
+		marketPrice: 2000.0,
+		positions: []map[string]interface{}{
+			{"symbol": "ETHUSDT", "side": "long", "positionAmt": 1.0},
+		},
+	}
+
+	at := &AutoTrader{
+		id:                "adv-1",
+		name:              "Watch AI",
+		exchange:          "virtual",
+		isAdvisory:        true,
+		showInCompetition: true, // even if misconfigured, GetShowInCompetition must return false
+		trader:            spy,
+		positionMemory:    make(map[string]*positionMemoryEntry),
+	}
+
+	if at.GetShowInCompetition() {
+		t.Fatal("advisory trader must never be shown in competition")
+	}
+	at.SetShowInCompetition(true)
+	if at.GetShowInCompetition() {
+		t.Fatal("SetShowInCompetition(true) must be ignored for advisory trader")
+	}
+
+	actions := []kernel.Decision{
+		{Symbol: "BTCUSDT", Action: "open_long", PositionSizeUSD: 400, Leverage: 5, StopLoss: 1900, TakeProfit: 2200},
+		{Symbol: "BTCUSDT", Action: "open_short", PositionSizeUSD: 200, Leverage: 5, StopLoss: 2100, TakeProfit: 1800},
+		{Symbol: "ETHUSDT", Action: "add_long", PositionSizeUSD: 100, Leverage: 5},
+		{Symbol: "ETHUSDT", Action: "reduce_long", PositionSizeUSD: 100},
+		{Symbol: "ETHUSDT", Action: "update_stop_loss", StopLoss: 1950, StatusNote: "trail to structure"},
+		{Symbol: "ETHUSDT", Action: "close"},
+		{Symbol: "ETHUSDT", Action: "close_long"},
+		{Symbol: "ETHUSDT", Action: "hold", StatusNote: "holding trend"},
+		{Symbol: "ETHUSDT", Action: "wait"},
+	}
+
+	for _, d := range actions {
+		rec := &store.DecisionAction{Symbol: d.Symbol, Action: d.Action}
+		if err := at.executeDecisionWithRecord(&d, rec); err != nil {
+			t.Fatalf("advisory executeDecisionWithRecord(%s) returned error: %v", d.Action, err)
+		}
+		if spy.mutated {
+			t.Fatalf("exchange trader was mutated during advisory action %s", d.Action)
+		}
+	}
+
+	// Verify generic "close" resolved against real open position and reference price/qty populated
+	openDecision := kernel.Decision{Symbol: "FAKE_TEST_SYMBOL_NO_NET", Action: "open_long", PositionSizeUSD: 500, Leverage: 5}
+	openRec := &store.DecisionAction{Symbol: openDecision.Symbol, Action: openDecision.Action}
+	if err := at.executeDecisionWithRecord(&openDecision, openRec); err != nil {
+		t.Fatalf("advisory open_long failed: %v", err)
+	}
+	if openRec.Price != 2000.0 {
+		t.Errorf("expected fallback ref price 2000.0, got %.2f", openRec.Price)
+	}
+	if openRec.Quantity != 0.25 {
+		t.Errorf("expected ref quantity 0.25, got %.4f", openRec.Quantity)
+	}
+}
+
+func TestTelegramNotification_SilenceAndOptionalDedup(t *testing.T) {
+	var sent []string
+	at := &AutoTrader{
+		id:         "adv-tg",
+		name:       "ETH参谋",
+		isAdvisory: true,
+		config: AutoTraderConfig{
+			IsAdvisory:     true,
+			NotifyTelegram: true,
+			NotifyDedup1h:  true,
+		},
+		telegramSendHook: func(htmlText string) error {
+			sent = append(sent, htmlText)
+			return nil
+		},
+	}
+
+	base := time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC)
+
+	// 1. wait and hold must NEVER trigger Telegram notifications
+	at.notifyDecisionActionOnTelegram(store.DecisionAction{Symbol: "ETHUSDT", Action: "wait", Success: true}, 1, base)
+	at.notifyDecisionActionOnTelegram(store.DecisionAction{Symbol: "ETHUSDT", Action: "hold", Success: true}, 1, base)
+	if len(sent) != 0 {
+		t.Fatalf("expected wait/hold to be silent, got %d messages", len(sent))
+	}
+
+	// 2. First open_long triggers push; repeat within 1h is skipped when NotifyDedup1h=true
+	openAct := store.DecisionAction{
+		Symbol:     "ETHUSDT",
+		Action:     "open_long",
+		Price:      1600,
+		StopLoss:   1560,
+		TakeProfit: 1700,
+		Leverage:   5,
+		Confidence: 80,
+		Reasoning:  "1h 回踩 EMA20 企稳 <突破确认>",
+		Success:    true,
+	}
+	at.notifyDecisionActionOnTelegram(openAct, 2, base)
+	if len(sent) != 1 {
+		t.Fatalf("expected 1 message on initial open_long, got %d", len(sent))
+	}
+	at.notifyDecisionActionOnTelegram(openAct, 3, base.Add(30*time.Minute))
+	if len(sent) != 1 {
+		t.Fatalf("expected repeat open_long within 30m to be skipped, got %d", len(sent))
+	}
+
+	// Different direction on same symbol within 1h is NOT skipped
+	shortAct := openAct
+	shortAct.Action = "open_short"
+	at.notifyDecisionActionOnTelegram(shortAct, 4, base.Add(35*time.Minute))
+	if len(sent) != 2 {
+		t.Fatalf("expected opposite direction open_short to push immediately, got %d", len(sent))
+	}
+
+	// Same direction after 61m pushes again
+	at.notifyDecisionActionOnTelegram(openAct, 5, base.Add(61*time.Minute))
+	if len(sent) != 3 {
+		t.Fatalf("expected open_long after 61m to push again, got %d", len(sent))
+	}
+
+	// 3. Optional NotifyDedup1h=false pushes every cycle even within 5 minutes
+	at.config.NotifyDedup1h = false
+	at.notifyDecisionActionOnTelegram(openAct, 6, base.Add(65*time.Minute))
+	if len(sent) != 4 {
+		t.Fatalf("expected open_long to push immediately when NotifyDedup1h=false, got %d", len(sent))
+	}
+}
+

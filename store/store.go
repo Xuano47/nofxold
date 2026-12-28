@@ -26,6 +26,7 @@ type Store struct {
 	strategy *StrategyStore
 	equity   *EquityStore
 	order    *OrderStore
+	telegram *TelegramStore
 
 	mu sync.RWMutex
 }
@@ -151,6 +152,9 @@ func (s *Store) initTables() error {
 	if err := s.Order().InitTables(); err != nil {
 		return fmt.Errorf("failed to initialize order tables: %w", err)
 	}
+	if err := s.Telegram().initTables(); err != nil {
+		return fmt.Errorf("failed to initialize telegram tables: %w", err)
+	}
 	return nil
 }
 
@@ -262,6 +266,16 @@ func (s *Store) Order() *OrderStore {
 		s.order = NewOrderStore(s.gdb)
 	}
 	return s.order
+}
+
+// Telegram gets user Telegram notification config storage
+func (s *Store) Telegram() *TelegramStore {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.telegram == nil {
+		s.telegram = NewTelegramStore(s.gdb)
+	}
+	return s.telegram
 }
 
 // Close closes database connection

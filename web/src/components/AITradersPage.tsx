@@ -21,6 +21,7 @@ import {
   Square,
   KeyRound,
   Link2,
+  Send,
   X,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -31,6 +32,7 @@ import type {
   CreateTraderRequest,
   AIModel,
   Exchange,
+  TelegramConfig,
 } from '../types'
 import { useLanguage } from '../contexts/LanguageContext'
 import { t, pickLang, type Language } from '../i18n/translations'
@@ -38,6 +40,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { getExchangeIcon } from './ExchangeIcons'
 import { TraderConfigModal } from './TraderConfigModal'
 import { ExchangeConfigModal } from './traders/ExchangeConfigModal'
+import { TelegramConfigModal } from './traders/TelegramConfigModal'
 import { confirmToast } from '../lib/notify'
 import {
   getModelDetailDisplayName,
@@ -95,12 +98,37 @@ interface AITradersPageProps {
   onTraderSelect?: (traderId: string) => void
 }
 
-function getExchangeDisplayName(exchangeId: string | undefined, exchanges: Exchange[]): string {
-  if (!exchangeId) return 'Unknown'
+function getExchangeDisplayName(
+  exchangeId: string | undefined,
+  exchanges: Exchange[],
+  isAdvisory?: boolean,
+  initialBalance?: number,
+  language?: 'zh' | 'en' | 'ja' | 'ko'
+): string {
+  if (!exchangeId) {
+    if (isAdvisory) {
+      const bal = initialBalance && initialBalance > 0 ? initialBalance : 1000
+      return language
+        ? pickLang(language, {
+            zh: `虚拟账户 (${bal} USDT)`,
+            en: `Virtual (${bal} USDT)`,
+            ja: `仮想口座 (${bal} USDT)`,
+            ko: `가상 계좌 (${bal} USDT)`,
+          })
+        : `Virtual (${bal} USDT)`
+    }
+    return 'Unknown'
+  }
   const exchange = exchanges.find((e) => e.id === exchangeId)
-  if (!exchange) return exchangeId.substring(0, 8).toUpperCase() + '...'
-  const typeName = exchange.exchange_type?.toUpperCase() || exchange.name
-  return exchange.account_name ? `${typeName} - ${exchange.account_name}` : typeName
+  const baseName = !exchange
+    ? exchangeId.substring(0, 8).toUpperCase() + '...'
+    : exchange.account_name
+      ? `${exchange.exchange_type?.toUpperCase() || exchange.name} - ${exchange.account_name}`
+      : exchange.exchange_type?.toUpperCase() || exchange.name
+  if (isAdvisory && language) {
+    return `${baseName} (${pickLang(language, { zh: '只读', en: 'Read-only', ja: '読取専用', ko: '읽기 전용' })})`
+  }
+  return baseName
 }
 
 function isPerpDexExchange(exchangeType: string | undefined): boolean {
@@ -126,9 +154,12 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
   const { user, token } = useAuth()
   const navigate = useNavigate()
   const [showCreateModal, setShowCreateModal] = useState(false)
+  const [createModalAdvisory, setCreateModalAdvisory] = useState(false)
   const [showEditModal, setShowEditModal] = useState(false)
   const [showModelModal, setShowModelModal] = useState(false)
   const [showExchangeModal, setShowExchangeModal] = useState(false)
+  const [showTelegramModal, setShowTelegramModal] = useState(false)
+  const [telegramConfig, setTelegramConfig] = useState<TelegramConfig | null>(null)
   const [editingModel, setEditingModel] = useState<string | null>(null)
   const [editingExchange, setEditingExchange] = useState<string | null>(null)
   const [editingTrader, setEditingTrader] = useState<any>(null)
@@ -188,14 +219,16 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
       }
 
       try {
-        const [modelConfigs, exchangeConfigs, modelsList] = await Promise.all([
+        const [modelConfigs, exchangeConfigs, modelsList, tgConfig] = await Promise.all([
           api.getModelConfigs(),
           api.getExchangeConfigs(),
           api.getSupportedModels(),
+          api.getTelegramConfig(),
         ])
         setAllModels(modelConfigs)
         setAllExchanges(exchangeConfigs)
         setSupportedModels(modelsList)
+        setTelegramConfig(tgConfig)
       } catch (error) {
         console.error('Failed to load configs:', error)
       }
@@ -263,7 +296,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
         toast.error(t('modelNotConfigured', language))
         return
       }
-      if (!exchange?.enabled) {
+      if ((!data.is_advisory || data.exchange_id) && !exchange?.enabled) {
         toast.error(t('exchangeNotConfigured', language))
         return
       }
@@ -302,7 +335,8 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
         toast.error(t('modelConfigNotExist', language))
         return
       }
-      if (!exchange) {
+      const isAdvisory = Boolean(editingTrader.is_advisory ?? data.is_advisory)
+      if ((!isAdvisory || data.exchange_id) && !exchange) {
         toast.error(t('exchangeConfigNotExist', language))
         return
       }
@@ -317,7 +351,10 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
         scan_interval_minutes: data.scan_interval_minutes,
         idle_scan_interval_minutes: data.idle_scan_interval_minutes,
         is_cross_margin: data.is_cross_margin,
-        show_in_competition: data.show_in_competition,
+        show_in_competition: isAdvisory ? false : data.show_in_competition,
+        is_advisory: isAdvisory,
+        notify_telegram: data.notify_telegram,
+        notify_dedup_1h: data.notify_dedup_1h,
       }
 
       await toast.promise(api.updateTrader(editingTrader.trader_id, request), {
@@ -782,7 +819,54 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
 
             <button
               type="button"
-              onClick={() => setShowCreateModal(true)}
+              onClick={() => setShowTelegramModal(true)}
+              className="px-3.5 py-2 rounded-md text-[13px] font-medium border border-[#E5E9EC] bg-white text-[#111827] hover:bg-[#FAFBFB] hover:border-[#D1D9DF] transition-colors inline-flex items-center gap-1.5"
+            >
+              <Send className="w-3.5 h-3.5 text-[#6B7280]" />
+              <span>
+                {pickLang(language, {
+                  zh: '电报通知',
+                  en: 'Telegram',
+                  ja: 'Telegram通知',
+                  ko: '텔레그램 알림',
+                })}
+              </span>
+              {telegramConfig?.enabled && telegramConfig?.has_bot_token && Boolean(telegramConfig?.chat_id) && (
+                <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A]" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setCreateModalAdvisory(true)
+                setShowCreateModal(true)
+              }}
+              disabled={configuredModels.length === 0}
+              title={
+                configuredModels.length === 0
+                  ? t('configureModelsFirst', language)
+                  : undefined
+              }
+              className="px-3.5 py-2 rounded-md text-[13px] font-medium border border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#FAFBFB] hover:border-[#94A3B8] disabled:opacity-40 disabled:cursor-not-allowed transition-colors inline-flex items-center gap-1.5"
+            >
+              <Eye className="w-3.5 h-3.5 text-[#6B7280]" />
+              <span>
+                {pickLang(language, {
+                  zh: '创建盯盘 AI',
+                  en: 'Create Watch AI',
+                  ja: '監視AI作成',
+                  ko: '관망 AI 생성',
+                })}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setCreateModalAdvisory(false)
+                setShowCreateModal(true)
+              }}
               disabled={configuredModels.length === 0 || configuredExchanges.length === 0}
               title={
                 configuredModels.length === 0 || configuredExchanges.length === 0
@@ -1024,6 +1108,31 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                         <span className="text-[15px] font-semibold text-[#111827] truncate">
                           {trader.trader_name}
                         </span>
+                        {trader.is_advisory && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-[#EEF2F5] text-[#374151] border border-[#D1D9DF]">
+                            <Eye className="w-3 h-3 text-[#6B7280]" />
+                            {pickLang(language, {
+                              zh: '盯盘 AI',
+                              en: 'Watch AI',
+                              ja: '監視AI',
+                              ko: '관망 AI',
+                            })}
+                          </span>
+                        )}
+                        {trader.notify_telegram && (
+                          <span
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-mono bg-[#FAFBFB] text-[#6B7280] border border-[#E5E9EC]"
+                            title={pickLang(language, {
+                              zh: '已开启电报推送',
+                              en: 'Telegram alerts enabled',
+                              ja: 'Telegram通知有効',
+                              ko: '텔레그램 알림 활성화됨',
+                            })}
+                          >
+                            <Send className="w-2.5 h-2.5" />
+                            TG
+                          </span>
+                        )}
                         <span
                           className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-mono border ${
                             trader.is_running
@@ -1045,7 +1154,15 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                           {getModelDetailDisplayName(trader.ai_model, allModels)}
                         </span>
                         <span className="text-[#D1D9DF]">/</span>
-                        <span>{getExchangeDisplayName(trader.exchange_id, allExchanges)}</span>
+                        <span>
+                          {getExchangeDisplayName(
+                            trader.exchange_id,
+                            allExchanges,
+                            trader.is_advisory,
+                            trader.initial_balance,
+                            language
+                          )}
+                        </span>
                         {trader.strategy_name && (
                           <>
                             <span className="text-[#D1D9DF]">/</span>
@@ -1144,41 +1261,57 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
                         <span>{t('edit', language)}</span>
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void handleToggleCompetition(
-                            trader.trader_id,
-                            trader.show_in_competition ?? true
-                          )
-                        }
-                        className={`p-1.5 rounded-md border transition-colors ${
-                          trader.show_in_competition !== false
-                            ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0] hover:bg-[#DCFCE7]'
-                            : 'bg-white text-[#6B7280] border-[#E5E9EC] hover:text-[#111827] hover:bg-[#FAFBFB]'
-                        }`}
-                        title={
-                          trader.show_in_competition !== false
-                            ? pickLang(language, {
-                                zh: '已在竞技场展示（点击隐藏）',
-                                en: 'Visible in competition (click to hide)',
-                                ja: 'アリーナに表示中（クリックで非表示）',
-                                ko: '컴페티션에 표시됨 (클릭하여 숨기기)',
-                              })
-                            : pickLang(language, {
-                                zh: '已在竞技场隐藏（点击显示）',
-                                en: 'Hidden from competition (click to show)',
-                                ja: 'アリーナで非表示（クリックで表示）',
-                                ko: '컴페티션에서 숨김 (클릭하여 표시)',
-                              })
-                        }
-                      >
-                        {trader.show_in_competition !== false ? (
-                          <Eye className="w-3.5 h-3.5" />
-                        ) : (
+                      {!trader.is_advisory ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleToggleCompetition(
+                              trader.trader_id,
+                              trader.show_in_competition ?? true
+                            )
+                          }
+                          className={`p-1.5 rounded-md border transition-colors ${
+                            trader.show_in_competition !== false
+                              ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0] hover:bg-[#DCFCE7]'
+                              : 'bg-white text-[#6B7280] border-[#E5E9EC] hover:text-[#111827] hover:bg-[#FAFBFB]'
+                          }`}
+                          title={
+                            trader.show_in_competition !== false
+                              ? pickLang(language, {
+                                  zh: '已在竞技场展示（点击隐藏）',
+                                  en: 'Visible in competition (click to hide)',
+                                  ja: 'アリーナに表示中（クリックで非表示）',
+                                  ko: '컴페티션에 표시됨 (클릭하여 숨기기)',
+                                })
+                              : pickLang(language, {
+                                  zh: '已在竞技场隐藏（点击显示）',
+                                  en: 'Hidden from competition (click to show)',
+                                  ja: 'アリーナで非表示（クリックで表示）',
+                                  ko: '컴페티션에서 숨김 (클릭하여 표시)',
+                                })
+                          }
+                        >
+                          {trader.show_in_competition !== false ? (
+                            <Eye className="w-3.5 h-3.5" />
+                          ) : (
+                            <EyeOff className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled
+                          className="p-1.5 rounded-md border bg-white text-[#6B7280] border-[#E5E9EC] opacity-35 cursor-not-allowed"
+                          title={pickLang(language, {
+                            zh: '盯盘 AI 默认不参与排行榜',
+                            en: 'Watch AI is excluded from leaderboards',
+                            ja: '監視AIはランキング対象外です',
+                            ko: '관망 AI는 리더보드에서 제외됩니다',
+                          })}
+                        >
                           <EyeOff className="w-3.5 h-3.5" />
-                        )}
-                      </button>
+                        </button>
+                      )}
 
                       <span className="w-px h-4 bg-[#E5E9EC] mx-0.5" aria-hidden="true" />
 
@@ -1236,6 +1369,10 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
           <TraderConfigModal
             isOpen={showCreateModal}
             isEditMode={false}
+            defaultAdvisory={createModalAdvisory}
+            telegramConfigured={Boolean(
+              telegramConfig?.enabled && telegramConfig?.has_bot_token && telegramConfig?.chat_id
+            )}
             availableModels={enabledModels}
             availableExchanges={enabledExchanges}
             onSave={handleCreateTrader}
@@ -1248,6 +1385,9 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
             isOpen={showEditModal}
             isEditMode={true}
             traderData={editingTrader}
+            telegramConfigured={Boolean(
+              telegramConfig?.enabled && telegramConfig?.has_bot_token && telegramConfig?.chat_id
+            )}
             availableModels={enabledModels}
             availableExchanges={enabledExchanges}
             onSave={handleSaveEditTrader}
@@ -1255,6 +1395,15 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
               setShowEditModal(false)
               setEditingTrader(null)
             }}
+          />
+        )}
+
+        {showTelegramModal && (
+          <TelegramConfigModal
+            initialConfig={telegramConfig}
+            onSave={(cfg) => setTelegramConfig(cfg)}
+            onClose={() => setShowTelegramModal(false)}
+            language={language}
           />
         )}
 

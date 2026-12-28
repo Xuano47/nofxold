@@ -12,6 +12,8 @@ import type {
   CreateExchangeRequest,
   UpdateModelConfigRequest,
   UpdateExchangeConfigRequest,
+  TelegramConfig,
+  UpdateTelegramConfigRequest,
   CompetitionData,
   Strategy,
   StrategyConfig,
@@ -195,6 +197,50 @@ export const api = {
   ): Promise<void> {
     const result = await httpClient.put(`${API_BASE}/exchanges`, request)
     if (!result.success) throw apiErr('更新交易所配置失败', 'Failed to update exchange config', '取引所設定の更新に失敗しました', '거래소 설정 업데이트에 실패했습니다')
+  },
+
+  // 电报通知配置接口
+  async getTelegramConfig(): Promise<TelegramConfig> {
+    const result = await httpClient.get<TelegramConfig>(`${API_BASE}/telegram`)
+    if (!result.success || !result.data) {
+      return { enabled: false, has_bot_token: false, chat_id: '', api_url: '' }
+    }
+    return result.data
+  },
+
+  async updateTelegramConfig(request: UpdateTelegramConfigRequest): Promise<TelegramConfig> {
+    const result = await httpClient.put<TelegramConfig>(`${API_BASE}/telegram`, request)
+    if (!result.success) {
+      throw new Error(
+        result.message ||
+          pickLang(getSavedLanguage(), {
+            zh: '保存电报配置失败',
+            en: 'Failed to save Telegram config',
+            ja: 'Telegram設定の保存に失敗しました',
+            ko: '텔레그램 설정 저장에 실패했습니다',
+          })
+      )
+    }
+    return result.data!
+  },
+
+  async testTelegramConfig(request: {
+    bot_token?: string
+    chat_id?: string
+    api_url?: string
+  }): Promise<void> {
+    const result = await httpClient.post(`${API_BASE}/telegram/test`, request)
+    if (!result.success) {
+      throw new Error(
+        result.message ||
+          pickLang(getSavedLanguage(), {
+            zh: '电报测试发送失败',
+            en: 'Telegram test message failed',
+            ja: 'Telegramテスト送信に失敗しました',
+            ko: '텔레그램 테스트 전송에 실패했습니다',
+          })
+      )
+    }
   },
 
   // 创建新的交易所账户
