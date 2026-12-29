@@ -2,13 +2,17 @@
 
 [English](./README.md) | **简体中文** | [日本語](./README.ja.md) | [한국어](./README.ko.md)
 
-**这是一个 AI 交易系统，也可以是一个 AI 盯盘系统：大部分时候我认为 AI 比我聪明，给它们一样的信息，理论上应该能做出比我更好的判断，所以有了这个项目。不过要提醒使用者：这个项目不适合高频，也不适合庄家控盘严重的 Meme 币，建议波段交易，AI 轮询间隔 15-60 分钟。祝你们好运。**
+**这是一个 AI 盯盘系统，也可以是一个 AI 交易系统，它会每隔任意分钟去看一眼大盘和你的交易标的，当然如果你愿意它可以看你的持仓给出建议，甚至于直接替你下单通过telegram或者ui看板反馈，不过要提醒使用者：这个项目不适合高频，也不适合庄家控盘严重的 Meme 币，建议波段交易，AI 轮询间隔 15-60 分钟。祝你们好运。**
 
 ![Go](https://img.shields.io/badge/backend-Go-00ADD8?logo=go&logoColor=white)
 ![React](https://img.shields.io/badge/frontend-React-61DAFB?logo=react&logoColor=white)
 ![Docker](https://img.shields.io/badge/deploy-Docker-2496ED?logo=docker&logoColor=white)
 ![AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)
 ![Exchanges](https://img.shields.io/badge/exchanges-5-FFA500)
+
+<p align="center">
+  <img src="./docs/screenshot-telegram.png" width="560" alt="Telegram 盯盘建议推送" />
+</p>
 
 <p align="center">
   <img src="./docs/screenshot-dryrun.png" width="860" alt="Strategy Dry-Run：通过免费公开行情渠道向 AI 注入完整大盘背景" />

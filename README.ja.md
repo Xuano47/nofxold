@@ -2,13 +2,17 @@
 
 [English](./README.md) | [简体中文](./README.zh-CN.md) | **日本語** | [한국어](./README.ko.md)
 
-**これは AI トレーディングシステムであり、AI 相場監視システムにもなります。ほとんどの場合、私は AI のほうが自分より賢いと思っています。同じ情報を与えれば、理論的には自分より良い判断を下せるはずだ——だからこのプロジェクトを作りました。ただし、使う方への注意：このプロジェクトは高頻度取引には向かず、相場操縦が深刻な Meme コインにも向きません。スイングトレードを推奨し、AI のポーリング間隔は 15〜60 分にしてください。幸運を祈ります。**
+**これは AI 相場監視システムであり、AI トレーディングシステムにもなります。設定した任意の間隔（分単位）で相場全体と取引対象を確認し、望むなら保有ポジションを見てアドバイスを出したり、そのまま代理発注して Telegram や UI ダッシュボードで結果を通知することもできます。ただし、使う方への注意：このプロジェクトは高頻度取引には向かず、相場操縦が深刻な Meme コインにも向きません。スイングトレードを推奨し、AI のポーリング間隔は 15〜60 分にしてください。幸運を祈ります。**
 
 ![Go](https://img.shields.io/badge/backend-Go-00ADD8?logo=go&logoColor=white)
 ![React](https://img.shields.io/badge/frontend-React-61DAFB?logo=react&logoColor=white)
 ![Docker](https://img.shields.io/badge/deploy-Docker-2496ED?logo=docker&logoColor=white)
 ![AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)
 ![Exchanges](https://img.shields.io/badge/exchanges-5-FFA500)
+
+<p align="center">
+  <img src="./docs/screenshot-telegram.png" width="560" alt="Telegram 相場監視アラート" />
+</p>
 
 <p align="center">
   <img src="./docs/screenshot-dryrun.png" width="860" alt="Strategy Dry-Run：無料の公開マーケットデータ経由で AI に相場背景を注入" />

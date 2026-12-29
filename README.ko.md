@@ -2,13 +2,17 @@
 
 [English](./README.md) | [简体中文](./README.zh-CN.md) | [日本語](./README.ja.md) | **한국어**
 
-**이것은 AI 트레이딩 시스템이며, AI 시장 감시 시스템이기도 합니다. 대부분의 경우 저는 AI가 저보다 똑똑하다고 생각합니다. 같은 정보를 주면 이론적으로는 저보다 더 나은 판단을 내릴 수 있어야 하죠. 그래서 이 프로젝트를 만들었습니다. 다만 사용자분들께 알려드립니다: 이 프로젝트는 고빈도 거래에는 적합하지 않고, 세력 조작이 심한 Meme 코인에도 적합하지 않습니다. 스윙 트레이드를 권장하며, AI 폴링 간격은 15-60분으로 설정하세요. 행운을 빕니다.**
+**이것은 AI 시장 감시 시스템이며, AI 트레이딩 시스템이기도 합니다. 설정한 임의의 분 간격으로 시장 전체와 거래 대상을 확인하고, 원한다면 보유 포지션을 보고 제안을 하거나 직접 대신 주문한 뒤 Telegram이나 UI 대시보드로 결과를 알려줍니다. 다만 사용자분들께 알려드립니다: 이 프로젝트는 고빈도 거래에는 적합하지 않고, 세력 조작이 심한 Meme 코인에도 적합하지 않습니다. 스윙 트레이드를 권장하며, AI 폴링 간격은 15-60분으로 설정하세요. 행운을 빕니다.**
 
 ![Go](https://img.shields.io/badge/backend-Go-00ADD8?logo=go&logoColor=white)
 ![React](https://img.shields.io/badge/frontend-React-61DAFB?logo=react&logoColor=white)
 ![Docker](https://img.shields.io/badge/deploy-Docker-2496ED?logo=docker&logoColor=white)
 ![AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)
 ![Exchanges](https://img.shields.io/badge/exchanges-5-FFA500)
+
+<p align="center">
+  <img src="./docs/screenshot-telegram.png" width="560" alt="Telegram 시장 감시 알림" />
+</p>
 
 <p align="center">
   <img src="./docs/screenshot-dryrun.png" width="860" alt="Strategy Dry-Run: 무료 공개 시세 피드로 AI에 시장 배경 주입" />
