@@ -346,11 +346,12 @@ func TestResolveActionReasoning_FallbackToThesisAndStatusNote(t *testing.T) {
 
 func TestTelegramNotification_MultilingualFormatting(t *testing.T) {
 	act := store.DecisionAction{
-		Symbol:     "ETHUSDT",
+		Symbol:     "ZECUSDT",
 		Action:     "open_long",
-		Price:      2000,
-		StopLoss:   1950,
-		TakeProfit: 2150,
+		Price:      873.78,
+		Quantity:   25.0 / 873.78,
+		StopLoss:   843,
+		TakeProfit: 930,
 		Leverage:   5,
 		Confidence: 85,
 		Reasoning:  "breakout retest",
@@ -360,11 +361,12 @@ func TestTelegramNotification_MultilingualFormatting(t *testing.T) {
 	cases := []struct {
 		lang       string
 		wantSubstr string
+		wantSize   string
 	}{
-		{"zh", "[盯盘建议 · 未下单]"},
-		{"en", "[Watch AI · No Order]"},
-		{"ja", "[監視AI提案・未発注]"},
-		{"ko", "[관망 AI 제안 · 미주문]"},
+		{"zh", "[盯盘建议 · 未下单]", "仓位: <code>25.0 USDT</code>"},
+		{"en", "[Watch AI · No Order]", "Size: <code>25.0 USDT</code>"},
+		{"ja", "[監視AI提案・未発注]", "サイズ: <code>25.0 USDT</code>"},
+		{"ko", "[관망 AI 제안 · 미주문]", "규모: <code>25.0 USDT</code>"},
 	}
 
 	for _, tc := range cases {
@@ -387,6 +389,9 @@ func TestTelegramNotification_MultilingualFormatting(t *testing.T) {
 		at.notifyDecisionActionOnTelegram(act, 1, time.Now())
 		if !strings.Contains(got, tc.wantSubstr) {
 			t.Errorf("lang=%s expected %q in output, got:\n%s", tc.lang, tc.wantSubstr, got)
+		}
+		if !strings.Contains(got, tc.wantSize) {
+			t.Errorf("lang=%s expected USDT size %q in output, got:\n%s", tc.lang, tc.wantSize, got)
 		}
 	}
 }

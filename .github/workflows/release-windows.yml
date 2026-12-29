@@ -60,3 +60,20 @@ jobs:
             release/nofxold.exe
             release/nofxold.exe.sha256
           generate_release_notes: true
+
+      - name: Cleanup old Releases (keep latest 5)
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CURRENT_TAG: ${{ github.ref_name }}
+        run: |
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            | jq -r -s '(add // []) | sort_by(.published_at // .created_at) | reverse | .[5:] | .[] | select(.tag_name != env.CURRENT_TAG) | "\(.id)\t\(.tag_name)"' \
+            | while IFS=$'\t' read -r rel_id tag_name; do
+                [ -z "$rel_id" ] && continue
+                echo "Deleting old release: ${tag_name} (id=${rel_id})"
+                gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/${rel_id}"
+                if [ -n "$tag_name" ]; then
+                  gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${tag_name}" || true
+                fi
+              done

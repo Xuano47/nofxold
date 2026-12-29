@@ -27,6 +27,7 @@ type tgLabels struct {
 	confidence      string
 	fillPrice       string
 	refPrice        string
+	positionValue   string
 	quantity        string
 	stopLoss        string
 	newStopLoss     string
@@ -51,6 +52,7 @@ func getTelegramLabels(lang string) tgLabels {
 			confidence:      "置信度",
 			fillPrice:       "成交价",
 			refPrice:        "参考价",
+			positionValue:   "仓位",
 			quantity:        "数量",
 			stopLoss:        "止损",
 			newStopLoss:     "新止损",
@@ -72,6 +74,7 @@ func getTelegramLabels(lang string) tgLabels {
 			confidence:      "信頼度",
 			fillPrice:       "約定価格",
 			refPrice:        "参考価格",
+			positionValue:   "サイズ",
 			quantity:        "数量",
 			stopLoss:        "損切",
 			newStopLoss:     "新損切",
@@ -93,6 +96,7 @@ func getTelegramLabels(lang string) tgLabels {
 			confidence:      "신뢰도",
 			fillPrice:       "체결가",
 			refPrice:        "참고가",
+			positionValue:   "규모",
 			quantity:        "수량",
 			stopLoss:        "손절",
 			newStopLoss:     "새 손절",
@@ -114,6 +118,7 @@ func getTelegramLabels(lang string) tgLabels {
 			confidence:      "Conf",
 			fillPrice:       "Fill",
 			refPrice:        "Ref",
+			positionValue:   "Size",
 			quantity:        "Qty",
 			stopLoss:        "SL",
 			newStopLoss:     "New SL",
@@ -408,6 +413,13 @@ func formatTelegramPrice(p float64) string {
 	return fmt.Sprintf("%.6f", p)
 }
 
+func formatTelegramUSDT(usdt float64) string {
+	if usdt >= 10 {
+		return fmt.Sprintf("%.1f USDT", usdt)
+	}
+	return fmt.Sprintf("%.2f USDT", usdt)
+}
+
 func formatSignedMovePct(entry, target float64, isLong bool) string {
 	if entry <= 0 || target <= 0 {
 		return ""
@@ -466,7 +478,9 @@ func formatDecisionActionTelegramHTML(traderName string, isAdvisory bool, cycle 
 		if act.Price > 0 {
 			metrics = append(metrics, fmt.Sprintf("%s: <code>%s</code>", telegram.EscapeHTML(priceLabel), formatTelegramPrice(act.Price)))
 		}
-		if act.Quantity > 0 {
+		if act.Price > 0 && act.Quantity > 0 {
+			metrics = append(metrics, fmt.Sprintf("%s: <code>%s</code>", telegram.EscapeHTML(L.positionValue), formatTelegramUSDT(act.Price*act.Quantity)))
+		} else if act.Quantity > 0 {
 			metrics = append(metrics, fmt.Sprintf("%s: <code>%.4f</code>", telegram.EscapeHTML(L.quantity), act.Quantity))
 		}
 		if len(metrics) > 0 {
@@ -503,7 +517,9 @@ func formatDecisionActionTelegramHTML(traderName string, isAdvisory bool, cycle 
 		if act.Price > 0 {
 			details = append(details, fmt.Sprintf("%s: <code>%s</code>", telegram.EscapeHTML(priceLabel), formatTelegramPrice(act.Price)))
 		}
-		if act.Quantity > 0 {
+		if act.Price > 0 && act.Quantity > 0 {
+			details = append(details, fmt.Sprintf("%s: <code>%s</code>", telegram.EscapeHTML(L.positionValue), formatTelegramUSDT(act.Price*act.Quantity)))
+		} else if act.Quantity > 0 {
 			details = append(details, fmt.Sprintf("%s: <code>%.4f</code>", telegram.EscapeHTML(L.quantity), act.Quantity))
 		}
 		if act.StopLoss > 0 {

@@ -1454,6 +1454,35 @@ func (at *AutoTrader) recordAdvisoryDecision(decision *kernel.Decision, actionRe
 		}
 		if decision.PositionSizeUSD > 0 && refPrice > 0 {
 			actionRecord.Quantity = decision.PositionSizeUSD / refPrice
+		} else if actionRecord.Quantity == 0 && at.trader != nil {
+			actLower := strings.ToLower(strings.TrimSpace(decision.Action))
+			if strings.HasPrefix(actLower, "reduce_") || strings.HasPrefix(actLower, "close_") {
+				if positions, err := at.trader.GetPositions(); err == nil {
+					for _, pos := range positions {
+						if market.Normalize(fmt.Sprint(pos["symbol"])) != market.Normalize(decision.Symbol) {
+							continue
+						}
+						amt, _ := pos["positionAmt"].(float64)
+						if amt < 0 {
+							amt = -amt
+						}
+						if amt <= 0 {
+							continue
+						}
+						if strings.HasPrefix(actLower, "close_") {
+							actionRecord.Quantity = amt
+						} else if pct := decision.ClosePct; pct > 0 {
+							if pct > 1 && pct < 100 {
+								pct /= 100.0
+							}
+							if pct > 0 && pct <= 1 {
+								actionRecord.Quantity = amt * pct
+							}
+						}
+						break
+					}
+				}
+			}
 		}
 	}
 	if decision.StatusNote != "" {
