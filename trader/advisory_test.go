@@ -2,6 +2,7 @@ package trader
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -225,4 +226,52 @@ func TestTelegramNotification_SilenceAndOptionalDedup(t *testing.T) {
 		t.Fatalf("expected open_long to push immediately when NotifyDedup1h=false, got %d", len(sent))
 	}
 }
+
+func TestTelegramNotification_MultilingualFormatting(t *testing.T) {
+	act := store.DecisionAction{
+		Symbol:     "ETHUSDT",
+		Action:     "open_long",
+		Price:      2000,
+		StopLoss:   1950,
+		TakeProfit: 2150,
+		Leverage:   5,
+		Confidence: 85,
+		Reasoning:  "breakout retest",
+		Success:    true,
+	}
+
+	cases := []struct {
+		lang       string
+		wantSubstr string
+	}{
+		{"zh", "[盯盘建议 · 未下单]"},
+		{"en", "[Watch AI · No Order]"},
+		{"ja", "[監視AI提案・未発注]"},
+		{"ko", "[관망 AI 제안 · 미주문]"},
+	}
+
+	for _, tc := range cases {
+		var got string
+		at := &AutoTrader{
+			id:                   "adv-i18n",
+			name:                 "Watcher",
+			isAdvisory:           true,
+			telegramLangOverride: tc.lang,
+			config: AutoTraderConfig{
+				IsAdvisory:     true,
+				NotifyTelegram: true,
+				NotifyDedup1h:  false,
+			},
+			telegramSendHook: func(htmlText string) error {
+				got = htmlText
+				return nil
+			},
+		}
+		at.notifyDecisionActionOnTelegram(act, 1, time.Now())
+		if !strings.Contains(got, tc.wantSubstr) {
+			t.Errorf("lang=%s expected %q in output, got:\n%s", tc.lang, tc.wantSubstr, got)
+		}
+	}
+}
+
 

@@ -228,6 +228,7 @@ export const api = {
     bot_token?: string
     chat_id?: string
     api_url?: string
+    language?: string
   }): Promise<void> {
     const result = await httpClient.post(`${API_BASE}/telegram/test`, request)
     if (!result.success) {
@@ -241,6 +242,10 @@ export const api = {
           })
       )
     }
+  },
+
+  async syncTelegramLanguage(language: string): Promise<void> {
+    await httpClient.put(`${API_BASE}/telegram/language`, { language })
   },
 
   // 创建新的交易所账户

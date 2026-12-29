@@ -57,6 +57,7 @@ export function TelegramConfigModal({
         bot_token: botToken.trim() || undefined,
         chat_id: chatId.trim(),
         api_url: apiUrl.trim(),
+        language,
       })
       toast.success(
         pickLang(language, {
@@ -93,6 +94,7 @@ export function TelegramConfigModal({
         bot_token: botToken.trim() || undefined,
         chat_id: chatId.trim(),
         api_url: apiUrl.trim(),
+        language,
         clear_token: clearToken && !botToken.trim(),
       }
       const saved = await api.updateTelegramConfig(req)

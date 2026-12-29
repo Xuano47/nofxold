@@ -159,11 +159,12 @@ type AutoTrader struct {
 	breakevenGuards      map[string]*breakevenGuard
 	breakevenGuardsMutex sync.RWMutex
 
-	// Telegram notification deduplication & test hook
+	// Telegram notification deduplication & test hooks
 	telegramNotifyMu      sync.Mutex
 	advisoryTelegramDedup map[string]time.Time
 	alertTelegramDedup    map[string]time.Time
 	telegramSendHook      func(htmlText string) error
+	telegramLangOverride  string
 }
 
 // positionMemoryEntry holds the two fields that make up the position memory:
@@ -799,7 +800,7 @@ func (at *AutoTrader) runCycle() error {
 		record.Success = false
 		record.ErrorMessage = fmt.Sprintf("Failed to build trading context: %v", err)
 		at.saveDecision(record)
-		at.notifyCycleErrorOnTelegram("上下文拉取失败", err)
+		at.notifyCycleErrorOnTelegram("context", err)
 		return fmt.Errorf("failed to build trading context: %w", err)
 	}
 
@@ -883,7 +884,7 @@ func (at *AutoTrader) runCycle() error {
 		}
 
 		at.saveDecision(record)
-		at.notifyCycleErrorOnTelegram("AI决策调用失败", err)
+		at.notifyCycleErrorOnTelegram("ai_decision", err)
 		return fmt.Errorf("failed to get AI decision: %w", err)
 	}
 
@@ -3252,24 +3253,10 @@ func (at *AutoTrader) checkPositionDrawdown() {
 			// Execute close position
 			if err := at.emergencyClosePosition(symbol, side); err != nil {
 				logger.Infof("❌ Drawdown close position failed (%s %s): %v", symbol, side, err)
-				at.notifyProtectionEventOnTelegram(
-					"🚨 [回撤保护平仓失败]",
-					symbol,
-					side,
-					fmt.Sprintf("币价顺向 %.2f%% 后回吐 %.1f%%，自动平仓失败: %v", pricePnLPct, drawdownPct, err),
-					true,
-					"dd_close_err|"+symbol+"|"+side,
-				)
+				at.notifyDrawdownCloseOnTelegram(symbol, side, pricePnLPct, drawdownPct, err)
 			} else {
 				logger.Infof("✅ Drawdown close position succeeded: %s %s", symbol, side)
-				at.notifyProtectionEventOnTelegram(
-					"🛡️ [回撤保护已平仓]",
-					symbol,
-					side,
-					fmt.Sprintf("币价顺向 %.2f%% 后峰值回吐 %.1f%%，已自动市价平仓锁利", pricePnLPct, drawdownPct),
-					false,
-					"",
-				)
+				at.notifyDrawdownCloseOnTelegram(symbol, side, pricePnLPct, drawdownPct, nil)
 				// Clear cache for this position after closing
 				at.ClearPeakPnLCache(symbol, side)
 				at.deletePositionMemory(symbol, side)

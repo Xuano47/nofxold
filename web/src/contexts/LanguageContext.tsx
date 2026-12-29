@@ -19,10 +19,21 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       : 'en'
   })
 
-  // Save language to localStorage whenever it changes
+  // Save language to localStorage whenever it changes and sync backend notification language if logged in
   const handleSetLanguage = (lang: Language) => {
     setLanguage(lang)
     localStorage.setItem('language', lang)
+    const token = localStorage.getItem('auth_token')
+    if (token) {
+      void fetch('/api/telegram/language', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ language: lang }),
+      }).catch(() => {})
+    }
   }
 
   return (

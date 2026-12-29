@@ -229,6 +229,9 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
         setAllExchanges(exchangeConfigs)
         setSupportedModels(modelsList)
         setTelegramConfig(tgConfig)
+        if (!tgConfig.language) {
+          void api.syncTelegramLanguage(language).catch(() => {})
+        }
       } catch (error) {
         console.error('Failed to load configs:', error)
       }

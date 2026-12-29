@@ -30,6 +30,49 @@ type telegramAPIResponse struct {
 	ErrorCode   int    `json:"error_code"`
 }
 
+// NormalizeLang normalizes a language code to "zh", "en", "ja", or "ko" (defaults to "en").
+func NormalizeLang(lang string) string {
+	l := strings.ToLower(strings.TrimSpace(lang))
+	switch {
+	case strings.HasPrefix(l, "zh"):
+		return "zh"
+	case strings.HasPrefix(l, "ja"):
+		return "ja"
+	case strings.HasPrefix(l, "ko"):
+		return "ko"
+	case strings.HasPrefix(l, "en"):
+		return "en"
+	default:
+		return ""
+	}
+}
+
+// FormatTestMessageHTML returns a localized HTML test message for Telegram verification.
+func FormatTestMessageHTML(lang, nowStr string) string {
+	switch NormalizeLang(lang) {
+	case "zh":
+		return fmt.Sprintf(
+			"🔔 <b>Bunny-Trade 电报通知连接成功</b>\n时间: <code>%s</code>\n已开启电报推送的实盘动作、风控保护与盯盘建议将实时推送至此处。",
+			EscapeHTML(nowStr),
+		)
+	case "ja":
+		return fmt.Sprintf(
+			"🔔 <b>Bunny-Trade Telegram通知の接続に成功しました</b>\n時刻: <code>%s</code>\n実取引の約定、リスク保護、および監視AIの提案がここにリアルタイム配信されます。",
+			EscapeHTML(nowStr),
+		)
+	case "ko":
+		return fmt.Sprintf(
+			"🔔 <b>Bunny-Trade 텔레그램 알림 연결 성공</b>\n시간: <code>%s</code>\n실거래 체결, 리스크 보호 및 관망 AI 제안이 이곳으로 실시간 전송됩니다.",
+			EscapeHTML(nowStr),
+		)
+	default:
+		return fmt.Sprintf(
+			"🔔 <b>Bunny-Trade Telegram Alerts Connected</b>\nTime: <code>%s</code>\nLive trade executions, risk-protection triggers, and Watch AI suggestions will be delivered here in real time.",
+			EscapeHTML(nowStr),
+		)
+	}
+}
+
 // EscapeHTML safely escapes dynamic text for Telegram HTML parse mode.
 func EscapeHTML(s string) string {
 	return html.EscapeString(s)

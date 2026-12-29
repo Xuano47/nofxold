@@ -165,6 +165,7 @@ func (s *Server) setupRoutes() {
 			// Telegram notification configuration
 			protected.GET("/telegram", s.handleGetTelegramConfig)
 			protected.PUT("/telegram", s.handleUpdateTelegramConfig)
+			protected.PUT("/telegram/language", s.handleUpdateTelegramLanguage)
 			protected.POST("/telegram/test", s.handleTestTelegramConfig)
 
 			// Strategy management
@@ -2261,6 +2262,7 @@ func (s *Server) handleGetTelegramConfig(c *gin.Context) {
 		"bot_token_masked": telegram.MaskToken(rawToken),
 		"chat_id":          cfg.ChatID,
 		"api_url":          cfg.APIURL,
+		"language":         cfg.Language,
 	})
 }
 
@@ -2272,6 +2274,7 @@ func (s *Server) handleUpdateTelegramConfig(c *gin.Context) {
 		BotToken   string `json:"bot_token"`
 		ChatID     string `json:"chat_id"`
 		APIURL     string `json:"api_url"`
+		Language   string `json:"language"`
 		ClearToken bool   `json:"clear_token"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -2290,15 +2293,20 @@ func (s *Server) handleUpdateTelegramConfig(c *gin.Context) {
 		return
 	}
 
-	if err := s.store.Telegram().Save(userID, req.Enabled, req.BotToken, req.ChatID, req.APIURL, req.ClearToken); err != nil {
+	normLang := telegram.NormalizeLang(req.Language)
+	if err := s.store.Telegram().Save(userID, req.Enabled, req.BotToken, req.ChatID, req.APIURL, normLang, req.ClearToken); err != nil {
 		SafeInternalError(c, "Save telegram config", err)
 		return
 	}
 
 	saved, _ := s.store.Telegram().Get(userID)
 	rawToken := ""
+	savedLang := normLang
 	if saved != nil {
 		rawToken = strings.TrimSpace(string(saved.BotToken))
+		if saved.Language != "" {
+			savedLang = saved.Language
+		}
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"enabled":          req.Enabled,
@@ -2306,7 +2314,29 @@ func (s *Server) handleUpdateTelegramConfig(c *gin.Context) {
 		"bot_token_masked": telegram.MaskToken(rawToken),
 		"chat_id":          strings.TrimSpace(req.ChatID),
 		"api_url":          strings.TrimSpace(req.APIURL),
+		"language":         savedLang,
 	})
+}
+
+// handleUpdateTelegramLanguage syncs the user's preferred notification language when switching UI language.
+func (s *Server) handleUpdateTelegramLanguage(c *gin.Context) {
+	userID := c.GetString("user_id")
+	var req struct {
+		Language string `json:"language"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		SafeBadRequest(c, "Invalid request parameters")
+		return
+	}
+	normLang := telegram.NormalizeLang(req.Language)
+	if normLang == "" {
+		normLang = "en"
+	}
+	if err := s.store.Telegram().UpdateLanguage(userID, normLang); err != nil {
+		SafeInternalError(c, "Update telegram language", err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"language": normLang})
 }
 
 // handleTestTelegramConfig sends a real test message using provided or saved Telegram credentials.
@@ -2316,6 +2346,7 @@ func (s *Server) handleTestTelegramConfig(c *gin.Context) {
 		BotToken string `json:"bot_token"`
 		ChatID   string `json:"chat_id"`
 		APIURL   string `json:"api_url"`
+		Language string `json:"language"`
 	}
 	_ = c.ShouldBindJSON(&req)
 
@@ -2337,16 +2368,20 @@ func (s *Server) handleTestTelegramConfig(c *gin.Context) {
 	if apiURL == "" && existing != nil {
 		apiURL = strings.TrimSpace(existing.APIURL)
 	}
+	lang := telegram.NormalizeLang(req.Language)
+	if lang == "" && existing != nil {
+		lang = telegram.NormalizeLang(existing.Language)
+	}
+	if lang == "" {
+		lang = "en"
+	}
 
 	if token == "" || chatID == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Bot Token and Chat ID are required to send a test message"})
 		return
 	}
 
-	testMsg := fmt.Sprintf(
-		"🔔 <b>Bunny-Trade 电报通知连接成功</b>\n时间: <code>%s</code>\n开启了电报推送的实盘动作、风控保护与盯盘建议将实时推送至此处。",
-		time.Now().Format("2006-01-02 15:04:05"),
-	)
+	testMsg := telegram.FormatTestMessageHTML(lang, time.Now().Format("2006-01-02 15:04:05"))
 	if err := telegram.SendHTML(token, chatID, apiURL, testMsg); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return

@@ -203,6 +203,7 @@ export interface TelegramConfig {
   bot_token_masked?: string
   chat_id: string
   api_url?: string
+  language?: string
 }
 
 export interface UpdateTelegramConfigRequest {
@@ -210,6 +211,7 @@ export interface UpdateTelegramConfigRequest {
   bot_token?: string
   chat_id: string
   api_url?: string
+  language?: string
   clear_token?: boolean
 }
 
