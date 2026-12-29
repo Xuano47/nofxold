@@ -119,6 +119,14 @@ function ActionCard({
   isAdvisory?: boolean
 }) {
   const config = ACTION_CONFIG[action.action] || ACTION_CONFIG.wait
+  const badgeLabel =
+    action.action === 'update_stop_loss'
+      ? action.stop_loss && action.take_profit
+        ? 'SL / TP'
+        : !action.stop_loss && action.take_profit
+          ? 'UPDATE TP'
+          : config.label
+      : config.label
   const isLong = action.action.includes('long')
   const isOpen = action.action.includes('open') || action.action.includes('add')
   const showReduceOrTrailDetails =
@@ -151,7 +159,7 @@ function ActionCard({
             {action.symbol.replace('USDT', '')}
           </span>
           <span className={`px-2 py-0.5 rounded text-xs font-mono font-semibold uppercase border ${config.tagClass}`}>
-            {config.label}
+            {badgeLabel}
           </span>
           {action.confidence !== undefined && action.confidence > 0 && (
             <span className="text-[13px] font-mono tabular-nums text-[#6B7280]">

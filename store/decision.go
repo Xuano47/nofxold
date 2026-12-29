@@ -95,6 +95,7 @@ type DecisionAction struct {
 	Timestamp  time.Time `json:"timestamp"`
 	Success    bool      `json:"success"`
 	Error      string    `json:"error"`
+	NoOp       bool      `json:"-"` // True when live protection update resulted in zero exchange order changes
 }
 
 // Statistics statistics information

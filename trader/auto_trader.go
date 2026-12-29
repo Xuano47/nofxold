@@ -959,7 +959,7 @@ func (at *AutoTrader) runCycle() error {
 			StopLoss:   d.StopLoss,
 			TakeProfit: d.TakeProfit,
 			Confidence: d.Confidence,
-			Reasoning:  d.Reasoning,
+			Reasoning:  resolveActionReasoning(d),
 			Timestamp:  time.Now().UTC(),
 			Success:    false,
 		}
@@ -1465,6 +1465,26 @@ func (at *AutoTrader) recordAdvisoryDecision(decision *kernel.Decision, actionRe
 	return nil
 }
 
+// resolveActionReasoning falls back to Thesis / StatusNote for actionable
+// decisions because the system prompt instructs models to populate `thesis` on
+// entries and `status_note` on protection/scaling updates rather than `reasoning`.
+// `hold` and `wait` intentionally keep `Reasoning` as-is so routine hold pills
+// remain compact on the dashboard.
+func resolveActionReasoning(d kernel.Decision) string {
+	if r := strings.TrimSpace(d.Reasoning); r != "" {
+		return r
+	}
+	switch strings.ToLower(strings.TrimSpace(d.Action)) {
+	case "hold", "wait":
+		return ""
+	default:
+		if t := strings.TrimSpace(d.Thesis); t != "" {
+			return t
+		}
+		return strings.TrimSpace(d.StatusNote)
+	}
+}
+
 // ExecuteDecision executes a trading decision supplied by an external source
 // This is a public method that can be called by other modules
 func (at *AutoTrader) ExecuteDecision(d *kernel.Decision) error {
@@ -1478,7 +1498,7 @@ func (at *AutoTrader) ExecuteDecision(d *kernel.Decision) error {
 		StopLoss:   d.StopLoss,
 		TakeProfit: d.TakeProfit,
 		Confidence: d.Confidence,
-		Reasoning:  d.Reasoning,
+		Reasoning:  resolveActionReasoning(*d),
 	}
 
 	// Execute the decision
@@ -1946,6 +1966,13 @@ func (at *AutoTrader) executeUpdateStopLossWithRecord(decision *kernel.Decision,
 		return fmt.Errorf("cannot read current protection orders, no changes made: %w", err)
 	}
 	oldSL, oldTP := findProtectionPrices(orders, side)
+	if actionRecord != nil {
+		actionRecord.StopLoss = 0
+		actionRecord.TakeProfit = 0
+	}
+	slUpdated := false
+	tpUpdated := false
+	trailingUpdated := false
 
 	// ---- stop loss (position-critical) ----
 	if decision.StopLoss > 0 {
@@ -1966,7 +1993,10 @@ func (at *AutoTrader) executeUpdateStopLossWithRecord(decision *kernel.Decision,
 			if err := at.setStopLossWithRetry(decision.Symbol, positionSide, quantity, newSL); err != nil {
 				return err
 			}
-			actionRecord.StopLoss = newSL
+			if actionRecord != nil {
+				actionRecord.StopLoss = newSL
+			}
+			slUpdated = true
 		case stopLossUpdateUnchanged:
 			logger.Infof("  ℹ Stop loss already at %.4f, nothing to do", newSL)
 		case stopLossUpdateSkipLooser:
@@ -1978,7 +2008,10 @@ func (at *AutoTrader) executeUpdateStopLossWithRecord(decision *kernel.Decision,
 			if err := at.swapStopLoss(decision.Symbol, positionSide, side, quantity, oldSL, newSL); err != nil {
 				return err
 			}
-			actionRecord.StopLoss = newSL
+			if actionRecord != nil {
+				actionRecord.StopLoss = newSL
+			}
+			slUpdated = true
 		}
 	}
 
@@ -1994,7 +2027,10 @@ func (at *AutoTrader) executeUpdateStopLossWithRecord(decision *kernel.Decision,
 			if err := at.swapTakeProfit(decision.Symbol, positionSide, side, quantity, oldTP, newTP); err != nil {
 				logger.Errorf("  ⚠ Take profit update failed (stop loss is unaffected): %v", err)
 			} else {
-				actionRecord.TakeProfit = newTP
+				if actionRecord != nil {
+					actionRecord.TakeProfit = newTP
+				}
+				tpUpdated = true
 			}
 		}
 	}
@@ -2006,7 +2042,13 @@ func (at *AutoTrader) executeUpdateStopLossWithRecord(decision *kernel.Decision,
 			if decision.StopLoss <= 0 && decision.TakeProfit <= 0 {
 				return err
 			}
+		} else {
+			trailingUpdated = true
 		}
+	}
+
+	if actionRecord != nil && !slUpdated && !tpUpdated && !trailingUpdated {
+		actionRecord.NoOp = true
 	}
 
 	// Update the rolling status note so the next prompt reflects this cycle's observation.

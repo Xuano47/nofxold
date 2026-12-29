@@ -785,10 +785,10 @@ export function TraderConfigModal({
                   <div className="mt-3 p-3 bg-white border border-[#E5E9EC] rounded-md">
                     <label className="text-xs font-medium text-slate-700 block mb-2">
                       {pickLang(language, {
-                        zh: '防复读冷却（同币种 + 同方向 1 小时内只弹第一次）',
-                        en: 'Anti-Repeat Cooldown (once per hour for same symbol + action)',
-                        ja: '重複通知クールダウン（同一銘柄・同方向は1時間に1回のみ通知）',
-                        ko: '중복 알림 쿨다운 (동일 종목 + 동일 방향 1시간 내 첫 1회만 알림)',
+                        zh: '开仓/加仓防复读冷却（同币种同方向 1 小时仅推首次；平仓/减仓/止损止盈不拦截）',
+                        en: 'Entry/Add Cooldown (once/1h for same symbol + side; Close/Reduce/SL/TP always push)',
+                        ja: '新規/追撃クールダウン（同一銘柄・同方向は1時間に1回；決済・減倉・損切/利確更新は毎回通知）',
+                        ko: '진입/불타기 중복 쿨다운 (동일 종목·방향 1시간 1회; 청산/감축/손절·익절 조정은 항상 알림)',
                       })}
                     </label>
                     <div className="flex gap-2">

@@ -31,6 +31,7 @@ type tgLabels struct {
 	stopLoss        string
 	newStopLoss     string
 	takeProfit      string
+	newTakeProfit   string
 	riskReward      string
 	reason          string
 	errLabel        string
@@ -54,6 +55,7 @@ func getTelegramLabels(lang string) tgLabels {
 			stopLoss:        "止损",
 			newStopLoss:     "新止损",
 			takeProfit:      "止盈",
+			newTakeProfit:   "新止盈",
 			riskReward:      "盈亏比",
 			reason:          "理由",
 			errLabel:        "错误",
@@ -74,6 +76,7 @@ func getTelegramLabels(lang string) tgLabels {
 			stopLoss:        "損切",
 			newStopLoss:     "新損切",
 			takeProfit:      "利確",
+			newTakeProfit:   "新利確",
 			riskReward:      "R:R",
 			reason:          "理由",
 			errLabel:        "エラー",
@@ -94,6 +97,7 @@ func getTelegramLabels(lang string) tgLabels {
 			stopLoss:        "손절",
 			newStopLoss:     "새 손절",
 			takeProfit:      "익절",
+			newTakeProfit:   "새 익절",
 			riskReward:      "손익비",
 			reason:          "사유",
 			errLabel:        "오류",
@@ -114,6 +118,7 @@ func getTelegramLabels(lang string) tgLabels {
 			stopLoss:        "SL",
 			newStopLoss:     "New SL",
 			takeProfit:      "TP",
+			newTakeProfit:   "New TP",
 			riskReward:      "R:R",
 			reason:          "Reason",
 			errLabel:        "Error",
@@ -213,6 +218,47 @@ func formatActionLabelLang(action, lang string) string {
 	return strings.ToUpper(action)
 }
 
+func formatUpdateProtectionLabelLang(hasSL, hasTP bool, lang string) string {
+	switch telegram.NormalizeLang(lang) {
+	case "zh":
+		switch {
+		case hasSL && hasTP:
+			return "调整止损/止盈 (UPDATE SL/TP)"
+		case !hasSL && hasTP:
+			return "调整止盈 (UPDATE TP)"
+		default:
+			return "移动止损 (TRAIL SL)"
+		}
+	case "ja":
+		switch {
+		case hasSL && hasTP:
+			return "損切・利確更新 (UPDATE SL/TP)"
+		case !hasSL && hasTP:
+			return "利確更新 (UPDATE TP)"
+		default:
+			return "損切更新 (TRAIL SL)"
+		}
+	case "ko":
+		switch {
+		case hasSL && hasTP:
+			return "손절·익절 조정 (UPDATE SL/TP)"
+		case !hasSL && hasTP:
+			return "익절가 조정 (UPDATE TP)"
+		default:
+			return "손절가 조정 (TRAIL SL)"
+		}
+	default:
+		switch {
+		case hasSL && hasTP:
+			return "UPDATE SL/TP"
+		case !hasSL && hasTP:
+			return "UPDATE TP"
+		default:
+			return "TRAIL SL"
+		}
+	}
+}
+
 func isActionableNotifyAction(action string) bool {
 	switch strings.ToLower(strings.TrimSpace(action)) {
 	case "open_long", "open_short", "add_long", "add_short",
@@ -249,8 +295,21 @@ func (at *AutoTrader) resolveTelegramLanguage() string {
 	return "en"
 }
 
+// isAdvisoryEntryOrAddAction returns true ONLY for new-entry and scale-in
+// advisories (`open_*` / `add_*`). All position-management and exit advisories
+// (`update_stop_loss`, `reduce_*`, `close_*`) bypass the 1-hour cooldown and
+// push every cycle until the user acts on their exchange position.
+func isAdvisoryEntryOrAddAction(action string) bool {
+	switch strings.ToLower(strings.TrimSpace(action)) {
+	case "open_long", "open_short", "add_long", "add_short":
+		return true
+	default:
+		return false
+	}
+}
+
 func (at *AutoTrader) shouldSkipAdvisoryTelegram(symbol, action string, now time.Time) bool {
-	if at == nil || !at.isAdvisory || !at.config.NotifyDedup1h {
+	if at == nil || !at.isAdvisory || !at.config.NotifyDedup1h || !isAdvisoryEntryOrAddAction(action) {
 		return false
 	}
 	key := advisoryTelegramDedupKey(symbol, action)
@@ -380,10 +439,14 @@ func formatDecisionActionTelegramHTML(traderName string, isAdvisory bool, cycle 
 	}
 	b.WriteString("\n")
 
+	actionLabel := formatActionLabelLang(actLower, lang)
+	if actLower == "update_stop_loss" {
+		actionLabel = formatUpdateProtectionLabelLang(act.StopLoss > 0, act.TakeProfit > 0, lang)
+	}
 	b.WriteString(fmt.Sprintf("%s: <code>%s</code> · <b>%s</b>",
 		telegram.EscapeHTML(L.symbol),
 		telegram.EscapeHTML(act.Symbol),
-		telegram.EscapeHTML(formatActionLabelLang(actLower, lang)),
+		telegram.EscapeHTML(actionLabel),
 	))
 	if isOpenOrAdd && act.Leverage > 0 {
 		b.WriteString(fmt.Sprintf(" · <code>%dx</code>", act.Leverage))
@@ -447,7 +510,11 @@ func formatDecisionActionTelegramHTML(traderName string, isAdvisory bool, cycle 
 			details = append(details, fmt.Sprintf("%s: <code>%s</code>", telegram.EscapeHTML(L.newStopLoss), formatTelegramPrice(act.StopLoss)))
 		}
 		if act.TakeProfit > 0 {
-			details = append(details, fmt.Sprintf("%s: <code>%s</code>", telegram.EscapeHTML(L.takeProfit), formatTelegramPrice(act.TakeProfit)))
+			tpLabel := L.takeProfit
+			if actLower == "update_stop_loss" {
+				tpLabel = L.newTakeProfit
+			}
+			details = append(details, fmt.Sprintf("%s: <code>%s</code>", telegram.EscapeHTML(tpLabel), formatTelegramPrice(act.TakeProfit)))
 		}
 		if len(details) > 0 {
 			b.WriteString(strings.Join(details, " | ") + "\n")
@@ -470,8 +537,8 @@ func (at *AutoTrader) notifyDecisionActionOnTelegram(act store.DecisionAction, c
 	L := getTelegramLabels(lang)
 
 	if act.Success {
-		if !isActionableNotifyAction(act.Action) {
-			return // wait and hold are always silent
+		if !isActionableNotifyAction(act.Action) || act.NoOp {
+			return // wait, hold, and no-op live protection checks are always silent
 		}
 		if at.shouldSkipAdvisoryTelegram(act.Symbol, act.Action, now) {
 			logger.Infof("  🔕 [%s] Telegram advisory push skipped (1h anti-repeat cooldown): %s %s", at.name, act.Symbol, act.Action)

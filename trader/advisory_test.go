@@ -219,11 +219,128 @@ func TestTelegramNotification_SilenceAndOptionalDedup(t *testing.T) {
 		t.Fatalf("expected open_long after 61m to push again, got %d", len(sent))
 	}
 
-	// 3. Optional NotifyDedup1h=false pushes every cycle even within 5 minutes
-	at.config.NotifyDedup1h = false
-	at.notifyDecisionActionOnTelegram(openAct, 6, base.Add(65*time.Minute))
+	// 2b. SL/TP adjustments (update_stop_loss) must NEVER be blocked by 1h cooldown,
+	// even if repeated 15 minutes later at the exact same price while user hasn't edited orders yet.
+	trailSLAct := store.DecisionAction{
+		Symbol:    "ZECUSDT",
+		Action:    "update_stop_loss",
+		Price:     860,
+		StopLoss:  843,
+		Reasoning: "脱离成本区，止损上移锁利",
+		Success:   true,
+	}
+	at.notifyDecisionActionOnTelegram(trailSLAct, 6, base.Add(70*time.Minute))
 	if len(sent) != 4 {
+		t.Fatalf("expected initial ZEC update_stop_loss to push, got %d", len(sent))
+	}
+	// Repeat exact same ZEC SL 15 minutes later -> still pushes!
+	at.notifyDecisionActionOnTelegram(trailSLAct, 7, base.Add(85*time.Minute))
+	if len(sent) != 5 {
+		t.Fatalf("expected repeat ZEC update_stop_loss 15m later to bypass 1h cooldown, got %d", len(sent))
+	}
+	// TP-only adjustment 5 minutes later -> also pushes with UPDATE TP label!
+	updateTPAct := store.DecisionAction{
+		Symbol:     "ZECUSDT",
+		Action:     "update_stop_loss",
+		Price:      865,
+		TakeProfit: 920,
+		Reasoning:  "动能延续，上移止盈目标",
+		Success:    true,
+	}
+	at.notifyDecisionActionOnTelegram(updateTPAct, 8, base.Add(90*time.Minute))
+	if len(sent) != 6 {
+		t.Fatalf("expected TP-only update_stop_loss 5m later to push, got %d", len(sent))
+	}
+	if !strings.Contains(sent[len(sent)-1], "UPDATE TP") {
+		t.Errorf("expected TP-only update_stop_loss to carry UPDATE TP label, got:\n%s", sent[len(sent)-1])
+	}
+
+	// 2c. Reduce and Close advisories must ALSO bypass 1h cooldown and push every cycle
+	reduceAct := store.DecisionAction{
+		Symbol:    "ZECUSDT",
+		Action:    "reduce_long",
+		Price:     870,
+		Quantity:  0.5,
+		Reasoning: "触及第一阻力位减半锁利",
+		Success:   true,
+	}
+	at.notifyDecisionActionOnTelegram(reduceAct, 9, base.Add(95*time.Minute))
+	at.notifyDecisionActionOnTelegram(reduceAct, 10, base.Add(110*time.Minute))
+	if len(sent) != 8 {
+		t.Fatalf("expected repeated reduce_long within 15m to bypass 1h cooldown, got %d", len(sent))
+	}
+
+	closeAct := store.DecisionAction{
+		Symbol:    "ZECUSDT",
+		Action:    "close_long",
+		Price:     855,
+		Reasoning: "跌破15m结构离场",
+		Success:   true,
+	}
+	at.notifyDecisionActionOnTelegram(closeAct, 11, base.Add(115*time.Minute))
+	at.notifyDecisionActionOnTelegram(closeAct, 12, base.Add(125*time.Minute))
+	if len(sent) != 10 {
+		t.Fatalf("expected repeated close_long within 10m to bypass 1h cooldown, got %d", len(sent))
+	}
+
+	// Meanwhile add_long IS still subject to 1h cooldown when NotifyDedup1h=true
+	addAct := store.DecisionAction{
+		Symbol:    "ETHUSDT",
+		Action:    "add_long",
+		Price:     1620,
+		Quantity:  0.1,
+		StopLoss:  1590,
+		Reasoning: "突破加仓",
+		Success:   true,
+	}
+	at.notifyDecisionActionOnTelegram(addAct, 13, base.Add(130*time.Minute))
+	at.notifyDecisionActionOnTelegram(addAct, 14, base.Add(140*time.Minute))
+	if len(sent) != 11 {
+		t.Fatalf("expected repeat add_long within 10m to be throttled by 1h cooldown, got %d", len(sent))
+	}
+
+	// 3. Optional NotifyDedup1h=false pushes open_long/add_long every cycle even within 5 minutes
+	at.config.NotifyDedup1h = false
+	at.notifyDecisionActionOnTelegram(openAct, 15, base.Add(65*time.Minute))
+	if len(sent) != 12 {
 		t.Fatalf("expected open_long to push immediately when NotifyDedup1h=false, got %d", len(sent))
+	}
+
+	// 4. Live Trading AI (isAdvisory=false) NEVER applies 1h cooldown on any real action
+	var liveSent []string
+	liveAT := &AutoTrader{
+		id:         "live-tg",
+		name:       "实盘交易员",
+		isAdvisory: false,
+		config: AutoTraderConfig{
+			IsAdvisory:     false,
+			NotifyTelegram: true,
+			NotifyDedup1h:  true, // even if true in struct, live trader never throttles real executions
+		},
+		telegramSendHook: func(htmlText string) error {
+			liveSent = append(liveSent, htmlText)
+			return nil
+		},
+	}
+	liveAT.notifyDecisionActionOnTelegram(openAct, 1, base)
+	liveAT.notifyDecisionActionOnTelegram(openAct, 2, base.Add(10*time.Minute))
+	liveAT.notifyDecisionActionOnTelegram(trailSLAct, 3, base.Add(15*time.Minute))
+	liveAT.notifyDecisionActionOnTelegram(reduceAct, 4, base.Add(20*time.Minute))
+	liveAT.notifyDecisionActionOnTelegram(closeAct, 5, base.Add(25*time.Minute))
+	if len(liveSent) != 5 {
+		t.Fatalf("expected live Trading AI to push every real execution without cooldown, got %d", len(liveSent))
+	}
+}
+
+func TestResolveActionReasoning_FallbackToThesisAndStatusNote(t *testing.T) {
+	if got := resolveActionReasoning(kernel.Decision{Action: "open_long", Thesis: "1h回踩EMA20企稳"}); got != "1h回踩EMA20企稳" {
+		t.Errorf("open_long expected thesis fallback, got %q", got)
+	}
+	if got := resolveActionReasoning(kernel.Decision{Action: "update_stop_loss", StatusNote: "止损上移至843保本上方"}); got != "止损上移至843保本上方" {
+		t.Errorf("update_stop_loss expected status_note fallback, got %q", got)
+	}
+	if got := resolveActionReasoning(kernel.Decision{Action: "hold", StatusNote: "继续持有观察"}); got != "" {
+		t.Errorf("hold should keep empty reasoning so dashboard pill stays compact, got %q", got)
 	}
 }
 
