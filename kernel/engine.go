@@ -342,7 +342,7 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 	config := engine.GetConfig()
 	ctx.MarketDataMap = make(map[string]*market.Data)
 
-	timeframes := config.Indicators.Klines.SelectedTimeframes
+	timeframes := append([]string(nil), config.Indicators.Klines.SelectedTimeframes...)
 	primaryTimeframe := config.Indicators.Klines.PrimaryTimeframe
 	klineCount := config.Indicators.Klines.PrimaryCount
 
@@ -358,21 +358,21 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 		}
 	}
 	if config.Indicators.EnableOrderFlow {
-		has1h := false
-		has15m := false
-		for _, tf := range timeframes {
-			if tf == "1h" {
-				has1h = true
-			}
-			if tf == "15m" {
-				has15m = true
-			}
+		requiredTFs := []string{"1h", "15m"}
+		if config.Indicators.IsShortOrderFlow() {
+			requiredTFs = []string{"1h", "15m", "5m"}
 		}
-		if !has1h {
-			timeframes = append(timeframes, "1h")
-		}
-		if !has15m {
-			timeframes = append(timeframes, "15m")
+		for _, reqTF := range requiredTFs {
+			found := false
+			for _, tf := range timeframes {
+				if tf == reqTF {
+					found = true
+					break
+				}
+			}
+			if !found {
+				timeframes = append(timeframes, reqTF)
+			}
 		}
 	}
 	if primaryTimeframe == "" {
@@ -672,6 +672,9 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 	}
 	if f.KlineStyle == "" && e.config != nil {
 		f.KlineStyle = e.config.Indicators.Klines.GetStyle()
+	}
+	if f.OrderFlowMode == "" && e.config != nil {
+		f.OrderFlowMode = e.config.Indicators.GetOrderFlowMode()
 	}
 	schemaPrompt := GetSchemaPrompt(lang, f)
 	sb.WriteString("<Key_Data_Conventions>\n")
@@ -1272,8 +1275,10 @@ func (e *StrategyEngine) formatMarketData(data *market.Data) string {
 		}
 
 		if indicators.EnableOrderFlow && data.OrderFlow != nil {
-			sb.WriteString(market.FormatOrderFlowPrompt(data.OrderFlow))
-			sb.WriteString("\n\n")
+			if ofBlock := market.FormatOrderFlowPromptWithMode(data.OrderFlow, indicators.GetOrderFlowMode()); ofBlock != "" {
+				sb.WriteString(ofBlock)
+				sb.WriteString("\n\n")
+			}
 		}
 		if indicators.EnableOrderFlow && data.SpotPerp != nil {
 			if spBlock := market.FormatSpotPerpPrompt(data.SpotPerp); spBlock != "" {

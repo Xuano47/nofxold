@@ -344,6 +344,46 @@ func TestResolveActionReasoning_FallbackToThesisAndStatusNote(t *testing.T) {
 	}
 }
 
+func TestKlineCloseAlignment_ZeroDriftAndStartupSnap(t *testing.T) {
+	// 1. Mid-interval start (18:52:10, 15m): run immediately (wait=0), then snap to 19:00:03
+	tMid := time.Date(2026, 12, 30, 10, 52, 10, 0, time.UTC)
+	if w := initialKlineAlignWait(tMid, 15*time.Minute); w != 0 {
+		t.Errorf("expected immediate start at 10:52:10, got wait=%v", w)
+	}
+	tMidDone := time.Date(2026, 12, 30, 10, 52, 38, 0, time.UTC)
+	wNext := alignedKlineWaitFrom(tMidDone, 15*time.Minute, minPostCycleBoundaryWait)
+	if fireAt := tMidDone.Add(wNext); fireAt != time.Date(2026, 12, 30, 11, 0, 3, 0, time.UTC) {
+		t.Errorf("expected next fire at 11:00:03 UTC, got %s", fireAt.Format("15:04:05"))
+	}
+
+	// 2. Near-boundary start (10:59:42, 15m -> 21s before 11:00:03): wait 21s to fire cleanly on bar close
+	tNear := time.Date(2026, 12, 30, 10, 59, 42, 0, time.UTC)
+	if w := initialKlineAlignWait(tNear, 15*time.Minute); w != 21*time.Second {
+		t.Errorf("expected 21s startup snap at 10:59:42, got %v", w)
+	}
+
+	// 3. Zero drift across slow AI calls: started at 11:00:03, AI took 44s -> finished at 11:00:47 -> next is still 11:15:03!
+	tAfterSlowAI := time.Date(2026, 12, 30, 11, 0, 47, 0, time.UTC)
+	wZeroDrift := alignedKlineWaitFrom(tAfterSlowAI, 15*time.Minute, minPostCycleBoundaryWait)
+	if fireAt := tAfterSlowAI.Add(wZeroDrift); fireAt != time.Date(2026, 12, 30, 11, 15, 3, 0, time.UTC) {
+		t.Errorf("expected zero-drift fire at 11:15:03 UTC, got %s", fireAt.Format("15:04:05"))
+	}
+
+	// 4. 5m scalping cadence: finished at 11:05:29 -> next is 11:10:03
+	t5mDone := time.Date(2026, 12, 30, 11, 5, 29, 0, time.UTC)
+	w5m := alignedKlineWaitFrom(t5mDone, 5*time.Minute, minPostCycleBoundaryWait)
+	if fireAt := t5mDone.Add(w5m); fireAt != time.Date(2026, 12, 30, 11, 10, 3, 0, time.UTC) {
+		t.Errorf("expected 5m aligned fire at 11:10:03 UTC, got %s", fireAt.Format("15:04:05"))
+	}
+
+	// 5. Boundary double-fire guard: if a cycle finished at 11:00:01 (2s before 11:00:03), skip to 11:15:03 instead of re-firing in 2s
+	tJustBeforeOffset := time.Date(2026, 12, 30, 11, 0, 1, 0, time.UTC)
+	wGuard := alignedKlineWaitFrom(tJustBeforeOffset, 15*time.Minute, minPostCycleBoundaryWait)
+	if fireAt := tJustBeforeOffset.Add(wGuard); fireAt != time.Date(2026, 12, 30, 11, 15, 3, 0, time.UTC) {
+		t.Errorf("expected boundary double-fire guard to advance to 11:15:03 UTC, got %s", fireAt.Format("15:04:05"))
+	}
+}
+
 func TestTelegramNotification_MultilingualFormatting(t *testing.T) {
 	act := store.DecisionAction{
 		Symbol:     "ZECUSDT",

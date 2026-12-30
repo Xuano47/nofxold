@@ -582,14 +582,32 @@ func (at *AutoTrader) Run() error {
 	at.syncGen = syncctl.CurrentGen(at.id)
 	at.isRunningMutex.Unlock()
 
-	// 首轮立即执行
+	// 若启动时刻距离下一个整点 K 线收盘（+3s 落盘缓冲）不足 30s，则等待对齐后再跑首轮，避免紧挨着连跑两次；否则首轮立即执行
+	if initWait := initialKlineAlignWait(time.Now(), at.nextScanInterval(false)); initWait > 0 {
+		targetUTC := time.Now().UTC().Add(initWait).Format("15:04:05")
+		logger.Infof("⏳ [%s] Aligning initial cycle to K-line close at %s UTC (in %v)", at.name, targetUTC, initWait.Round(time.Second))
+		initTimer := time.NewTimer(initWait)
+		select {
+		case <-initTimer.C:
+		case <-stopCh:
+			initTimer.Stop()
+			logger.Infof("[%s] ⏹ Stop signal received before initial aligned cycle, exiting", at.name)
+			return nil
+		}
+	}
+
+	// 执行首轮
 	cycleErr := at.runCycle()
 	if cycleErr != nil {
 		logger.Infof("❌ Execution failed: %v", cycleErr)
 	}
 
-	// 动态间隔：有持仓用 ScanInterval（盯盘/移止损），空仓用 IdleScanInterval（省 AI 调用）
-	timer := time.NewTimer(at.nextScanInterval(cycleErr != nil))
+	// 动态间隔 + 自然时钟整点 K 线收盘对齐（+3s 落盘缓冲，消除 AI 思考耗时累积漂移）
+	now := time.Now()
+	firstWait := at.nextAlignedScanWait(now, cycleErr != nil)
+	logger.Infof("⏱ Next AI cycle aligned to %s UTC (in %v, cadence=%v, open_positions=%v)",
+		now.UTC().Add(firstWait).Format("15:04:05"), firstWait.Round(time.Second), at.nextScanInterval(cycleErr != nil), at.lastCycleHasPosition)
+	timer := time.NewTimer(firstWait)
 	defer timer.Stop()
 
 	for {
@@ -607,9 +625,11 @@ func (at *AutoTrader) Run() error {
 			if cycleErr != nil {
 				logger.Infof("❌ Execution failed: %v", cycleErr)
 			}
-			interval := at.nextScanInterval(cycleErr != nil)
-			logger.Infof("⏱ Next AI cycle in %v (open_positions=%v)", interval, at.lastCycleHasPosition)
-			timer.Reset(interval)
+			now = time.Now()
+			wait := at.nextAlignedScanWait(now, cycleErr != nil)
+			logger.Infof("⏱ Next AI cycle aligned to %s UTC (in %v, cadence=%v, open_positions=%v)",
+				now.UTC().Add(wait).Format("15:04:05"), wait.Round(time.Second), at.nextScanInterval(cycleErr != nil), at.lastCycleHasPosition)
+			timer.Reset(wait)
 		case <-stopCh:
 			logger.Infof("[%s] ⏹ Stop signal received, exiting automatic trading main loop", at.name)
 			return nil
@@ -619,7 +639,67 @@ func (at *AutoTrader) Run() error {
 	return nil
 }
 
-// nextScanInterval 返回下一轮 cycle 前的等待时间。
+const (
+	// klineCloseAlignOffset adds a 3-second buffer after each wall-clock K-line
+	// boundary (e.g. :00:03, :05:03, :15:03) so exchange candles and taker
+	// volumes have cleanly settled before market data is pulled.
+	klineCloseAlignOffset    = 3 * time.Second
+	startupSnapThreshold     = 30 * time.Second
+	minPostCycleBoundaryWait = 15 * time.Second
+)
+
+// initialKlineAlignWait returns a short delay (<= 30s) only when `now` is right
+// before an upcoming aligned K-line close (+3s). Otherwise returns 0 so clicking
+// Start gives immediate feedback and snaps to the clock starting on cycle #2.
+func initialKlineAlignWait(now time.Time, interval time.Duration) time.Duration {
+	if interval < time.Minute || (24*time.Hour)%interval != 0 {
+		return 0
+	}
+	wait := alignedKlineWaitFrom(now, interval, 0)
+	if wait > 0 && wait <= startupSnapThreshold {
+		return wait
+	}
+	return 0
+}
+
+// alignedKlineWaitFrom computes the duration from `now` until the next UTC
+// multiple of `interval` plus klineCloseAlignOffset (+3s), advancing to the
+// following boundary if the nearest one is already past or closer than `minWait`.
+func alignedKlineWaitFrom(now time.Time, interval, minWait time.Duration) time.Duration {
+	if interval < time.Minute {
+		if interval <= 0 {
+			return 3 * time.Minute
+		}
+		return interval
+	}
+	nowUTC := now.UTC()
+	if (24*time.Hour)%interval != 0 {
+		// Non-divisor custom interval (e.g. 7m): advance by interval and snap to :03s of that minute.
+		target := nowUTC.Add(interval).Truncate(time.Minute).Add(klineCloseAlignOffset)
+		for target.Sub(nowUTC) <= 0 || target.Sub(nowUTC) < minWait {
+			target = target.Add(time.Minute)
+		}
+		return target.Sub(nowUTC)
+	}
+
+	intervalMs := interval.Milliseconds()
+	nowMs := nowUTC.UnixMilli()
+	boundaryMs := (nowMs / intervalMs) * intervalMs
+	target := time.UnixMilli(boundaryMs).UTC().Add(klineCloseAlignOffset)
+	for target.Sub(nowUTC) <= 0 || target.Sub(nowUTC) < minWait {
+		boundaryMs += intervalMs
+		target = time.UnixMilli(boundaryMs).UTC().Add(klineCloseAlignOffset)
+	}
+	return target.Sub(nowUTC)
+}
+
+// nextAlignedScanWait returns the wall-clock-aligned wait duration until the next scan.
+func (at *AutoTrader) nextAlignedScanWait(now time.Time, cycleFailed bool) time.Duration {
+	interval := at.nextScanInterval(cycleFailed)
+	return alignedKlineWaitFrom(now, interval, minPostCycleBoundaryWait)
+}
+
+// nextScanInterval 返回当前生效的扫描周期配置（有持仓/报错用 ScanInterval，空仓用 IdleScanInterval）。
 // 出错时保守使用持仓间隔（更快恢复风控响应）；IdleScanInterval<=0 时回退到 ScanInterval。
 func (at *AutoTrader) nextScanInterval(cycleFailed bool) time.Duration {
 	active := at.config.ScanInterval

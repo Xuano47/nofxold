@@ -188,22 +188,38 @@ type FundingStats struct {
 // OrderFlowData order flow statistics derived from K-line taker volumes.
 // Delta values are in USDT (not base asset units) to maintain scale consistency across coins.
 type OrderFlowData struct {
-	Latest1hDeltaUSDT    float64   `json:"latest_1h_delta_usdt"`      // Net taker volume in latest closed 1h bar (USDT)
-	Latest1hDeltaRatio   float64   `json:"latest_1h_delta_ratio"`     // Net delta as % of closed 1h quote volume (e.g. +28.5)
-	Forming1hDeltaUSDT   float64   `json:"forming_1h_delta_usdt"`     // Net taker volume in current forming 1h bar (USDT)
-	Forming1hElapsedPct  int       `json:"forming_1h_elapsed_pct"`    // Elapsed % of current 1h bar (0-100)
-	HasForming1h         bool      `json:"has_forming_1h"`            // True when an unclosed 1h bar exists
-	Latest15mDeltaUSDT   float64   `json:"latest_15m_delta_usdt"`     // Net taker volume in latest closed 15m bar (USDT)
-	Trend15mDeltaUSDT    []float64 `json:"trend_15m_delta_usdt"`      // Net taker volume of last 3 closed 15m bars (oldest → latest)
-	Forming15mDeltaUSDT  float64   `json:"forming_15m_delta_usdt"`    // Net taker volume in current forming 15m bar (USDT)
-	Forming15mElapsedPct int       `json:"forming_15m_elapsed_pct"`   // Elapsed % of current 15m bar (0-100)
-	HasForming15m        bool      `json:"has_forming_15m"`           // True when an unclosed 15m bar exists
-	Delta4hUSDT          float64   `json:"delta_4h_usdt,omitempty"`   // Cumulative net taker delta over last 4 closed 1h bars
-	Delta4hRatio         float64   `json:"delta_4h_ratio,omitempty"`  // Cumulative 4h net delta as % of 4h quote volume
-	Has4hDelta           bool      `json:"has_4h_delta,omitempty"`    // True when >= 4 closed 1h bars with taker data exist
-	Delta24hUSDT         float64   `json:"delta_24h_usdt,omitempty"`  // Cumulative net taker delta over last 24 closed 1h bars
-	Delta24hRatio        float64   `json:"delta_24h_ratio,omitempty"` // Cumulative 24h net delta as % of 24h quote volume
-	Has24hDelta          bool      `json:"has_24h_delta,omitempty"`   // True when >= 24 closed 1h bars with taker data exist
+	Latest1hDeltaUSDT    float64   `json:"latest_1h_delta_usdt"`                // Net taker volume in latest closed 1h bar (USDT)
+	Latest1hDeltaRatio   float64   `json:"latest_1h_delta_ratio"`               // Net delta as % of closed 1h quote volume (e.g. +28.5)
+	HasClosed1h          bool      `json:"has_closed_1h,omitempty"`             // True when at least one closed 1h bar has taker data
+	Forming1hDeltaUSDT   float64   `json:"forming_1h_delta_usdt"`               // Net taker volume in current forming 1h bar (USDT)
+	Forming1hElapsedPct  int       `json:"forming_1h_elapsed_pct"`              // Elapsed % of current 1h bar (0-100)
+	HasForming1h         bool      `json:"has_forming_1h"`                      // True when an unclosed 1h bar exists
+	Latest15mDeltaUSDT   float64   `json:"latest_15m_delta_usdt"`               // Net taker volume in latest closed 15m bar (USDT)
+	Latest15mDeltaRatio  float64   `json:"latest_15m_delta_ratio,omitempty"`    // Net delta as % of closed 15m quote volume
+	HasClosed15m         bool      `json:"has_closed_15m,omitempty"`            // True when at least one closed 15m bar has taker data
+	Trend15mDeltaUSDT    []float64 `json:"trend_15m_delta_usdt"`                // Net taker volume of last 3 closed 15m bars (oldest → latest)
+	Forming15mDeltaUSDT  float64   `json:"forming_15m_delta_usdt"`              // Net taker volume in current forming 15m bar (USDT)
+	Forming15mElapsedPct int       `json:"forming_15m_elapsed_pct"`             // Elapsed % of current 15m bar (0-100)
+	HasForming15m        bool      `json:"has_forming_15m"`                     // True when an unclosed 15m bar exists
+	Latest5mDeltaUSDT    float64   `json:"latest_5m_delta_usdt,omitempty"`      // Net taker volume in latest closed 5m bar (USDT)
+	Latest5mDeltaRatio   float64   `json:"latest_5m_delta_ratio,omitempty"`     // Net delta as % of closed 5m quote volume
+	HasClosed5m          bool      `json:"has_closed_5m,omitempty"`             // True when at least one closed 5m bar has taker data
+	Trend5mDeltaUSDT     []float64 `json:"trend_5m_delta_usdt,omitempty"`       // Net taker volume of last 3 closed 5m bars (oldest → latest)
+	Forming5mDeltaUSDT   float64   `json:"forming_5m_delta_usdt,omitempty"`    // Net taker volume in current forming 5m bar (USDT)
+	Forming5mElapsedPct  int       `json:"forming_5m_elapsed_pct,omitempty"`   // Elapsed % of current 5m bar (0-100)
+	HasForming5m         bool      `json:"has_forming_5m,omitempty"`            // True when an unclosed 5m bar exists
+	Delta1hCVDUSDT       float64   `json:"delta_1h_cvd_usdt,omitempty"`         // Cumulative net taker delta over last 4 closed 15m bars (rolling 1h)
+	Delta1hCVDRatio      float64   `json:"delta_1h_cvd_ratio,omitempty"`        // Rolling 1h net delta as % of 1h quote volume
+	Has1hCVD             bool      `json:"has_1h_cvd,omitempty"`                // True when rolling 1h closed CVD is available
+	Delta4hShortUSDT     float64   `json:"delta_4h_short_usdt,omitempty"`       // Cumulative net taker delta over last 16 closed 15m bars (rolling 4h)
+	Delta4hShortRatio    float64   `json:"delta_4h_short_ratio,omitempty"`      // Rolling 4h net delta as % of 4h quote volume
+	Has4hShortDelta      bool      `json:"has_4h_short_delta,omitempty"`        // True when rolling 4h closed CVD is available
+	Delta4hUSDT          float64   `json:"delta_4h_usdt,omitempty"`             // Cumulative net taker delta over last 4 closed 1h bars
+	Delta4hRatio         float64   `json:"delta_4h_ratio,omitempty"`            // Cumulative 4h net delta as % of 4h quote volume
+	Has4hDelta           bool      `json:"has_4h_delta,omitempty"`              // True when >= 4 closed 1h bars with taker data exist
+	Delta24hUSDT         float64   `json:"delta_24h_usdt,omitempty"`            // Cumulative net taker delta over last 24 closed 1h bars
+	Delta24hRatio        float64   `json:"delta_24h_ratio,omitempty"`           // Cumulative 24h net delta as % of 24h quote volume
+	Has24hDelta          bool      `json:"has_24h_delta,omitempty"`             // True when >= 24 closed 1h bars with taker data exist
 }
 
 // OptionsExpirySummary summarizes OI walls and Max Pain for a single Deribit expiry.

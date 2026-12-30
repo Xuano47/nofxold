@@ -385,6 +385,7 @@ func getWithTimeframes(symbol, exchange string, timeframes []string, primaryTime
 	var klines1h []Kline
 	var klines4h []Kline
 	var klines15m []Kline
+	var klines5m []Kline
 	var klines1d []Kline
 
 	// Check if this is an xyz dex asset (use Hyperliquid API)
@@ -428,6 +429,9 @@ func getWithTimeframes(symbol, exchange string, timeframes []string, primaryTime
 		}
 		if tf == "15m" {
 			klines15m = klines
+		}
+		if tf == "5m" {
+			klines5m = klines
 		}
 		if tf == "1d" {
 			klines1d = klines
@@ -511,13 +515,14 @@ func getWithTimeframes(symbol, exchange string, timeframes []string, primaryTime
 
 	liqFlow := GetLiqFlowSnapshot(symbol, isXyzAsset)
 
-	// Calculate Order Flow (fall back to Binance 1h/15m taker volume for non-Binance exchanges)
+	// Calculate Order Flow (fall back to Binance 1h/15m/5m taker volume for non-Binance exchanges)
 	var orderFlow *OrderFlowData
-	if len(klines1h) > 0 || len(klines15m) > 0 {
-		orderFlow = CalculateOrderFlow(klines1h, klines15m)
+	if len(klines1h) > 0 || len(klines15m) > 0 || len(klines5m) > 0 {
+		orderFlow = CalculateOrderFlowWith5m(klines1h, klines15m, klines5m)
 	}
-	if orderFlow == nil && exchange != "binance" && !isXyzAsset {
-		orderFlow = fetchBinanceOrderFlow(symbol)
+	need5mOrderFlow := len(klines5m) > 0
+	if (orderFlow == nil || (need5mOrderFlow && !orderFlow.HasClosed5m && !orderFlow.HasForming5m)) && exchange != "binance" && !isXyzAsset {
+		orderFlow = fetchBinanceOrderFlow(symbol, need5mOrderFlow)
 	}
 
 	return &Data{
@@ -994,9 +999,10 @@ func calculateLongerTermData(klines []Kline) *LongerTermData {
 	return data
 }
 
-// fetchBinanceOrderFlow borrows 1h (26 bars: up to 24 closed + 1 forming for 1h/4h/24h CVD)
-// and 15m (4 bars: 3 closed + 1 forming) K-lines from Binance for exchanges whose candles omit taker buy volume.
-func fetchBinanceOrderFlow(symbol string) *OrderFlowData {
+// fetchBinanceOrderFlow borrows 1h (26 bars: up to 24 closed + 1 forming for 1h/4h/24h CVD),
+// 15m (4 bars in standard mode, or 18 bars in short-term 5m mode for rolling 1h/4h CVD),
+// and optional 5m (5 bars: 3-4 closed + 1 forming) K-lines from Binance for exchanges whose candles omit taker buy volume.
+func fetchBinanceOrderFlow(symbol string, include5m bool) *OrderFlowData {
 	symbol = Normalize(symbol)
 	if isBinanceUnlisted(symbol) {
 		return nil
@@ -1006,15 +1012,28 @@ func fetchBinanceOrderFlow(symbol string) *OrderFlowData {
 		markBinanceUnlisted(symbol)
 		return nil
 	}
-	k15m, err2 := getKlinesFromBinance(symbol, "15m", 4)
+	limit15m := 4
+	if include5m {
+		limit15m = 18
+	}
+	k15m, err2 := getKlinesFromBinance(symbol, "15m", limit15m)
 	if err2 != nil && errors.Is(err2, errBinanceSymbolNotListed) {
 		markBinanceUnlisted(symbol)
 		return nil
 	}
-	if len(k1h) == 0 && len(k15m) == 0 {
+	var k5m []Kline
+	if include5m {
+		var err3 error
+		k5m, err3 = getKlinesFromBinance(symbol, "5m", 5)
+		if err3 != nil && errors.Is(err3, errBinanceSymbolNotListed) {
+			markBinanceUnlisted(symbol)
+			return nil
+		}
+	}
+	if len(k1h) == 0 && len(k15m) == 0 && len(k5m) == 0 {
 		return nil
 	}
-	return CalculateOrderFlow(k1h, k15m)
+	return CalculateOrderFlowWith5m(k1h, k15m, k5m)
 }
 
 func getOpenInterestData(symbol string) (*OIData, error) {
@@ -1412,18 +1431,26 @@ func calcKlineDelta(k Kline) (delta float64, ratio float64, ok bool) {
 // Closed bars and any currently forming bar are separated so confirmation and real-time warnings never mix.
 // Returns nil if no taker volume is present in the data (e.g. non-Binance or Hyperliquid).
 func CalculateOrderFlow(klines1h, klines15m []Kline) *OrderFlowData {
+	return CalculateOrderFlowWith5m(klines1h, klines15m, nil)
+}
+
+// CalculateOrderFlowWith5m calculates order flow statistics across 1h, 15m, and optional 5m K-lines.
+func CalculateOrderFlowWith5m(klines1h, klines15m, klines5m []Kline) *OrderFlowData {
 	nowMs := time.Now().UnixMilli()
 	closed1h, forming1h, elapsed1h := splitClosedAndForming(klines1h, nowMs)
 	closed15m, forming15m, elapsed15m := splitClosedAndForming(klines15m, nowMs)
+	closed5m, forming5m, elapsed5m := splitClosedAndForming(klines5m, nowMs)
 
 	var latest1hDeltaUSDT float64
 	var latest1hDeltaRatio float64
+	hasClosed1h := false
 	has1hData := false
 
 	if len(closed1h) > 0 {
 		if delta, ratio, ok := calcKlineDelta(closed1h[len(closed1h)-1]); ok {
 			latest1hDeltaUSDT = delta
 			latest1hDeltaRatio = ratio
+			hasClosed1h = true
 			has1hData = true
 		}
 	}
@@ -1438,20 +1465,25 @@ func CalculateOrderFlow(klines1h, klines15m []Kline) *OrderFlowData {
 		}
 	}
 
-	trend := make([]float64, 0, 3)
+	trend15m := make([]float64, 0, 3)
+	var latest15mDeltaRatio float64
+	hasClosed15m := false
 	has15mData := false
-	n := len(closed15m)
-	start := n - 3
-	if start < 0 {
-		start = 0
+	n15 := len(closed15m)
+	start15 := n15 - 3
+	if start15 < 0 {
+		start15 = 0
 	}
-
-	for i := start; i < n; i++ {
-		delta, _, ok := calcKlineDelta(closed15m[i])
+	for i := start15; i < n15; i++ {
+		delta, ratio, ok := calcKlineDelta(closed15m[i])
 		if ok {
+			hasClosed15m = true
 			has15mData = true
+			if i == n15-1 {
+				latest15mDeltaRatio = ratio
+			}
 		}
-		trend = append(trend, delta)
+		trend15m = append(trend15m, delta)
 	}
 
 	var forming15mDelta float64
@@ -1464,13 +1496,45 @@ func CalculateOrderFlow(klines1h, klines15m []Kline) *OrderFlowData {
 		}
 	}
 
-	if !has1hData && !has15mData {
+	trend5m := make([]float64, 0, 3)
+	var latest5mDeltaUSDT, latest5mDeltaRatio float64
+	hasClosed5m := false
+	has5mData := false
+	n5 := len(closed5m)
+	start5 := n5 - 3
+	if start5 < 0 {
+		start5 = 0
+	}
+	for i := start5; i < n5; i++ {
+		delta, ratio, ok := calcKlineDelta(closed5m[i])
+		if ok {
+			hasClosed5m = true
+			has5mData = true
+			if i == n5-1 {
+				latest5mDeltaUSDT = delta
+				latest5mDeltaRatio = ratio
+			}
+		}
+		trend5m = append(trend5m, delta)
+	}
+
+	var forming5mDelta float64
+	hasForming5m := false
+	if forming5m != nil {
+		if delta, _, ok := calcKlineDelta(*forming5m); ok {
+			forming5mDelta = delta
+			hasForming5m = true
+			has5mData = true
+		}
+	}
+
+	if !has1hData && !has15mData && !has5mData {
 		return nil
 	}
 
 	var latest15mDelta float64
-	if len(trend) > 0 {
-		latest15mDelta = trend[len(trend)-1]
+	if len(trend15m) > 0 {
+		latest15mDelta = trend15m[len(trend15m)-1]
 	}
 
 	var delta4h, ratio4h float64
@@ -1485,17 +1549,50 @@ func CalculateOrderFlow(klines1h, klines15m []Kline) *OrderFlowData {
 		delta24h, ratio24h, has24h = aggregateClosedDelta(closed1h[len(closed1h)-24:])
 	}
 
+	// Short-term rolling closed CVD (1h = 4×15m, 4h = 16×15m; fallback to closed 1h bars if <4/16 15m bars)
+	var delta1hCVD, ratio1hCVD float64
+	var has1hCVD bool
+	if len(closed15m) >= 4 {
+		delta1hCVD, ratio1hCVD, has1hCVD = aggregateClosedDelta(closed15m[len(closed15m)-4:])
+	} else if hasClosed1h {
+		delta1hCVD, ratio1hCVD, has1hCVD = latest1hDeltaUSDT, latest1hDeltaRatio, true
+	}
+
+	var delta4hShort, ratio4hShort float64
+	var has4hShort bool
+	if len(closed15m) >= 16 {
+		delta4hShort, ratio4hShort, has4hShort = aggregateClosedDelta(closed15m[len(closed15m)-16:])
+	} else if has4h {
+		delta4hShort, ratio4hShort, has4hShort = delta4h, ratio4h, true
+	}
+
 	return &OrderFlowData{
 		Latest1hDeltaUSDT:    latest1hDeltaUSDT,
 		Latest1hDeltaRatio:   latest1hDeltaRatio,
+		HasClosed1h:          hasClosed1h,
 		Forming1hDeltaUSDT:   forming1hDelta,
 		Forming1hElapsedPct:  elapsed1h,
 		HasForming1h:         hasForming1h,
 		Latest15mDeltaUSDT:   latest15mDelta,
-		Trend15mDeltaUSDT:    trend,
+		Latest15mDeltaRatio:  latest15mDeltaRatio,
+		HasClosed15m:         hasClosed15m,
+		Trend15mDeltaUSDT:    trend15m,
 		Forming15mDeltaUSDT:  forming15mDelta,
 		Forming15mElapsedPct: elapsed15m,
 		HasForming15m:        hasForming15m,
+		Latest5mDeltaUSDT:    latest5mDeltaUSDT,
+		Latest5mDeltaRatio:   latest5mDeltaRatio,
+		HasClosed5m:          hasClosed5m,
+		Trend5mDeltaUSDT:     trend5m,
+		Forming5mDeltaUSDT:   forming5mDelta,
+		Forming5mElapsedPct:  elapsed5m,
+		HasForming5m:         hasForming5m,
+		Delta1hCVDUSDT:       delta1hCVD,
+		Delta1hCVDRatio:      ratio1hCVD,
+		Has1hCVD:             has1hCVD,
+		Delta4hShortUSDT:     delta4hShort,
+		Delta4hShortRatio:    ratio4hShort,
+		Has4hShortDelta:      has4hShort,
 		Delta4hUSDT:          delta4h,
 		Delta4hRatio:         ratio4h,
 		Has4hDelta:           has4h,
@@ -1562,28 +1659,78 @@ func FormatCompactUSDT(val float64) string {
 	return fmt.Sprintf("%s%.1f", sign, abs)
 }
 
-// FormatOrderFlowPrompt renders order flow analysis for prompt injection.
+// FormatOrderFlowPrompt renders standard (1h/15m) order flow analysis for prompt injection.
 func FormatOrderFlowPrompt(of *OrderFlowData) string {
+	return FormatOrderFlowPromptWithMode(of, "1h_15m")
+}
+
+// FormatOrderFlowPromptWithMode renders order flow analysis according to mode ("1h_15m" default or "15m_5m" short-term).
+func FormatOrderFlowPromptWithMode(of *OrderFlowData, mode string) string {
 	if of == nil {
 		return ""
 	}
 
-	trendStrs := make([]string, len(of.Trend15mDeltaUSDT))
-	for i, v := range of.Trend15mDeltaUSDT {
-		trendStrs[i] = FormatCompactUSDT(v)
+	if strings.EqualFold(strings.TrimSpace(mode), "15m_5m") {
+		var lines []string
+		hasClosed15m := of.HasClosed15m || of.Latest15mDeltaUSDT != 0 || of.Latest15mDeltaRatio != 0
+		if hasClosed15m {
+			lines = append(lines, fmt.Sprintf("  15m_closed_delta: %s USDT (ratio %+.1f%%)",
+				FormatCompactUSDT(of.Latest15mDeltaUSDT), of.Latest15mDeltaRatio))
+		}
+		if of.HasForming15m {
+			lines = append(lines, fmt.Sprintf("  15m_forming_delta: %s USDT (elapsed %d%%)",
+				FormatCompactUSDT(of.Forming15mDeltaUSDT), of.Forming15mElapsedPct))
+		}
+		hasClosed5m := of.HasClosed5m || len(of.Trend5mDeltaUSDT) > 0
+		if hasClosed5m && len(of.Trend5mDeltaUSDT) > 0 {
+			trend5mStrs := make([]string, len(of.Trend5mDeltaUSDT))
+			for i, v := range of.Trend5mDeltaUSDT {
+				trend5mStrs[i] = FormatCompactUSDT(v)
+			}
+			lines = append(lines, fmt.Sprintf("  5m_closed_delta_3bar: [%s] (oldest → latest, all closed)",
+				strings.Join(trend5mStrs, ", ")))
+		}
+		if of.HasForming5m {
+			lines = append(lines, fmt.Sprintf("  5m_forming_delta: %s USDT (elapsed %d%%)",
+				FormatCompactUSDT(of.Forming5mDeltaUSDT), of.Forming5mElapsedPct))
+		}
+		if of.Has1hCVD || of.Has4hShortDelta {
+			var cvdParts []string
+			if of.Has1hCVD {
+				cvdParts = append(cvdParts, fmt.Sprintf("1h %s (%+.1f%%)", FormatCompactUSDT(of.Delta1hCVDUSDT), of.Delta1hCVDRatio))
+			}
+			if of.Has4hShortDelta {
+				cvdParts = append(cvdParts, fmt.Sprintf("4h %s (%+.1f%%)", FormatCompactUSDT(of.Delta4hShortUSDT), of.Delta4hShortRatio))
+			}
+			lines = append(lines, "  multi_tf_cvd_closed: "+strings.Join(cvdParts, " | "))
+		}
+		if len(lines) == 0 {
+			return ""
+		}
+		return "Order Flow (15m/5m short-term, taker buy - taker sell, USDT net volume):\n" + strings.Join(lines, "\n")
 	}
 
-	var sb strings.Builder
-	sb.WriteString("Order Flow (taker buy - taker sell, USDT net volume):\n")
-	sb.WriteString(fmt.Sprintf("  1h_closed_delta: %s USDT (ratio %+.1f%%)\n",
-		FormatCompactUSDT(of.Latest1hDeltaUSDT), of.Latest1hDeltaRatio))
+	var lines []string
+	hasClosed1h := of.HasClosed1h || of.Latest1hDeltaUSDT != 0 || of.Latest1hDeltaRatio != 0
+	if hasClosed1h {
+		lines = append(lines, fmt.Sprintf("  1h_closed_delta: %s USDT (ratio %+.1f%%)",
+			FormatCompactUSDT(of.Latest1hDeltaUSDT), of.Latest1hDeltaRatio))
+	}
 	if of.HasForming1h {
-		sb.WriteString(fmt.Sprintf("  1h_forming_delta: %s USDT (elapsed %d%%)\n",
+		lines = append(lines, fmt.Sprintf("  1h_forming_delta: %s USDT (elapsed %d%%)",
 			FormatCompactUSDT(of.Forming1hDeltaUSDT), of.Forming1hElapsedPct))
 	}
-	sb.WriteString(fmt.Sprintf("  15m_closed_delta_3bar: [%s] (oldest → latest, all closed)", strings.Join(trendStrs, ", ")))
+	hasClosed15m := of.HasClosed15m || len(of.Trend15mDeltaUSDT) > 0
+	if hasClosed15m && len(of.Trend15mDeltaUSDT) > 0 {
+		trendStrs := make([]string, len(of.Trend15mDeltaUSDT))
+		for i, v := range of.Trend15mDeltaUSDT {
+			trendStrs[i] = FormatCompactUSDT(v)
+		}
+		lines = append(lines, fmt.Sprintf("  15m_closed_delta_3bar: [%s] (oldest → latest, all closed)",
+			strings.Join(trendStrs, ", ")))
+	}
 	if of.HasForming15m {
-		sb.WriteString(fmt.Sprintf("\n  15m_forming_delta: %s USDT (elapsed %d%%)",
+		lines = append(lines, fmt.Sprintf("  15m_forming_delta: %s USDT (elapsed %d%%)",
 			FormatCompactUSDT(of.Forming15mDeltaUSDT), of.Forming15mElapsedPct))
 	}
 	if of.Has4hDelta || of.Has24hDelta {
@@ -1594,10 +1741,12 @@ func FormatOrderFlowPrompt(of *OrderFlowData) string {
 		if of.Has24hDelta {
 			cvdParts = append(cvdParts, fmt.Sprintf("24h %s (%+.1f%%)", FormatCompactUSDT(of.Delta24hUSDT), of.Delta24hRatio))
 		}
-		sb.WriteString("\n  multi_tf_cvd_closed: " + strings.Join(cvdParts, " | "))
+		lines = append(lines, "  multi_tf_cvd_closed: "+strings.Join(cvdParts, " | "))
 	}
-
-	return sb.String()
+	if len(lines) == 0 {
+		return ""
+	}
+	return "Order Flow (taker buy - taker sell, USDT net volume):\n" + strings.Join(lines, "\n")
 }
 
 // Format formats and outputs market data

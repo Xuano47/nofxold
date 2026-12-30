@@ -676,6 +676,50 @@ func TestCalculateOrderFlow(t *testing.T) {
 	if !strings.Contains(splitPrompt, "1h_forming_delta: -100.0K USDT (elapsed ") || !strings.Contains(splitPrompt, "15m_forming_delta: -30.0K USDT (elapsed ") {
 		t.Errorf("Expected forming delta lines in prompt, got:\n%s", splitPrompt)
 	}
+
+	// 5. Missing 1h klines must NOT emit a fake "1h_closed_delta: 0 USDT"
+	ofOnly15m := CalculateOrderFlow(nil, klines15m)
+	if ofOnly15m == nil {
+		t.Fatal("Expected non-nil OrderFlowData when only 15m klines exist")
+	}
+	only15mPrompt := FormatOrderFlowPrompt(ofOnly15m)
+	if strings.Contains(only15mPrompt, "1h_closed_delta") {
+		t.Errorf("Expected missing 1h data to omit 1h_closed_delta instead of fake 0, got:\n%s", only15mPrompt)
+	}
+
+	// 6. Short-term 15m/5m mode calculation & prompt formatting
+	open5m := now.Add(-2 * time.Minute).UnixMilli()
+	close5m := now.Add(3 * time.Minute).UnixMilli()
+	klines15mShort := []Kline{
+		{QuoteVolume: 1_000_000, TakerBuyQuoteVolume: 600_000, CloseTime: pastClose}, // +200K
+		{QuoteVolume: 1_000_000, TakerBuyQuoteVolume: 550_000, CloseTime: pastClose}, // +100K
+		{QuoteVolume: 1_000_000, TakerBuyQuoteVolume: 400_000, CloseTime: pastClose}, // -200K
+		{QuoteVolume: 2_000_000, TakerBuyQuoteVolume: 1_400_000, CloseTime: pastClose}, // +800K (+40.0%) -> 4-bar 1h sum = +900K / 5.0M = +18.0%
+		{QuoteVolume: 400_000, TakerBuyQuoteVolume: 300_000, OpenTime: open15m, CloseTime: close15m}, // forming +200K
+	}
+	klines5mShort := []Kline{
+		{QuoteVolume: 500_000, TakerBuyQuoteVolume: 200_000, CloseTime: pastClose}, // -100K
+		{QuoteVolume: 500_000, TakerBuyQuoteVolume: 320_000, CloseTime: pastClose}, // +140K
+		{QuoteVolume: 500_000, TakerBuyQuoteVolume: 380_000, CloseTime: pastClose}, // +260K
+		{QuoteVolume: 100_000, TakerBuyQuoteVolume: 75_000, OpenTime: open5m, CloseTime: close5m}, // forming +50K
+	}
+	ofShort := CalculateOrderFlowWith5m(nil, klines15mShort, klines5mShort)
+	if ofShort == nil {
+		t.Fatal("Expected non-nil short-term OrderFlowData")
+	}
+	shortPrompt := FormatOrderFlowPromptWithMode(ofShort, "15m_5m")
+	for _, want := range []string{
+		"Order Flow (15m/5m short-term, taker buy - taker sell, USDT net volume):",
+		"15m_closed_delta: +800.0K USDT (ratio +40.0%)",
+		"15m_forming_delta: +200.0K USDT (elapsed ",
+		"5m_closed_delta_3bar: [-100.0K, +140.0K, +260.0K] (oldest → latest, all closed)",
+		"5m_forming_delta: +50.0K USDT (elapsed ",
+		"multi_tf_cvd_closed: 1h +900.0K (+18.0%)",
+	} {
+		if !strings.Contains(shortPrompt, want) {
+			t.Errorf("Short-term order flow prompt missing %q, got:\n%s", want, shortPrompt)
+		}
+	}
 }
 
 func TestFormatFundingPromptLineInterval(t *testing.T) {

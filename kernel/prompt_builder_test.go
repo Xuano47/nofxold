@@ -516,3 +516,59 @@ func TestBuildMarketSnapshot_IndicatorGating(t *testing.T) {
 		t.Errorf("Expected Macro Risk preserved in snapshot mode when BTC Benchmark disabled, got:\n%s", outNoBTC)
 	}
 }
+
+func TestStrategyEngine_ShortTermOrderFlowPrompt(t *testing.T) {
+	cfg := store.GetDefaultStrategyConfig("zh")
+	cfg.Indicators.EnableOrderFlow = true
+	cfg.Indicators.OrderFlowMode = "15m_5m"
+	cfg.Indicators.Klines.SelectedTimeframes = []string{"5m", "15m"}
+	cfg.Indicators.Klines.PrimaryTimeframe = "5m"
+
+	engine := NewStrategyEngine(&cfg)
+	sysPrompt := engine.BuildSystemPrompt(1000, "balanced")
+	if !strings.Contains(sysPrompt, "订单流 (Order Flow, 15m/5m 短线)") {
+		t.Errorf("Expected 15m/5m short-term order flow convention in system prompt, got:\n%s", sysPrompt)
+	}
+
+	of := &market.OrderFlowData{
+		HasClosed15m:         true,
+		Latest15mDeltaUSDT:   450_000,
+		Latest15mDeltaRatio:  22.5,
+		HasForming15m:        true,
+		Forming15mDeltaUSDT:  120_000,
+		Forming15mElapsedPct: 60,
+		HasClosed5m:          true,
+		Trend5mDeltaUSDT:     []float64{-50_000, 180_000, 320_000},
+		HasForming5m:         true,
+		Forming5mDeltaUSDT:   40_000,
+		Forming5mElapsedPct:  35,
+		Has1hCVD:             true,
+		Delta1hCVDUSDT:       1_100_000,
+		Delta1hCVDRatio:      14.2,
+		Has4hShortDelta:      true,
+		Delta4hShortUSDT:     2_800_000,
+		Delta4hShortRatio:    9.6,
+	}
+	ctx := &Context{
+		CurrentTime:    "2026-12-30 10:00:00 UTC",
+		CandidateCoins: []CandidateCoin{{Symbol: "ETHUSDT"}},
+		MarketDataMap: map[string]*market.Data{
+			"ETHUSDT": {
+				Symbol:       "ETHUSDT",
+				CurrentPrice: 1600,
+				OrderFlow:    of,
+			},
+		},
+	}
+	userPrompt := engine.BuildUserPrompt(ctx)
+	for _, want := range []string{
+		"Order Flow (15m/5m short-term, taker buy - taker sell, USDT net volume):",
+		"15m_closed_delta: +450.0K USDT (ratio +22.5%)",
+		"5m_closed_delta_3bar: [-50.0K, +180.0K, +320.0K]",
+		"multi_tf_cvd_closed: 1h +1.10M (+14.2%) | 4h +2.80M (+9.6%)",
+	} {
+		if !strings.Contains(userPrompt, want) {
+			t.Errorf("User prompt missing %q, got:\n%s", want, userPrompt)
+		}
+	}
+}

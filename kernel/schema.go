@@ -1,5 +1,7 @@
 package kernel
 
+import "strings"
+
 // ============================================================================
 // Trading Data Schema - 交易数据字典
 // ============================================================================
@@ -492,6 +494,7 @@ type SchemaFeatures struct {
 	QuarterlyBasis bool   // snapshot includes Binance quarterly basis
 	BNOnlySampled  bool   // snapshot includes BN-only sampled Liq Flow
 	KlineStyle     string // active K-line style: "", "full", or "compact"
+	OrderFlowMode  string // active Order Flow mode: "1h_15m" (default) or "15m_5m" (short-term)
 }
 
 // GetSchemaPrompt 生成Schema说明文本，用于AI Prompt。
@@ -510,7 +513,11 @@ func GetSchemaPrompt(lang Language, features ...SchemaFeatures) string {
 // getSchemaPromptZH 生成中文Prompt（精简高效约定）
 func getSchemaPromptZH(f SchemaFeatures) string {
 	prompt := "# 📖 数据字段约定\n\n"
-	prompt += "- **订单流 (Order Flow)**: 主动买卖净成交额 (Taker Delta = 主动买 - 主动卖, USDT)；`multi_tf_cvd_closed` 为已收盘 `4h` / `24h` 累计净主动流；趋势数组顺序为 [最旧 → 最新]\n"
+	if strings.EqualFold(f.OrderFlowMode, "15m_5m") {
+		prompt += "- **订单流 (Order Flow, 15m/5m 短线)**: 主动买卖净成交额 (Taker Delta = 主动买 - 主动卖, USDT)；展示 `15m` 最新已收盘/未收盘净差与 `5m` 近 3 根演变及未收盘实时流；`multi_tf_cvd_closed` 为基于已收盘 `15m` 滚动聚合的 `1h` / `4h` 累计净主动流；趋势数组顺序为 [最旧 → 最新]\n"
+	} else {
+		prompt += "- **订单流 (Order Flow)**: 主动买卖净成交额 (Taker Delta = 主动买 - 主动卖, USDT)；`multi_tf_cvd_closed` 为已收盘 `4h` / `24h` 累计净主动流；趋势数组顺序为 [最旧 → 最新]\n"
+	}
 	prompt += "- **现合约背离 (Spot vs Perp)**: 对比币安现货与永续在同批已收盘 `1h/4h` K 线下的基差（`(永续-现货)/现货`）、现货占永续成交比及买卖方向标签（`aligned_buy`/`aligned_sell` 共振，或 `div_perp_buy_spot_sell`/`div_spot_buy_perp_sell` 背离）\n"
 	liqLine := "- **实时强平流 (Liq Flow)**: 基于后台常驻 WebSocket（Binance `!forceOrder@arr` + OKX `SWAP` + Bybit Top50 `allLiquidation`）聚合过去已发生的强平美元额与事件数；括号显式标注参与统计的交易所集合与真实采集时长（`cov`），未满 1h/4h/24h 的窗口仅展示实际覆盖或标 `partial / warming` 绝不虚报完整窗口；缺所币种省略未覆盖所"
 	if f.BNOnlySampled {
@@ -550,7 +557,11 @@ func getSchemaPromptZH(f SchemaFeatures) string {
 // getSchemaPromptEN 生成英文Prompt（精简高效约定）
 func getSchemaPromptEN(f SchemaFeatures) string {
 	prompt := "# 📖 Key Data Conventions\n\n"
-	prompt += "- **Order Flow**: Net taker volume (buy - sell in USDT); `multi_tf_cvd_closed` aggregates trailing closed `4h` and `24h` net delta; trend array is ordered [oldest → latest]\n"
+	if strings.EqualFold(f.OrderFlowMode, "15m_5m") {
+		prompt += "- **Order Flow (15m/5m Short-Term)**: Net taker volume (buy - sell in USDT); reports latest `15m` closed/forming delta, `5m` 3-bar trend + forming delta, and `multi_tf_cvd_closed` aggregating trailing closed `1h` and `4h` net delta (from closed `15m` bars); trend array is ordered [oldest → latest]\n"
+	} else {
+		prompt += "- **Order Flow**: Net taker volume (buy - sell in USDT); `multi_tf_cvd_closed` aggregates trailing closed `4h` and `24h` net delta; trend array is ordered [oldest → latest]\n"
+	}
 	prompt += "- **Spot vs Perp**: Compares Binance spot vs perp basis (`(perp-spot)/spot`), spot/perp volume share, and delta alignment (`aligned_buy`, `aligned_sell`, `div_perp_buy_spot_sell`, `div_spot_buy_perp_sell`)\n"
 	liqLine := "- **Realized Liq Flow (`Liq Flow`)**: Rolling executed liquidations aggregated via live WebSockets (Binance `!forceOrder@arr`, OKX `SWAP`, Bybit Top50); parenthetical lists covered exchanges and actual collection window (`cov`), omitting or flagging `partial`/`warming` for windows shorter than `cov` instead of repeating incomplete numbers"
 	if f.BNOnlySampled {

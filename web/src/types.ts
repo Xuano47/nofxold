@@ -373,6 +373,7 @@ export interface IndicatorConfig {
   enable_oi: boolean;
   enable_funding_rate: boolean;
   enable_order_flow?: boolean;
+  order_flow_mode?: '1h_15m' | '15m_5m';
   enable_btc_benchmark?: boolean;
   ema_periods?: number[];
   rsi_periods?: number[];

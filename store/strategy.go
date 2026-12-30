@@ -189,8 +189,9 @@ type IndicatorConfig struct {
 	EnableBOLL        bool `json:"enable_boll"`         // Bollinger Bands
 	EnableVolume      bool `json:"enable_volume"`
 	EnableOI          bool `json:"enable_oi"`           // open interest
-	EnableFundingRate bool `json:"enable_funding_rate"` // funding rate
-	EnableOrderFlow   bool `json:"enable_order_flow"`   // order flow (bar delta)
+	EnableFundingRate  bool   `json:"enable_funding_rate"`            // funding rate
+	EnableOrderFlow    bool   `json:"enable_order_flow"`              // order flow (bar delta)
+	OrderFlowMode      string `json:"order_flow_mode,omitempty"`      // "1h_15m" (default) or "15m_5m" (short-term)
 	EnableBTCBenchmark *bool  `json:"enable_btc_benchmark,omitempty"` // BTC market benchmark in prompt header (default true)
 	// EMA period configuration
 	EMAPeriods []int `json:"ema_periods,omitempty"` // default [20, 50]
@@ -210,6 +211,19 @@ func (c *IndicatorConfig) IsBTCBenchmarkEnabled() bool {
 		return true
 	}
 	return *c.EnableBTCBenchmark
+}
+
+// GetOrderFlowMode returns the normalized order flow timeframe mode ("1h_15m" default or "15m_5m" short-term).
+func (c *IndicatorConfig) GetOrderFlowMode() string {
+	if strings.EqualFold(strings.TrimSpace(c.OrderFlowMode), "15m_5m") {
+		return "15m_5m"
+	}
+	return "1h_15m"
+}
+
+// IsShortOrderFlow reports whether 15m/5m short-term order flow mode is selected.
+func (c *IndicatorConfig) IsShortOrderFlow() bool {
+	return c.GetOrderFlowMode() == "15m_5m"
 }
 
 // KlineConfig K-line configuration

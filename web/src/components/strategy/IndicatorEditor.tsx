@@ -97,6 +97,12 @@ export function IndicatorEditor({
         ja: '1h/15m テイカー売買差（Bar Delta、オーダーフローは Binance 基準）',
         ko: '1h/15m 테이커 매수·매도 차 (Bar Delta, 오더플로우 데이터 Binance 기준)',
       },
+      orderFlowShortDesc: {
+        zh: '15m/5m 短线主动买卖差 (Bar Delta，订单流数据基于币安)',
+        en: '15m/5m short-term taker delta (Order flow data based on Binance)',
+        ja: '15m/5m 短期テイカー売買差（Bar Delta、オーダーフローは Binance 基準）',
+        ko: '15m/5m 단타 테이커 매수·매도 차 (Bar Delta, 오더플로우 데이터 Binance 기준)',
+      },
       volume: { zh: '成交量', en: 'Volume', ja: '出来高', ko: '거래량' },
       volumeDesc: { zh: '交易量分析', en: 'Trading volume analysis', ja: '出来高分析', ko: '거래량 분석' },
       oi: { zh: '持仓量', en: 'Open Interest', ja: '建玉残高 (OI)', ko: '미결제약정 (OI)' },
@@ -402,6 +408,9 @@ export function IndicatorEditor({
               { key: 'enable_order_flow', label: 'orderFlow', desc: 'orderFlowDesc' },
             ].map(({ key, label, desc, fixedPeriods }) => {
               const enabled = Boolean(config[key as keyof IndicatorConfig])
+              const isOrderFlow = key === 'enable_order_flow'
+              const orderFlowMode = config.order_flow_mode === '15m_5m' ? '15m_5m' : '1h_15m'
+              const resolvedDesc = isOrderFlow && orderFlowMode === '15m_5m' ? 'orderFlowShortDesc' : desc
               return (
                 <div
                   key={key}
@@ -424,7 +433,7 @@ export function IndicatorEditor({
                       className="w-4 h-4 rounded accent-[#111827] cursor-pointer"
                     />
                   </div>
-                  <p className="text-xs mb-1.5 text-[#6B7280]">{t(desc)}</p>
+                  <p className="text-xs mb-1.5 text-[#6B7280]">{t(resolvedDesc)}</p>
                   {fixedPeriods && enabled && (
                     <div className="flex items-center justify-between gap-1.5 px-2 py-1 rounded text-[11px] bg-white border border-[#E5E9EC] text-[#6B7280]">
                       <span className="inline-flex items-center gap-1 text-[#6B7280]">
@@ -432,6 +441,44 @@ export function IndicatorEditor({
                         {pickLang(language, { zh: '固定周期', en: 'Fixed', ja: '固定期間', ko: '고정 주기' })}
                       </span>
                       <span className="font-mono font-semibold text-[#111827]">{fixedPeriods}</span>
+                    </div>
+                  )}
+                  {isOrderFlow && enabled && (
+                    <div className="flex items-center bg-white border border-[#E5E9EC] rounded p-0.5 text-[11px] font-medium">
+                      <button
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => !disabled && onChange({ ...config, order_flow_mode: '1h_15m' })}
+                        className={`flex-1 px-1.5 py-0.5 rounded font-mono transition-colors ${
+                          orderFlowMode === '1h_15m'
+                            ? 'bg-[#111827] text-white'
+                            : 'text-[#6B7280] hover:text-[#111827]'
+                        }`}
+                      >
+                        {pickLang(language, {
+                          zh: '1h / 15m 标准',
+                          en: '1h / 15m Std',
+                          ja: '1h / 15m 標準',
+                          ko: '1h / 15m 기본',
+                        })}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => !disabled && onChange({ ...config, order_flow_mode: '15m_5m' })}
+                        className={`flex-1 px-1.5 py-0.5 rounded font-mono transition-colors ${
+                          orderFlowMode === '15m_5m'
+                            ? 'bg-[#111827] text-white'
+                            : 'text-[#6B7280] hover:text-[#111827]'
+                        }`}
+                      >
+                        {pickLang(language, {
+                          zh: '15m / 5m 短线',
+                          en: '15m / 5m Scalp',
+                          ja: '15m / 5m 短期',
+                          ko: '15m / 5m 단타',
+                        })}
+                      </button>
                     </div>
                   )}
                 </div>
