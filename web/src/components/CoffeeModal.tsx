@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Coffee, Copy, Check, X } from 'lucide-react'
+import { Coffee, Copy, Check, X, ExternalLink } from 'lucide-react'
 import { pickLang, type Language } from '../i18n/translations'
 
 const BSC_WALLET_ADDRESS = '0x59B7c28c236E6017df28e7F376B84579872A4E33'
+const OKX_REFERRAL_URL = 'https://www.tapfmceaxdw.com/join/NY53RWAZ'
+const BINANCE_REFERRAL_URL = 'https://www.bsmkweb.net/register?ref=39835117'
 
 interface CoffeeModalProps {
   isOpen: boolean
@@ -149,6 +151,53 @@ export function CoffeeModal({ isOpen, onClose, language }: CoffeeModalProps) {
                 </>
               )}
             </button>
+          </div>
+        </div>
+
+        <div className="mt-3 rounded-md bg-[#FAFBFB] border border-[#E5E9EC] p-3">
+          <div className="text-[11px] font-medium text-[#6B7280] mb-2">
+            {pickLang(language, {
+              zh: '欢迎使用作者的邀请链接',
+              en: "Support via the author's referral links",
+              ja: '作者の招待リンクもぜひご利用ください',
+              ko: '작성자의 초대 링크도 편하게 이용해 주세요',
+            })}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <a
+              href={OKX_REFERRAL_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-between gap-1.5 px-2.5 py-2 rounded bg-white border border-[#E5E9EC] hover:border-[#111827]/30 hover:bg-[#F3F4F6] transition-colors text-xs text-[#111827]"
+            >
+              <span className="truncate font-medium">
+                {pickLang(language, {
+                  zh: '欧易 OKX',
+                  en: 'OKX',
+                  ja: 'OKX',
+                  ko: 'OKX',
+                })}
+                <span className="ml-1 font-mono text-[10px] text-[#6B7280]">NY53RWAZ</span>
+              </span>
+              <ExternalLink className="w-3.5 h-3.5 shrink-0 text-[#6B7280]" />
+            </a>
+            <a
+              href={BINANCE_REFERRAL_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-between gap-1.5 px-2.5 py-2 rounded bg-white border border-[#E5E9EC] hover:border-[#111827]/30 hover:bg-[#F3F4F6] transition-colors text-xs text-[#111827]"
+            >
+              <span className="truncate font-medium">
+                {pickLang(language, {
+                  zh: '币安 Binance',
+                  en: 'Binance',
+                  ja: 'Binance',
+                  ko: 'Binance',
+                })}
+                <span className="ml-1 font-mono text-[10px] text-[#6B7280]">39835117</span>
+              </span>
+              <ExternalLink className="w-3.5 h-3.5 shrink-0 text-[#6B7280]" />
+            </a>
           </div>
         </div>
       </div>

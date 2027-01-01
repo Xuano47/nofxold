@@ -109,6 +109,10 @@ docker compose up -d --build
 * **BNB Smart Chain (BSC / BEP-20) 钱包地址**：
   `0x59B7c28c236E6017df28e7F376B84579872A4E33`
 
+* **欢迎使用作者的邀请链接**：
+  * [欧易（OKX）邀请链接（邀请码：`NY53RWAZ`）](https://www.tapfmceaxdw.com/join/NY53RWAZ)
+  * [币安（Binance）邀请链接（邀请码：`39835117`）](https://www.bsmkweb.net/register?ref=39835117)
+
 <p align="left">
   <img src="./11.jpg" width="220" alt="捐赠二维码" />
 </p>

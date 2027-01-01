@@ -109,6 +109,10 @@ docker compose up -d --build
 * **BNB Smart Chain (BSC / BEP-20) 지갑 주소**:
   `0x59B7c28c236E6017df28e7F376B84579872A4E33`
 
+* **작성자의 초대 링크도 편하게 이용해 주세요**:
+  * [OKX 초대 링크 (초대 코드: `NY53RWAZ`)](https://www.tapfmceaxdw.com/join/NY53RWAZ)
+  * [Binance 초대 링크 (초대 코드: `39835117`)](https://www.bsmkweb.net/register?ref=39835117)
+
 <p align="left">
   <img src="./11.jpg" width="220" alt="후원 QR 코드" />
 </p>

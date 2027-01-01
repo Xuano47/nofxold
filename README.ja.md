@@ -109,6 +109,10 @@ docker compose up -d --build
 * **BNB Smart Chain (BSC / BEP-20) ウォレットアドレス**：
   `0x59B7c28c236E6017df28e7F376B84579872A4E33`
 
+* **作者の招待リンクもぜひご利用ください**：
+  * [OKX 招待リンク（招待コード：`NY53RWAZ`）](https://www.tapfmceaxdw.com/join/NY53RWAZ)
+  * [Binance 招待リンク（招待コード：`39835117`）](https://www.bsmkweb.net/register?ref=39835117)
+
 <p align="left">
   <img src="./11.jpg" width="220" alt="寄付用QRコード" />
 </p>

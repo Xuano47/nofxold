@@ -109,6 +109,10 @@ If this project inspires you, tips toward ongoing maintenance are much appreciat
 * **BNB Smart Chain (BSC / BEP-20) Wallet Address**:
   `0x59B7c28c236E6017df28e7F376B84579872A4E33`
 
+* **Or support via the author's referral links**:
+  * [OKX Referral Link (Code: `NY53RWAZ`)](https://www.tapfmceaxdw.com/join/NY53RWAZ)
+  * [Binance Referral Link (Code: `39835117`)](https://www.bsmkweb.net/register?ref=39835117)
+
 <p align="left">
   <img src="./11.jpg" width="220" alt="Donation QR Code" />
 </p>
