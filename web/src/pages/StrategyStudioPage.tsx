@@ -30,7 +30,6 @@ import {
 import type { Strategy, StrategyConfig, AIModel } from '../types'
 import { confirmToast, notify } from '../lib/notify'
 import { pickLang } from '../i18n/translations'
-import { HeaderWaves } from '../components/HeaderWaves'
 import { CoinSourceEditor } from '../components/strategy/CoinSourceEditor'
 import { IndicatorEditor } from '../components/strategy/IndicatorEditor'
 import { RiskControlEditor } from '../components/strategy/RiskControlEditor'
@@ -573,7 +572,7 @@ export function StrategyStudioPage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-[calc(100vh-64px)] bg-[#F4F6F8] flex items-center justify-center">
+      <div className="min-h-[calc(100vh-56px)] lg:min-h-[calc(100vh-48px)] bg-[#F4F6F8] flex items-center justify-center">
         <Loader2 className="w-6 h-6 text-[#111827] animate-spin" />
       </div>
     )
@@ -641,28 +640,20 @@ export function StrategyStudioPage() {
   ]
 
   return (
-    <div className="h-[calc(100vh-64px)] flex flex-col bg-[#F4F6F8] text-[#111827] overflow-hidden">
-      {/* Studio Top Bar */}
-      <div className="relative overflow-hidden flex-shrink-0 px-5 py-3.5 border-b border-[#E5E9EC] bg-[#FAFBFB] flex items-center justify-between gap-4">
-        <HeaderWaves />
-        <div className="relative z-10">
-          <h1 className="text-base font-semibold text-[#111827]">{t('strategyStudio')}</h1>
-          <p className="text-[13px] text-[#6B7280]">{t('subtitle')}</p>
+    <div className="h-[calc(100vh-56px)] lg:h-[calc(100vh-48px)] flex flex-col bg-[#F4F6F8] text-[#111827] overflow-hidden">
+      {error && (
+        <div className="flex-shrink-0 px-5 py-2 border-b border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] flex items-center justify-between gap-3 text-xs">
+          <span>{error}</span>
+          <button type="button" onClick={() => setError(null)} className="hover:opacity-70">
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
-        {error && (
-          <div className="relative z-10 flex items-center gap-2 px-3 py-1 rounded-md text-xs bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]">
-            <span>{error}</span>
-            <button type="button" onClick={() => setError(null)} className="hover:opacity-70">
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
-      </div>
+      )}
 
       {/* Main Split */}
       <div className="flex-1 flex overflow-hidden">
         {/* Left Sidebar */}
-        <aside className="w-56 flex-shrink-0 border-r border-[#E5E9EC] overflow-y-auto bg-white">
+        <aside className="w-52 flex-shrink-0 border-r border-[#E5E9EC] overflow-y-auto bg-white">
           <div className="p-3">
             <div className="flex items-center justify-between mb-2.5 px-1">
               <span className="text-xs font-mono uppercase tracking-wider text-[#6B7280]">

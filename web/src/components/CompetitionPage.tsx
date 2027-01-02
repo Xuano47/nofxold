@@ -4,7 +4,6 @@ import useSWR from 'swr'
 import { api } from '../lib/api'
 import type { CompetitionData } from '../types'
 import { ComparisonChart } from './ComparisonChart'
-import { HeaderWaves } from './HeaderWaves'
 import { TraderConfigViewModal } from './TraderConfigViewModal'
 import { getTraderColor } from '../utils/traderColors'
 import { useLanguage } from '../contexts/LanguageContext'
@@ -70,23 +69,6 @@ export function CompetitionPage() {
     return (
       <div className="min-h-screen bg-[#F4F6F8] text-[#111827] pb-14">
         <div className="max-w-[1600px] mx-auto px-4 md:px-6 pt-5 space-y-4">
-          <section className="bg-white border border-[#E5E9EC] rounded-lg px-5 py-4 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-md bg-[#FAFBFB] border border-[#E5E9EC] flex items-center justify-center text-[#111827]">
-              <Trophy className="w-4 h-4" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-semibold text-[#111827]">
-                  {t('aiCompetition', language)}
-                </h1>
-                <span className="font-mono text-xs tabular-nums bg-[#EEF2F5] text-[#6B7280] border border-[#E5E9EC] px-2 py-0.5 rounded">
-                  0 {t('traders', language)}
-                </span>
-              </div>
-              <p className="text-xs text-[#6B7280]">{t('liveBattle', language)}</p>
-            </div>
-          </section>
-
           <section className="bg-white border border-[#E5E9EC] rounded-lg p-16 text-center">
             <Trophy className="w-8 h-8 mx-auto mb-3 text-[#9CA3AF]" />
             <h3 className="text-sm font-semibold mb-1 text-[#111827]">
@@ -107,41 +89,28 @@ export function CompetitionPage() {
   return (
     <div className="min-h-screen bg-[#F4F6F8] text-[#111827] pb-14">
       <div className="max-w-[1600px] mx-auto px-4 md:px-6 pt-5 space-y-4">
-        {/* Header Bar */}
-        <section className="relative overflow-hidden bg-[#FAFBFB] border border-[#E5E9EC] rounded-lg px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <HeaderWaves />
-          <div className="relative z-10 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-md bg-[#FAFBFB] border border-[#E5E9EC] flex items-center justify-center text-[#111827]">
-              <Trophy className="w-4 h-4" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2.5">
-                <h1 className="text-base font-semibold text-[#111827]">
-                  {t('aiCompetition', language)}
-                </h1>
-                <span className="font-mono text-xs tabular-nums bg-[#EEF2F5] text-[#6B7280] border border-[#E5E9EC] px-2 py-0.5 rounded">
-                  {competition.count} {t('traders', language)}
-                </span>
-              </div>
-              <p className="text-xs text-[#6B7280] mt-0.5">{t('liveBattle', language)}</p>
-            </div>
+        {/* Leader Summary Strip */}
+        <section className="bg-white border border-[#E5E9EC] rounded-lg px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 text-xs text-[#6B7280]">
+            <Trophy className="w-3.5 h-3.5 text-[#111827]" />
+            <span className="font-mono tabular-nums font-medium text-[#111827]">
+              {competition.count} {t('traders', language)}
+            </span>
           </div>
 
-          <div className="relative z-10 sm:text-right font-mono tabular-nums">
-            <div className="text-[11px] font-sans text-[#6B7280]">{t('leader', language)}</div>
-            <div className="flex sm:justify-end items-baseline gap-2">
-              <span className="text-sm font-sans font-semibold text-[#111827]">
-                {leader?.trader_name}
-              </span>
-              <span
-                className={`text-sm font-semibold ${
-                  (leader?.total_pnl ?? 0) >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'
-                }`}
-              >
-                {(leader?.total_pnl ?? 0) >= 0 ? '+' : ''}
-                {leader?.total_pnl_pct?.toFixed(2) || '0.00'}%
-              </span>
-            </div>
+          <div className="flex items-center gap-2 font-mono tabular-nums text-xs">
+            <span className="font-sans text-[#6B7280]">{t('leader', language)}:</span>
+            <span className="font-sans font-semibold text-[#111827]">
+              {leader?.trader_name}
+            </span>
+            <span
+              className={`font-semibold ${
+                (leader?.total_pnl ?? 0) >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'
+              }`}
+            >
+              {(leader?.total_pnl ?? 0) >= 0 ? '+' : ''}
+              {leader?.total_pnl_pct?.toFixed(2) || '0.00'}%
+            </span>
           </div>
         </section>
 

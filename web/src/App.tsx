@@ -10,13 +10,16 @@ import { RegisterPage } from './components/RegisterPage'
 import { CompetitionPage } from './components/CompetitionPage'
 import { LandingPage } from './pages/LandingPage'
 import { StrategyStudioPage } from './pages/StrategyStudioPage'
+import { InboxPage } from './pages/InboxPage'
 import { LoginRequiredOverlay } from './components/LoginRequiredOverlay'
-import HeaderBar from './components/HeaderBar'
+import { WorkspaceSidebar, type WorkspacePage } from './components/WorkspaceSidebar'
+import { WorkspaceTopbar } from './components/WorkspaceTopbar'
 import { LanguageProvider, useLanguage } from './contexts/LanguageContext'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { ConfirmDialogProvider } from './components/ConfirmDialog'
 import { t } from './i18n/translations'
 import { useSystemConfig } from './hooks/useSystemConfig'
+import { useInboxFeed } from './hooks/useInboxFeed'
 import type {
   SystemStatus,
   AccountInfo,
@@ -27,13 +30,7 @@ import type {
   AIModel,
 } from './types'
 
-type Page =
-  | 'competition'
-  | 'traders'
-  | 'trader'
-  | 'strategy'
-  | 'login'
-  | 'register'
+type Page = WorkspacePage
 
 
 
@@ -54,19 +51,35 @@ function App() {
     const hash = window.location.hash.slice(1) // 去掉 #
 
     if (path === '/traders' || hash === 'traders') return 'traders'
+    if (path === '/inbox' || hash === 'inbox') return 'inbox'
     if (path === '/strategy' || hash === 'strategy') return 'strategy'
     if (path === '/dashboard' || hash === 'trader' || hash === 'details')
       return 'trader'
-    return 'competition' // 默认为竞赛页面
+    return 'trader' // 默认进入自动交易工作台
   }
 
   // Login required overlay state
   const [loginOverlayOpen, setLoginOverlayOpen] = useState(false)
-  const [loginOverlayFeature, setLoginOverlayFeature] = useState('')
+  const [loginOverlayFeature] = useState('')
+  const [inboxTraderFilter, setInboxTraderFilter] = useState<string>('all')
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('bunny_sidebar_collapsed') === '1'
+    } catch {
+      return false
+    }
+  })
 
-  const handleLoginRequired = (featureName: string) => {
-    setLoginOverlayFeature(featureName)
-    setLoginOverlayOpen(true)
+  const handleToggleSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem('bunny_sidebar_collapsed', next ? '1' : '0')
+      } catch {
+        // ignore storage errors
+      }
+      return next
+    })
   }
 
   // Unified page navigation handler
@@ -75,6 +88,7 @@ function App() {
       'competition': '/competition',
       'traders': '/traders',
       'trader': '/dashboard',
+      'inbox': '/inbox',
       'strategy': '/strategy',
       'login': '/login',
       'register': '/register',
@@ -128,6 +142,8 @@ function App() {
 
       if (path === '/traders' || hash === 'traders') {
         setCurrentPage('traders')
+      } else if (path === '/inbox' || hash === 'inbox') {
+        setCurrentPage('inbox')
       } else if (path === '/strategy' || hash === 'strategy') {
         setCurrentPage('strategy')
       } else if (
@@ -140,11 +156,7 @@ function App() {
         if (traderParam) {
           setSelectedTraderSlug(traderParam)
         }
-      } else if (
-        path === '/competition' ||
-        hash === 'competition' ||
-        hash === ''
-      ) {
+      } else if (path === '/competition' || hash === 'competition') {
         setCurrentPage('competition')
       }
       setRoute(path)
@@ -193,6 +205,18 @@ function App() {
       shouldRetryOnError: false,
     }
   )
+
+  const inboxFeed = useInboxFeed(traders, Boolean(user && token))
+
+  useEffect(() => {
+    if (
+      inboxTraderFilter !== 'all' &&
+      traders &&
+      !traders.some((tr) => tr.trader_id === inboxTraderFilter)
+    ) {
+      setInboxTraderFilter('all')
+    }
+  }, [traders, inboxTraderFilter])
 
   // 当获取到traders后，根据 URL 中的 trader slug 设置选中的 trader；若当前选中项被删除则自动回退
   useEffect(() => {
@@ -308,6 +332,10 @@ function App() {
       setCurrentPage('competition')
     } else if (route === '/traders') {
       setCurrentPage('traders')
+    } else if (route === '/inbox') {
+      setCurrentPage('inbox')
+    } else if (route === '/strategy') {
+      setCurrentPage('strategy')
     } else if (route === '/dashboard') {
       setCurrentPage('trader')
     }
@@ -343,93 +371,158 @@ function App() {
   }
 
   return (
-    <div className="min-h-screen bg-nofx-bg text-nofx-text">
-      <HeaderBar
-        isLoggedIn={!!user}
+    <div className="min-h-screen bg-nofx-bg text-nofx-text flex">
+      <WorkspaceSidebar
         currentPage={currentPage}
         language={language}
         onLanguageChange={setLanguage}
         user={user}
         onLogout={logout}
-        onLoginRequired={handleLoginRequired}
         onPageChange={navigateToPage}
+        traders={traders}
+        selectedTraderId={selectedTraderId}
+        inboxTraderFilter={inboxTraderFilter}
+        onTraderSelect={(traderId) => {
+          if (currentPage === 'inbox') {
+            setInboxTraderFilter((prev) => (prev === traderId ? 'all' : traderId))
+            return
+          }
+          const trader = traders?.find((t) => t.trader_id === traderId)
+          const slug = trader ? getTraderSlug(trader) : undefined
+          setSelectedTraderSlug(slug)
+          setSelectedTraderId(traderId)
+          if (slug) {
+            const url = new URL(window.location.href)
+            if (currentPage === 'trader') {
+              url.searchParams.set('trader', slug)
+              window.history.replaceState({}, '', url.toString())
+            } else {
+              window.history.pushState({}, '', `/dashboard?trader=${encodeURIComponent(slug)}`)
+              setRoute('/dashboard')
+              setCurrentPage('trader')
+            }
+          }
+        }}
+        inboxCount={inboxFeed.unreadCount}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={handleToggleSidebar}
       />
 
-      {/* Main Content with Page Transitions */}
-      <main className="min-h-screen pt-16">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={currentPage}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.15, ease: 'easeOut' }}
-          >
-            {currentPage === 'competition' ? (
-              <CompetitionPage />
-            ) : currentPage === 'traders' ? (
-              <AITradersPage
-                onTraderSelect={(traderId) => {
-                  const trader = traders?.find((t) => t.trader_id === traderId)
-                  const slug = trader ? getTraderSlug(trader) : undefined
-                  setSelectedTraderSlug(slug)
-                  setSelectedTraderId(traderId)
-                  const nextUrl = slug
-                    ? `/dashboard?trader=${encodeURIComponent(slug)}`
-                    : '/dashboard'
-                  window.history.pushState({}, '', nextUrl)
-                  setRoute('/dashboard')
-                  setCurrentPage('trader')
-                }}
-              />
-            ) : currentPage === 'strategy' ? (
-              <StrategyStudioPage />
-            ) : (
-              <TraderDashboardPage
-                selectedTrader={selectedTrader}
-                status={status}
-                account={account}
-                positions={positions}
-                decisions={decisions}
-                decisionsLimit={decisionsLimit}
-                onDecisionsLimitChange={setDecisionsLimit}
-                lastUpdate={lastUpdate}
-                language={language}
-                traders={traders}
-                tradersError={tradersError}
-                selectedTraderId={selectedTraderId}
-                onTraderSelect={(traderId) => {
-                  const trader = traders?.find((t) => t.trader_id === traderId)
-                  const slug = trader ? getTraderSlug(trader) : undefined
-                  setSelectedTraderSlug(slug)
-                  setSelectedTraderId(traderId)
-                  // 更新 URL 参数（使用 slug: name-id前4位）
-                  if (slug) {
-                    const url = new URL(window.location.href)
-                    url.searchParams.set('trader', slug)
-                    window.history.replaceState({}, '', url.toString())
-                  }
-                }}
-                onNavigateToTraders={() => {
-                  window.history.pushState({}, '', '/traders')
-                  setRoute('/traders')
-                  setCurrentPage('traders')
-                }}
-                exchanges={exchanges}
-                models={models}
-              />
-            )}
-          </motion.div>
-        </AnimatePresence>
-      </main>
+      {/* Main Workspace Column */}
+      <div className="flex-1 min-w-0 flex flex-col min-h-screen pt-14 lg:pt-0">
+        <WorkspaceTopbar
+          currentPage={currentPage}
+          language={language}
+          onLanguageChange={setLanguage}
+          traders={traders}
+          onPageChange={navigateToPage}
+        />
 
-      {/* Footer */}
-      <footer className="mt-16 bg-white border-t border-[#E5E9EC]">
-        <div className="max-w-[1600px] mx-auto px-6 py-6 text-center text-xs">
-          <p className="font-semibold text-[#111827]">{t('footerTitle', language)}</p>
-          <p className="mt-1 text-xs text-[#6B7280] max-w-xl mx-auto">{t('footerWarning', language)}</p>
-        </div>
-      </footer>
+        <main className="flex-1 min-w-0">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={currentPage}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.15, ease: 'easeOut' }}
+            >
+              {currentPage === 'competition' ? (
+                <CompetitionPage />
+              ) : currentPage === 'inbox' ? (
+                <InboxPage
+                  traders={traders}
+                  language={language}
+                  items={inboxFeed.items}
+                  isLoading={inboxFeed.isLoading}
+                  isValidating={inboxFeed.isValidating}
+                  unreadCount={inboxFeed.unreadCount}
+                  isUnread={inboxFeed.isUnread}
+                  onMarkItemRead={inboxFeed.markItemRead}
+                  onMarkAllRead={inboxFeed.markAllRead}
+                  onRefresh={inboxFeed.refresh}
+                  traderFilter={inboxTraderFilter}
+                  onTraderFilterChange={setInboxTraderFilter}
+                  onOpenTraderDashboard={(traderId) => {
+                    const trader = traders?.find((t) => t.trader_id === traderId)
+                    const slug = trader ? getTraderSlug(trader) : undefined
+                    setSelectedTraderSlug(slug)
+                    setSelectedTraderId(traderId)
+                    const nextUrl = slug
+                      ? `/dashboard?trader=${encodeURIComponent(slug)}`
+                      : '/dashboard'
+                    window.history.pushState({}, '', nextUrl)
+                    setRoute('/dashboard')
+                    setCurrentPage('trader')
+                  }}
+                  onNavigateToTraders={() => navigateToPage('traders')}
+                />
+              ) : currentPage === 'traders' ? (
+                <AITradersPage
+                  onTraderSelect={(traderId) => {
+                    const trader = traders?.find((t) => t.trader_id === traderId)
+                    const slug = trader ? getTraderSlug(trader) : undefined
+                    setSelectedTraderSlug(slug)
+                    setSelectedTraderId(traderId)
+                    const nextUrl = slug
+                      ? `/dashboard?trader=${encodeURIComponent(slug)}`
+                      : '/dashboard'
+                    window.history.pushState({}, '', nextUrl)
+                    setRoute('/dashboard')
+                    setCurrentPage('trader')
+                  }}
+                />
+              ) : currentPage === 'strategy' ? (
+                <StrategyStudioPage />
+              ) : (
+                <TraderDashboardPage
+                  selectedTrader={selectedTrader}
+                  status={status}
+                  account={account}
+                  positions={positions}
+                  decisions={decisions}
+                  decisionsLimit={decisionsLimit}
+                  onDecisionsLimitChange={setDecisionsLimit}
+                  lastUpdate={lastUpdate}
+                  language={language}
+                  traders={traders}
+                  tradersError={tradersError}
+                  selectedTraderId={selectedTraderId}
+                  onTraderSelect={(traderId) => {
+                    const trader = traders?.find((t) => t.trader_id === traderId)
+                    const slug = trader ? getTraderSlug(trader) : undefined
+                    setSelectedTraderSlug(slug)
+                    setSelectedTraderId(traderId)
+                    // 更新 URL 参数（使用 slug: name-id前4位）
+                    if (slug) {
+                      const url = new URL(window.location.href)
+                      url.searchParams.set('trader', slug)
+                      window.history.replaceState({}, '', url.toString())
+                    }
+                  }}
+                  onNavigateToTraders={() => {
+                    window.history.pushState({}, '', '/traders')
+                    setRoute('/traders')
+                    setCurrentPage('traders')
+                  }}
+                  exchanges={exchanges}
+                  models={models}
+                />
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </main>
+
+        {/* Footer (hidden on full-viewport split views like Strategy Studio) */}
+        {currentPage !== 'strategy' && (
+          <footer className="mt-8 bg-white border-t border-[#E5E9EC]">
+            <div className="max-w-[1600px] mx-auto px-6 py-5 text-center text-xs">
+              <p className="font-semibold text-[#111827]">{t('footerTitle', language)}</p>
+              <p className="mt-1 text-xs text-[#6B7280] max-w-xl mx-auto">{t('footerWarning', language)}</p>
+            </div>
+          </footer>
+        )}
+      </div>
 
       {/* Login Required Overlay */}
       <LoginRequiredOverlay

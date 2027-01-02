@@ -25,7 +25,6 @@ import {
   X,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { HeaderWaves } from './HeaderWaves'
 import { api } from '../lib/api'
 import type {
   TraderInfo,
@@ -747,41 +746,36 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
   return (
     <div className="min-h-screen bg-[#F4F6F8] text-[#111827] pb-14">
       <div className="max-w-[1600px] mx-auto px-4 md:px-6 pt-5 space-y-4">
-        {/* Header Bar */}
-        <section className="relative overflow-hidden bg-[#FAFBFB] border border-[#E5E9EC] rounded-lg px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <HeaderWaves />
-          <div className="relative z-10 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-md bg-[#FAFBFB] border border-[#E5E9EC] flex items-center justify-center text-[#111827]">
-              <Bot className="w-4 h-4" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2.5">
-                <h1 className="text-lg font-semibold text-[#111827] tracking-tight">
-                  {t('aiTraders', language)}
-                </h1>
-                <span className="font-mono text-xs tabular-nums bg-[#EEF2F5] text-[#6B7280] border border-[#E5E9EC] px-2 py-0.5 rounded">
-                  {traders?.length || 0}
-                </span>
-              </div>
-              <p className="text-[13px] text-[#6B7280] mt-0.5 flex items-center gap-2 font-mono tabular-nums">
-                <span
-                  className={`w-1.5 h-1.5 rounded-full ${
-                    runningTradersCount > 0 ? 'bg-[#16A34A]' : 'bg-[#9CA3AF]'
-                  }`}
-                />
-                <span>
-                  {pickLang(language, {
-                    zh: `${runningTradersCount} 个运行中`,
-                    en: `${runningTradersCount} running`,
-                    ja: `${runningTradersCount} 件稼働中`,
-                    ko: `${runningTradersCount}개 실행 중`,
-                  })}
-                </span>
-              </p>
-            </div>
+        {/* Action Toolbar */}
+        <section className="bg-white border border-[#E5E9EC] rounded-lg px-4 py-2.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-xs font-mono tabular-nums text-[#6B7280]">
+            <span className="font-sans font-medium text-[#111827]">
+              {pickLang(language, {
+                zh: `共 ${traders?.length || 0} 个实例`,
+                en: `${traders?.length || 0} instances`,
+                ja: `全 ${traders?.length || 0} 件`,
+                ko: `총 ${traders?.length || 0}개`,
+              })}
+            </span>
+            <span className="text-[#D1D9DF]">·</span>
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  runningTradersCount > 0 ? 'bg-[#16A34A]' : 'bg-[#9CA3AF]'
+                }`}
+              />
+              <span>
+                {pickLang(language, {
+                  zh: `${runningTradersCount} 运行中`,
+                  en: `${runningTradersCount} running`,
+                  ja: `${runningTradersCount} 稼働中`,
+                  ko: `${runningTradersCount} 실행 중`,
+                })}
+              </span>
+            </span>
           </div>
 
-          <div className="relative z-10 flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
               onClick={() => {
